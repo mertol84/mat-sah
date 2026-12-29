@@ -25,7 +25,7 @@ function createPlay({
       tip = '',
       logged = false;
     const saved = state.game;
-    if (saved && saved.pgn != null) {
+    if (typeof saved?.pgn === 'string') {
       if (saved.me === 'b') me = 'b';
       if (LN[saved.lv]) lv = +saved.lv;
       G.load_pgn(saved.pgn);

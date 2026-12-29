@@ -10,7 +10,9 @@ const Chess = vm.runInNewContext(
 );
 const fromTo = (m) => [m.from, m.to].map((a) => files[a % 16] + (8 - (a >> 4))).join('');
 
-const { weeks, lessons } = JSON.parse(fs.readFileSync('data/weeks.js', 'utf8').trim().slice(10, -1));
+const { weeks, lessons } = vm.runInNewContext(
+  read('data/weeks.js') + read('data/tactics.js') + ';({ weeks: WEEKS, lessons: TACTICS })',
+);
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
 const groups = lessons.map(() => []);

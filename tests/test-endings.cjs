@@ -340,7 +340,7 @@ const ago = (n) => {
     .join('-');
 };
 const all = vm.runInContext(
-  '[...SAH.lessons, ...PAWNS, ...ENDINGS, ...OPENINGS].map((x) => x.id)',
+  '[...TACTICS, ...PAWNS, ...ENDINGS, ...OPENINGS].map((x) => x.id)',
   context,
 );
 const problem = vm.runInContext('PRACTICE.bank[0].id', context);

@@ -380,6 +380,43 @@ for (const [dates, when] of [
   const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
   assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
 }
+
+// Progres stricat: intrările bune rămân, cele stricate nu strică punctele și nu opresc salvarea.
+{
+  const good = { s: 2, t: 4, d: '2025-01-01' },
+    s = boot(undefined, {
+      sahT1: { [problem]: good, [other]: { t: 3 }, [bank[2]]: null, [bank[3]]: { s: 'x' } },
+    });
+  s.api.go('acasa');
+  assert(s.elements['#m'].innerHTML.includes('>10 din 150 puncte'));
+  s.api.actions().start();
+  s.api.actions().give();
+  assert.deepEqual(s.stored('sahT1')[problem], good);
+}
+for (const sahT1 of [5, 'abc', [1]]) {
+  const s = boot(undefined, { sahT1 });
+  s.api.go('acasa');
+  s.api.actions().start();
+  s.api.actions().give();
+  assert.equal(Object.values(s.stored('sahT1'))[0].reveals, 1, JSON.stringify(sahT1));
+}
+for (const [entry, errors, hints] of [
+  [{ errors: 'a' }, 0, 1],
+  [{ hints: 1 }, 0, 2],
+  [5, 0, 1],
+  [{ errors: 2, hints: 3 }, 2, 4],
+]) {
+  const s = boot(undefined, {
+    sahT1: { [problem]: { s: 0, d: ago(2) } },
+    sahPending: { [problem]: entry },
+  });
+  s.api.go('acasa');
+  s.api.actions().rev();
+  s.api.actions().hint();
+  s.api.actions().give();
+  const saved = s.stored('sahT1')[problem];
+  assert.deepEqual([saved.errors, saved.hints], [errors, hints], JSON.stringify(entry));
+}
 {
   const s = boot(undefined, {
     sahT1: { [problem]: { s: 0, d: ago(2) } },

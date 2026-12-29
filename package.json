@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test \"test-*.cjs\" audit-practice.cjs",
+    "generate": "node generate.cjs",
+    "benchmark": "node benchmark-elo.cjs"
+  }
+}

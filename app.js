@@ -181,7 +181,7 @@
       };
       view(
         'acasa',
-        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? ((l.x - l.n[2]) / (l.next[2] - l.n[2])) * 100 : 100}%"></i></div></div><p class="days7"><b>${st} ${st == 1 ? 'zi' : 'zile'} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${LOG[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
+        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${st} ${st == 1 ? 'zi' : 'zile'} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${LOG[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
  <section class="hero"><div>${
    n
      ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length} probleme` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Continuă' : 'Începe'}</button>`

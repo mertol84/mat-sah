@@ -1,0 +1,89 @@
+const fs = require('fs'),
+  vm = require('vm'),
+  assert = require('assert/strict');
+const { Chess } = require('./chess.js');
+// Mutările albului vin din baza de finaluri Lichess, contra apărării cu Math.random = 0.
+const LINES = {
+  'mat-2t': 'a1a5 h1h4 a5c5 c5c3',
+  'mat-dt': 'a1a5 e1f2 d1f3',
+  'mat-d': 'd1d7 e1e2 e2e3 e3f4 d7e7 f4f5 e7g5',
+  'mat-t': 'a1a5 e1d1 d1d2 d2c3 c3d3 d3e3 e3f3 a5h5',
+  'mat-2n': 'c1b2 f1g2 g2d5 e1d2 d2d3 d5e6 d3e4 b2e5 e6f7 e5f4 e4f3 f4g5 f3f2 f7e6 g5f4 e6d5',
+  'mat-nc': 'd3c4 b6c6 c5d7 c6d6 c4a2 a2f7 d7c5 c5e6 d6c6 c6b6 f7e8 e8d7 e6c5 c5a6 d7c6',
+};
+const elements = {},
+  storage = {},
+  timers = [];
+const element = (id) =>
+  (elements[id] ??= {
+    style: { setProperty() {} },
+    classList: { toggle() {}, add() {} },
+    setAttribute() {},
+    addEventListener() {},
+  });
+const context = vm.createContext({
+  Chess,
+  addEventListener() {},
+  document: { querySelector: element, documentElement: element('html'), addEventListener() {} },
+  history: { replaceState() {} },
+  location: { hash: '#lectii' },
+  localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
+  scrollTo() {},
+  matchMedia: () => ({ matches: true }),
+  setTimeout: (f) => timers.push(f),
+});
+vm.runInContext('Math.random=()=>0;', context);
+for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"]+)"/g)) {
+  let code = fs.readFileSync(file, 'utf8');
+  if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
+  if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,defend});';
+  if (file === 'app.js')
+    code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
+  vm.runInContext(code, context, { filename: file });
+}
+const { ENDINGS, defend, api } = context;
+const flush = () => timers.splice(0).forEach((f) => f());
+const text = () => elements['#msg'].textContent;
+const play = (u) => assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u);
+
+assert.deepEqual(Array.from(ENDINGS, (e) => e.id).sort(), Object.keys(LINES).sort());
+for (const e of ENDINGS) {
+  api.go('lectii');
+  assert(elements['#m'].innerHTML.includes('mat:' + e.id));
+  api.actions().mat(e.id);
+  assert(!api.LD[e.id]);
+  for (const u of LINES[e.id].split(' ')) {
+    assert(context.board.can(), e.id + ' ' + u);
+    play(u);
+    flush();
+  }
+  assert(text().startsWith('Șah mat!'), e.id);
+  assert(api.LD[e.id], e.id);
+  assert(!context.board.can());
+}
+
+// Piesa lăsată lângă rege se pierde; „Mutare înapoi” repară greșeala.
+api.ending('mat-d');
+play('d1d4');
+api.actions().undo();
+assert(!context.board.can(), 'no undo while the king is thinking');
+flush();
+assert(text().includes('Nu mai poți da mat'));
+assert(!context.board.can());
+api.actions().undo();
+assert(context.board.can());
+play('d1d7');
+flush();
+assert.equal(text(), 'E rândul tău.');
+
+// Pat: aceeași poziție de start înlocuită cu una la o mutare de pat.
+ENDINGS.find((e) => e.id === 'mat-d').f = '7k/8/4K3/8/8/8/8/6Q1';
+api.ending('mat-d');
+play('g1g6');
+assert(text().startsWith('Pat!'));
+assert.equal(timers.length, 0);
+api.actions().undo();
+assert(context.board.can());
+
+assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
+console.log('Six lone-king mates, lost piece, stalemate and undo passed');

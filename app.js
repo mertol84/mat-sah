@@ -26,6 +26,17 @@
   const P = {};
   PRACTICE.bank.forEach((p) => (P[p.id] = p));
   LS.forEach((l, i) => (l.ex = PRACTICE.groups[i]));
+  const line = (h) => h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ');
+  OPENINGS.forEach((o) => {
+    const g = new Chess();
+    o.s = o.m.split(' ');
+    o.l = o.s.map((x) => {
+      const m = g.move(x);
+      return m.from + m.to;
+    });
+    o.cap = o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
+    o.end += ` Toată linia: ${line(o.s.map(ro))}`;
+  });
   D.forEach((w, i) =>
     w.d.forEach((d, j) =>
       d.p.forEach((p) => {
@@ -121,6 +132,7 @@
   const NAV = [
     ['acasa', 'Acasă', 'k'],
     ['lectii', 'Lecții', 'b'],
+    ['deschideri', 'Deschideri', 'n'],
     ['joaca', 'Joacă', 'r'],
     ['progres', 'Progres', 'q'],
     ['parinte', 'Părinte', 'p'],
@@ -224,6 +236,27 @@
       );
       act = { les: practiceSets };
     },
+    deschideri() {
+      view(
+        'deschideri',
+        `<h1>Deschideri</h1><p class="dim" style="margin-bottom:22px">Joacă mutările pe tablă și află de ce se joacă fiecare.</p>${[
+          'Deschideri cu albul',
+          'Apărări cu negrul',
+          'Mat rapid',
+        ]
+          .map(
+            (g, k) =>
+              `<h2>${g}</h2><div class="rows">${OPENINGS.filter((x) => x.g == k)
+                .map(
+                  (x) =>
+                    `<button class="row" data-a="les:${x.id}">${pc('nrq'[k], x.me)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`,
+                )
+                .join('')}</div>`,
+          )
+          .join('')}`,
+      );
+      act = { les: lesson };
+    },
     joaca() {
       play();
     },
@@ -326,6 +359,10 @@
             ).join('\n') +
             '\nLecții: ' +
             (LS.filter((x) => LD[x.id])
+              .map((x) => x.n)
+              .join(', ') || 'niciuna') +
+            '\nDeschideri: ' +
+            (OPENINGS.filter((x) => LD[x.id])
               .map((x) => x.n)
               .join(', ') || 'niciuna') +
             '\n\n' +
@@ -488,8 +525,10 @@
     act = { demo: () => lesson(id), start: (i) => session(sets[i], { rev: 1, lesson: id }) };
   };
   const lesson = (id) => {
-    const L = LS.find((x) => x.id == id);
-    let G = new Chess(fen(L.f)),
+    const A = LS.some((x) => x.id == id) ? LS : OPENINGS,
+      back = A == LS ? 'lectii' : 'deschideri',
+      L = A.find((x) => x.id == id);
+    let G = new Chess(L.f && fen(L.f)),
       i = 0,
       lock = 0;
     view(
@@ -500,15 +539,26 @@
       1,
     );
     const n = L.l.length,
-      ex = L.ex;
+      ex = L.ex || [];
     const say = (t, c = '') => {
       $('#msg').textContent = t;
       $('#msg').className = 'msg ' + c;
       $('#pg').style.width = (i / n) * 100 + '%';
       $('#act').innerHTML =
         i >= n
-          ? `<button class="go" data-a="nx">${LS[LS.indexOf(L) + 1] ? 'Lecția următoare' : 'Toate lecțiile'}</button>${ex.length ? `<button data-a="ex">Exersează (${ex.length})</button>` : ''}<button data-a="re">De la capăt</button>`
+          ? `<button class="go" data-a="nx">${A[A.indexOf(L) + 1] ? 'Lecția următoare' : 'Toate lecțiile'}</button>${ex.length ? `<button data-a="ex">Exersează (${ex.length})</button>` : ''}<button data-a="re">De la capăt</button>`
           : '<button data-a="mk">Arată piesa</button>';
+    };
+    const reply = () => {
+      lock = 1;
+      wait(() => {
+        const q = G.move(mv(L.l[i]));
+        i++;
+        lock = 0;
+        snd.mv(q.captured);
+        B.set(G, [q.from, q.to], [q.from, q.to]);
+        say(L.cap[i >> 1]);
+      }, 700);
     };
     const B = Board($('#bd'), {
       can: () => !lock && i < n,
@@ -520,7 +570,7 @@
           G.undo();
           snd.no();
           B.set(G);
-          say('Nu încă. ' + L.cap[i / 2], 'bad');
+          say('Nu încă. ' + L.cap[i >> 1], 'bad');
           return true;
         }
         snd.mv(m.captured);
@@ -536,23 +586,19 @@
           say(L.end, 'good');
           return true;
         }
-        lock = 1;
-        say('Exact! Negrul răspunde...');
-        wait(() => {
-          const q = G.move(mv(L.l[i]));
-          i++;
-          lock = 0;
-          snd.mv(q.captured);
-          B.set(G, [q.from, q.to], [q.from, q.to]);
-          say(L.cap[i / 2]);
-        }, 700);
+        say(`Exact! ${L.me == 'b' ? 'Albul' : 'Negrul'} răspunde...`);
+        reply();
         return true;
       },
     });
+    B.flip = L.me == 'b';
     B.set(G);
-    say(L.cap[0]);
+    if (L.me == 'b') {
+      say('Joci cu negrul. Albul începe...');
+      reply();
+    } else say(L.cap[0]);
     act = {
-      quit: () => go('lectii'),
+      quit: () => go(back),
       re: () => lesson(id),
       mk: () => {
         B.mark = L.l[i].slice(0, 2);
@@ -560,8 +606,8 @@
       },
       ex: () => practiceSets(id),
       nx: () => {
-        const x = LS[LS.indexOf(L) + 1];
-        x ? lesson(x.id) : go('lectii');
+        const x = A[A.indexOf(L) + 1];
+        x ? lesson(x.id) : go(back);
       },
     };
   };
@@ -621,8 +667,7 @@
         (x, i) => `<button data-a="lv:${i}" aria-pressed="${i == lv}">${x}</button>`,
       ).join('');
       const h = G.history().map(ro);
-      $('#mv').textContent =
-        h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ') || 'Mutările apar aici.';
+      $('#mv').textContent = line(h) || 'Mutările apar aici.';
       $('#mv').scrollTop = 9999;
       const m = $('#msg');
       m.className = 'msg';

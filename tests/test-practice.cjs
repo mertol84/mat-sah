@@ -27,14 +27,8 @@ const tags = Array.from(
 );
 const files = tags.map((m) => m[1]);
 const scripts = files.filter((file) => file.endsWith('.js'));
-// Browsers cache files for 10 minutes. A new version makes them load the new scripts and styles together.
-const version = require('crypto')
-  .createHash('sha1')
-  .update(files.map(read).join('').replace(/\r\n/g, '\n'))
-  .digest('hex')
-  .slice(0, 8);
-for (const [, file, query] of tags)
-  assert.equal(query, '?v=' + version, `index.html: load ${file}?v=${version}`);
+// The deploy job replaces "dev" with the commit, so a file without it would come from an old cache.
+for (const [, file, query] of tags) assert.equal(query, '?v=dev', `index.html: load ${file}?v=dev`);
 const context = vm.createContext(env);
 vm.runInContext('Math.random=()=>0;', context);
 for (const file of scripts) {

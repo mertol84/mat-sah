@@ -18,7 +18,7 @@ Ai nevoie de Node 22 sau mai nou.
 npm test
 ```
 
-GitHub Actions rulează aceleași teste la fiecare pull request și la fiecare push pe `main`.
+GitHub Actions rulează aceleași teste la fiecare pull request și înainte de fiecare publicare.
 
 Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/verify-sah-mat/SKILL.md).
 
@@ -52,7 +52,7 @@ Cel mai simplu este să adaugi o deschidere:
 2. Scrie mutările din `m` în notația engleză. Linia se termină cu mutarea elevului.
 3. Pune în `t` câte o explicație pentru fiecare mutare a elevului.
 4. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
-5. Actualizează versiunea și rulează `npm test`.
+5. Rulează `npm test`.
 
 Lecțiile de pioni și maturile de bază sunt în `data/endings.js`. Un mat nou are nevoie și de o linie de joc în `LINES`, în `tests/test-endings.cjs`.
 
@@ -60,15 +60,13 @@ Lecțiile de tactică sunt în `data/tactics.js`. O lecție nouă are nevoie și
 
 Nu schimba `id`-ul unei lecții existente, pentru că progresul copilului este salvat sub el.
 
-## Actualizarea versiunii
-
-Browserul păstrează fișierele în cache 10 minute. De aceea, adresele din `index.html` au la sfârșit o versiune comună, `?v=...`, calculată din conținutul fișierelor.
-
-După orice modificare în `styles.css`, `src/`, `data/` sau `vendor/`, rulează `npm test`. Dacă versiunea este veche, testul afișează adresa corectă. Pune versiunea nouă în toate adresele cu `?v=` din `index.html`.
-
 ## Publicare
 
-GitHub Pages publică ramura `main`. **Orice push sau merge pe `main` ajunge la utilizatori, chiar dacă testele eșuează.** Lucrează pe o ramură și fă merge numai după ce testele trec.
+Orice push sau merge pe `main` ajunge la utilizatori dacă testele trec. Dacă testele eșuează, rămâne publicată versiunea veche.
+
+Browserul păstrează fișierele în cache 10 minute. De aceea, adresele din `index.html` se termină cu `?v=dev`, iar la publicare `dev` este înlocuit cu identificatorul commitului. Nu modifica `?v=dev` manual. Un fișier nou, încărcat din `index.html`, are nevoie de același final.
+
+Se publică numai `index.html`, `styles.css`, `src/`, `data/` și `vendor/`. Lista este în `.github/workflows/test.yml`.
 
 ## Progresul salvat
 

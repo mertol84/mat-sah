@@ -76,7 +76,7 @@
   const todo = () => ids.filter((i) => Progress.pending(R[i])),
     due = () => todo().filter((i) => !R[i].d || R[i].d <= ago(2));
   const next = () => {
-    for (const w of [1, 0])
+    for (const w of [0, 1])
       for (let d = 0; d < 5; d++) if (D[w].d[d].p.some((p) => !R[p.id])) return { w, d };
     return null;
   };
@@ -108,7 +108,7 @@
   };
   // tabla
   const TH = [
-    ['Albastru', '#f4f0e4', '#7b9fe0'],
+    ['Gri', '#f4f5f6', '#b3bac1'],
     ['Lemn', '#f0d9b5', '#b58863'],
     ['Turneu', '#eeeed2', '#769656'],
   ];
@@ -162,51 +162,57 @@
     act[k] && act[k](v, b);
   });
   addEventListener('hashchange', () => go(location.hash.slice(1)));
-  let wk = (next() || { w: 1 }).w;
   const cnt = (w, d) => D[w].d[d].p.filter((p) => R[p.id]).length;
   const SC = {
     acasa() {
       const n = next(),
         l = level(),
         q = due(),
-        wn = D[wk],
-        cur = wn.d.findIndex((d) => d.p.some((p) => !R[p.id])),
-        st = streak();
+        st = streak(),
+        today = n && D[n.w].d[n.d],
+        c = n && cnt(n.w, n.d),
+        x = LS.find((a) => !LD[a.id]) || LS[0],
+        topic = (d) => d.n || 'Mat, combinații și final';
+      const step = (w, d, i) => {
+        const k = cnt(w, i),
+          t = d.p.length,
+          now = n && n.w == w && n.d == i;
+        return `<li class="${k == t ? 'done' : now ? 'now' : ''}"><button data-a="day:${w}-${i}" ${now ? 'aria-current="step"' : ''}><i>${k == t ? '✓' : now ? pc('n') : i + 1}</i><span><b>Ziua ${i + 1}</b>${topic(d)}</span><em>${k} din ${t}</em></button></li>`;
+      };
       view(
         'acasa',
-        `<section class="hero"><h1>${n ? (cnt(n.w, n.d) ? 'Continuă antrenamentul' : 'Gata de antrenament?') : 'Toate zilele sunt făcute!'}</h1><p>${n ? `${D[n.w].n}, ziua ${n.d + 1}${D[n.w].d[n.d].n ? ': ' + D[n.w].d[n.d].n : ''}` : 'Reia problemele sau joacă o partidă.'}</p>
- <div class="path">${wn.d
-   .map((d, i) => {
-     const c = cnt(wk, i),
-       t = d.p.length;
-     return `<button data-a="day:${i}" class="${c == t ? 'done' : ''}" aria-label="Ziua ${i + 1}, ${c} din ${t} făcute">${i == cur ? pc('n', 'b') : `<b>${i + 1}</b>`}<span>${c}/${t}</span></button>`;
-   })
-   .join('')}</div>
- <div class="r">${n ? `<button class="go" data-a="start">${cnt(n.w, n.d) ? 'Continuă' : 'Începe'} ziua ${n.d + 1}</button>` : '<button class="go" data-go="joaca">Joacă o partidă</button>'}<button data-a="wk">Arată ${D[1 - wk].n.toLowerCase()}</button></div></section>
- <div class="stats"><p><b>${l.n[0]}</b>nivelul tău</p><p><b>${l.x}</b>puncte${l.next ? `, mai ai ${l.next[2] - l.x} până la ${l.next[0]}` : ''}</p><p><b>${st}</b>${st == 1 ? 'zi' : 'zile'} la rând</p></div>
- <h2>Azi mai poți</h2><div class="rows">
- <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('n')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă gata', 'probleme gata') + ' de reluat' : 'Mai bine peste o zi sau două') : 'Nimic de refăcut'}</span><em>${todo().length || ''}</em></button>
- ${(() => {
-   const x = LS.find((a) => !LD[a.id]) || LS[0];
-   return `<button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>Lecție: ${x.n}</b>${x.sub}<br>${x.ex.filter((q) => R[q]?.s).length} din ${x.ex.length} exerciții rezolvate</span><em>${LD[x.id] ? '✓' : '+10'}</em></button>`;
- })()}
- <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${GM && GM.pgn && !GM.over ? 'Ai una începută' : 'Alege nivelul calculatorului'}</span></button></div>`,
+        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? ((l.x - l.n[2]) / (l.next[2] - l.n[2])) * 100 : 100}%"></i></div></div><p class="days7"><b>${st} ${st == 1 ? 'zi' : 'zile'} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${LOG[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
+ <section class="hero"><div>${
+   n
+     ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length} probleme` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Continuă' : 'Începe'}</button>`
+     : '<p>Ambele săptămâni</p><h1>Toate zilele sunt făcute!</h1><p>Exersează din lecții sau joacă o partidă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
+ }</div><svg id="mini"></svg></section>
+ <div class="also">
+ <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă gata', 'probleme gata') + ' de reluat' : 'Mai bine peste o zi sau două') : 'Nimic de refăcut'}</span></button>
+ <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${LD[x.id] ? 'Repetă lecția' : 'Lecție nouă, +10 puncte'}</span></button>
+ <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${GM && GM.pgn && !GM.over ? 'Ai una începută' : 'Contra calculatorului'}</span></button></div>
+ <div class="weeks">${D.map((wn, w) => `<section><h2>${wn.n}</h2><ol class="path">${wn.d.map((d, i) => step(w, d, i)).join('')}</ol></section>`).join('')}</div>`,
       );
+      const mini = $('#mini');
+      Board(mini, { can: () => false }).set(
+        new Chess(n ? fen(today.p.find((p) => !R[p.id]).f) : undefined),
+      );
+      mini.setAttribute('role', 'presentation');
+      mini.setAttribute('aria-hidden', 'true');
+      mini.setAttribute('tabindex', '-1');
       act = {
-        day: (i) =>
+        day: (v) => {
+          const [w, d] = v.split('-').map(Number);
           session(
-            D[wk].d[+i].p.map((p) => p.id),
-            { w: wk, d: +i },
-          ),
+            D[w].d[d].p.map((p) => p.id),
+            { w, d },
+          );
+        },
         start: () =>
           session(
-            D[n.w].d[n.d].p.map((p) => p.id),
+            today.p.map((p) => p.id),
             n,
           ),
-        wk: () => {
-          wk = 1 - wk;
-          SC.acasa();
-        },
         rev: () => session(q.length ? q : todo(), { rev: 1 }),
         les: lesson,
       };
@@ -265,7 +271,7 @@
         `<h1>Pentru părinte</h1><div class="r" style="margin:16px 0 8px"><button class="go" data-a="copy">Copiază raportul</button><button data-a="wipe">Șterge rezultatele</button></div><p id="rep" style="white-space:pre-wrap;margin-bottom:22px" class="dim">Raportul include rezultatele săptămânale și progresul în fiecare capitol.</p>
  <h2>Setări</h2><div class="seg" style="margin-top:10px"><button data-a="snd" aria-pressed="${!!O.sound}">Sunet ${O.sound ? 'pornit' : 'oprit'}</button>${TH.map((t, i) => `<button data-a="brd:${i}" aria-pressed="${O.board == i}"><i class="sw" style="background:${t[2]}"></i>${t[0]}</button>`).join('')}</div>
  <div class="cols"><div><h3>Înainte de fiecare mutare</h3><ol><li>Ce vrea adversarul?</li><li>Găsește 2 sau 3 mutări bune, nu doar una.</li><li>Calculează fiecare până la capăt, cu răspunsul negrului.</li><li>Spune soluția cu voce tare, apoi mută.</li></ol></div>
- <div><h3>Ritmul săptămânii 2</h3><ul><li>Zilele 1-4: câte 6 probleme, cel mult 25 de minute.</li><li>Ziua 5: concurs. Aplicația nu mai spune ce să caute.</li><li>Weekend: o partidă lentă, notată, cu un om. O discutați întâi voi doi.</li><li>Greșelile revin după 2 zile.</li></ul></div>
+ <div><h3>Ritmul</h3><ul><li>Săptămâna 1: câte 7 probleme pe zi, mat în 1 și în 2.</li><li>Săptămâna 2, zilele 1-4: câte 6 probleme, cel mult 25 de minute.</li><li>Săptămâna 2, ziua 5: concurs. Aplicația nu mai spune ce să caute.</li><li>Weekend: o partidă lentă, notată, cu un om. O discutați întâi voi doi.</li><li>Greșelile revin după 2 zile.</li></ul></div>
  <div><h3>Ce am luat din școala rusă</h3><ul><li>Botvinnik: analizează-ți singur partidele și exersează cu ceasul.</li><li>Ivașcenko: probleme pe trepte, apoi poziții fără temă anunțată.</li><li>Programele de cerc: finaluri în fiecare an și concursuri de rezolvat probleme.</li></ul></div>
  <div><h3>Puncte</h3><ul><li>10 pentru o problemă rezolvată din prima, fără indiciu.</li><li>5 din a doua încercare sau cu indiciu.</li><li>Reluările nu schimbă punctajul inițial.</li><li>10 pentru fiecare lecție nouă.</li></ul></div></div>
  <p class="dim" style="font-size:14px;margin-top:28px">Notație: R rege, D damă, T turn, N nebun, C cal; + șah, # mat. Rezultatele se păstrează doar pe acest dispozitiv. Piese desenate de Colin M.L. Burnett (CC BY-SA 3.0). Reguli de mutare: chess.js.</p>`,

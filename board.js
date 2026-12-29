@@ -33,17 +33,17 @@ const Board = (el, o) => {
           d = (x + y) % 2;
         s += `<rect x="${X}" y="${Y}" width="45" height="45" fill="var(--${d ? 'dk' : 'lt'})"/>`;
         if (q == S.sel || S.hi.includes(q) || q == S.mark)
-          s += `<rect x="${X}" y="${Y}" width="45" height="45" fill="#ffc933" opacity="${q == S.sel || q == S.mark ? 0.95 : 0.6}"/>`;
+          s += `<rect x="${X}" y="${Y}" width="45" height="45" fill="#f0dc94" opacity="${q == S.sel || q == S.mark ? 0.95 : 0.6}"/>`;
         if (ck && p && p.type == 'k' && p.color == ck)
-          s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e5484d" opacity=".65"/>`;
+          s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e0877f" opacity=".65"/>`;
         if (x == 0) s += `<text x="${X + 2.5}" y="${Y + 11}">${q[1]}</text>`;
         if (y == 7) s += `<text x="${X + 42.5}" y="${Y + 42.5}" text-anchor="end">${q[0]}</text>`;
         if (L.includes(q))
           s += p
-            ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#14224a" stroke-opacity=".45" stroke-width="4"/>`
-            : `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="7" fill="#14224a" opacity=".4"/>`;
+            ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#2a2c30" stroke-opacity=".45" stroke-width="4"/>`
+            : `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="7" fill="#2a2c30" opacity=".4"/>`;
         if (S.kb && q == S.cur)
-          s += `<rect x="${X + 2}" y="${Y + 2}" width="41" height="41" fill="none" stroke="#14224a" stroke-width="3"/>`;
+          s += `<rect x="${X + 2}" y="${Y + 2}" width="41" height="41" fill="none" stroke="#2a2c30" stroke-width="3"/>`;
         if (p)
           t += `<use data-p="${q}" href="#${p.color + p.type}" x="${X}" y="${Y}" width="45" height="45"/>`;
       }
@@ -79,7 +79,7 @@ const Board = (el, o) => {
   el.setAttribute('viewBox', '0 0 360 360');
   el.setAttribute('font-size', '10');
   el.setAttribute('font-weight', '700');
-  el.setAttribute('fill', '#14224a');
+  el.setAttribute('fill', '#2a2c30');
   el.setAttribute('tabindex', '0');
   el.setAttribute('role', 'application');
   el.setAttribute('aria-label', 'Tabla de șah. Săgețile mută cursorul, Enter alege.');

@@ -31,7 +31,7 @@ for (const file of scripts) {
   if (file === 'app.js')
     code = code.replace(
       /}\s*$/,
-      ';globalThis.api={LS,P,go,session,todo,xp,actions:()=>act,R,Progress};}',
+      ';globalThis.api={D,next,LS,P,go,session,todo,xp,actions:()=>act,R,Progress};}',
     );
   vm.runInContext(code, context, { filename: file });
 }
@@ -207,3 +207,18 @@ for (const q of Object.values(P).filter((q) => q.w != null)) {
   assert.equal(R[q.id]?.s, 2, q.id);
 }
 console.log('Resume, mistakes, hints, replay, alternatives and 65 weekly exercises passed');
+for (const id of Object.keys(R)) delete R[id];
+const { D, next: nextDay } = env.api;
+const at = () => Object.values(nextDay() || {}).join('-');
+assert.equal(at(), '0-0');
+go('acasa');
+assert(elements['#m'].innerHTML.includes('Săptămâna 1, ziua 1'));
+for (const p of D[0].d[0].p) R[p.id] = { s: 2 };
+assert.equal(at(), '0-1');
+for (const d of D[0].d) for (const p of d.p) R[p.id] = { s: 2 };
+assert.equal(at(), '1-0');
+for (const d of D[1].d) for (const p of d.p) R[p.id] = { s: 2 };
+assert.equal(nextDay(), null);
+go('acasa');
+assert(elements['#m'].innerHTML.includes('Toate zilele sunt făcute!'));
+console.log('Home starts at week 1 and advances in order');

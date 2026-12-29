@@ -1,8 +1,7 @@
 function createTrainer({
   $,
   P,
-  results,
-  unfinished,
+  state,
   xp,
   log,
   store,
@@ -30,7 +29,7 @@ function createTrainer({
     e: 'Final: cum câștigi?',
   };
   return function session(list, info) {
-    const R = results();
+    const { results: R, unfinished } = state;
     let k = list.findIndex((i) => !R[i]);
     if (k < 0 && info.lesson) k = list.findIndex((i) => !R[i].s);
     if (k < 0) k = 0;

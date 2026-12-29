@@ -543,7 +543,54 @@ const logged = (s) =>
   assert.equal(s.text(), 'Șah mat. Robotul a câștigat. Unde ai greșit?');
   assert.equal(logged(s), 1);
 }
+for (const pgn of [5, {}, []]) {
+  const s = boot(undefined, { sahJoc: { pgn, me: 'w', lv: 0 } });
+  s.api.go('joaca');
+  assert.equal(s.text(), YOURS);
+  s.play('e2e4');
+  s.settle();
+  assert.equal(s.game().length, 2);
+}
+
+// Remiza își spune motivul.
+const resume = (pgn) => {
+  const s = boot(undefined, { sahJoc: { pgn, me: 'w', lv: 0 } });
+  s.api.go('joaca');
+  return s;
+};
+const from = (fen) => resume(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`);
+{
+  const s = from('7k/8/8/8/8/8/1r6/K7 w - - 0 1');
+  s.play('a1b2');
+  assert.equal(s.text(), 'Prea puține piese pentru mat. E remiză.');
+}
+{
+  const s = from('7k/8/8/8/8/8/8/KR6 w - - 99 80');
+  s.play('b1b2');
+  assert.equal(
+    s.text(),
+    'În 50 de mutări nu s-a luat nicio piesă și nu s-a mutat niciun pion. E remiză.',
+  );
+}
+{
+  // Robotul a pierdut dama. Știe istoricul partidei, deci se salvează prin repetare.
+  const s = resume(
+    '1. e4 e5 2. Nf3 Qh4 3. Nxh4 Nh6 4. Nf3 Ng8 5. Ng1 Nf6 6. Nf3 Ng8 7. Ng1 Nf6 8. Nf3',
+  );
+  s.settle();
+  assert.equal(s.game().at(-1), 'Ng8');
+  assert.equal(s.text(), 'Aceeași poziție de trei ori. E remiză.');
+}
+
+// Sfatul caută adânc și la nivelul „Ușor”: Dxh2+ duce la mat în două mutări.
+{
+  const s = from('8/K1Q5/8/8/8/7r/6nn/5Nnk w - - 0 1');
+  s.api.actions().tip();
+  s.settle();
+  assert(s.text().startsWith('Vezi dama de pe c7.'), s.text());
+}
 console.log('Fifty-move draw, progress, corrupt storage and saved games passed');
 
-assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
+// Regele singur ia piesa chiar dacă ajunge în colț.
+assert.equal(defend(new Chess('R7/1k6/8/8/8/8/8/K7 b - - 0 1')).to, 'a8');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

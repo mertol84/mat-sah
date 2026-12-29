@@ -365,8 +365,21 @@ for (const [days, streak] of [
   [[...Array(20).keys()], '>20 de zile la rând'],
 ])
   assert(screen({ sahLog: Object.fromEntries(days.map((d) => [ago(d), 1])) }).includes(streak));
+for (const [days, badge] of [
+  [2, 'Încă nu'],
+  [3, 'O ai'],
+]) {
+  const sahLog = Object.fromEntries([...Array(days).keys()].map((d) => [ago(d), 1]));
+  sahLog.best = days;
+  assert(screen({ sahLog }, 'progres').includes('3 zile la rând</b><br>' + badge), days + ' days');
+}
 
 const bank = vm.runInContext('PRACTICE.bank.map((p) => p.id)', context);
+const solved = (n, s) => Object.fromEntries(bank.slice(0, n).map((id) => [id, { s }]));
+assert(screen({ sahT1: solved(1, 2) }).includes('>10 din 150 puncte'));
+assert(screen({ sahT1: solved(1, 1) }).includes('>5 din 150 puncte'));
+assert(screen({ sahT1: solved(119, 2) }).includes('<b>Nebun</b><span>1190 din 1200 puncte'));
+assert(screen({ sahT1: solved(120, 2) }).includes('<b>Turn</b><span>1200 din 2200 puncte'));
 
 // O greșeală se reface la două zile după ce a fost făcută.
 const other = bank[1];
@@ -379,6 +392,26 @@ for (const [dates, when] of [
 ]) {
   const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
   assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
+}
+// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă îl ia de azi.
+for (const [d, act, saved, when] of [
+  [1, 'solve', 1, 'Mai bine mâine'],
+  [1, 'give', 1, 'Mai bine mâine'],
+  [2, 'solve', 0, 'Nimic de refăcut'],
+  [2, 'give', 0, 'Mai bine poimâine'],
+]) {
+  const s = boot(undefined, { sahT1: { [problem]: { s: 0, d: ago(d) } } });
+  s.api.go('acasa');
+  s.api.actions().rev();
+  if (act === 'give') s.api.actions().give();
+  else
+    for (const u of vm.runInContext('PRACTICE.bank[0].l', s.context).filter((_, i) => i % 2 === 0)) {
+      s.play(u);
+      s.flush();
+    }
+  assert.equal(s.stored('sahT1')[problem].d, ago(saved), act + ' after ' + d);
+  s.api.go('acasa');
+  assert(s.elements['#m'].innerHTML.includes(when), act + ' after ' + d);
 }
 
 // Progres stricat: intrările bune rămân, cele stricate nu strică punctele și nu opresc salvarea.

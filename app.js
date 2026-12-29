@@ -253,7 +253,7 @@
         ];
       view(
         'progres',
-        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${l.x} puncte${l.next ? `. ${l.next[0]} începe la ${l.next[2]}.` : '. Cel mai înalt nivel!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? ((l.x - l.n[2]) / (l.next[2] - l.n[2])) * 100 : 100}%"></i></div>
+        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${l.x} puncte${l.next ? `. ${l.next[0]} începe la ${l.next[2]}.` : '. Cel mai înalt nivel!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
  <div class="stats"><p><b>${f(2)}</b>din prima</p><p><b>${f(1)}</b>din a doua sau cu indiciu</p><p><b>${f(0)}</b>ratate</p></div>
  <div class="cols"><section><h2>Pe tipuri de probleme</h2><p class="dim">Rezolvate din prima, din cele încercate</p>${K.map(
    ([n, t]) => {

@@ -222,6 +222,9 @@ assert.equal(nextDay(), null);
 go('acasa');
 assert(elements['#m'].innerHTML.includes('Toate zilele sunt făcute!'));
 const [, have, goal] = elements['#m'].innerHTML.match(/(\d+) din (\d+) puncte/);
-const [, barWidth] = elements['#m'].innerHTML.match(/class="bar"><i style="width:([\d.]+)%/);
-assert.equal(+barWidth, (have / goal) * 100);
+for (const screen of ['acasa', 'progres']) {
+  go(screen);
+  const [, barWidth] = elements['#m'].innerHTML.match(/class="bar"[^>]*><i style="width:([\d.]+)%/);
+  assert.equal(+barWidth, (have / goal) * 100, screen);
+}
 console.log('Home starts at week 1 and advances in order');

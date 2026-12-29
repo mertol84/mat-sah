@@ -1277,6 +1277,29 @@ var Chess = function(fen) {
       return reset()
     },
 
+    // Internal adapter for the offline trainer. Avoid SAN conversion at every
+    // search node. Only use on a private Chess instance owned by the search.
+    searchPosition: function() {
+      return {
+        board: board,
+        moves: generate_moves,
+        make: make_move,
+        undo: undo_move,
+        attacked: king_attacked,
+        square: algebraic,
+        halfmoves: function() { return half_moves },
+        previous: function() {
+          var positions = [], stack = []
+          while (half_moves && history.length) {
+            stack.push(undo_move())
+            positions.push(generate_fen().split(' ').slice(0, 4).join(' '))
+          }
+          while (stack.length) make_move(stack.pop())
+          return positions
+        }
+      }
+    },
+
     moves: function(options) {
       /* The internal representation of a chess move is in 0x88 format, and
        * not meant to be human-readable.  The code below converts the 0x88

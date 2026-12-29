@@ -15,7 +15,8 @@ const LINES = {
 const boot = (Worker) => {
   const elements = {},
     storage = {},
-    timers = [];
+    timers = [],
+    deadlines = new Set();
   const element = (id) =>
     (elements[id] ??= {
       style: { setProperty() {} },
@@ -33,10 +34,21 @@ const boot = (Worker) => {
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
-    setTimeout: (f) => timers.push(f),
+    setTimeout(f, ms) {
+      if (ms >= 3000) deadlines.add(f);
+      else timers.push(f);
+      return f;
+    },
+    clearTimeout(f) {
+      deadlines.delete(f);
+      const i = timers.indexOf(f);
+      if (i >= 0) timers.splice(i, 1);
+    },
   });
   vm.runInContext('Math.random=()=>0;', context);
-  for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"?]+)[^"]*"/g)) {
+  for (const [, file] of fs
+    .readFileSync('index.html', 'utf8')
+    .matchAll(/<script src="([^"?]+)[^"]*"/g)) {
     let code = fs.readFileSync(file, 'utf8');
     if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
     if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
@@ -49,6 +61,7 @@ const boot = (Worker) => {
     context,
     elements,
     timers,
+    deadlines,
     flush,
     api: context.api,
     settle: () => {
@@ -87,7 +100,7 @@ for (const o of PAWNS) {
   api.go('lectii');
   assert(elements['#m'].innerHTML.includes('pion:' + o.id));
   api.actions().pion(o.id);
-  assert.equal(o.t.length, o.m.split(' ').length + (o.me === 'w') >> 1, o.id + ' captions');
+  assert.equal(o.t.length, (o.m.split(' ').length + (o.me === 'w')) >> 1, o.id + ' captions');
   if (o.me === 'b') flush();
   for (let i = +(o.me === 'b'); i < o.l.length; i += 2) {
     assert.equal(text(), o.t[i >> 1], o.id);
@@ -136,6 +149,9 @@ assert.equal(game().length, 4);
 api.actions().tip();
 settle();
 assert(text().startsWith('Vezi '), text());
+api.actions().tip();
+assert(text().includes(' · '), text());
+assert.equal(game().length, 4);
 
 // Cu Worker: răspunsurile vin când le livrează testul, deci pot sosi târziu.
 const jobs = [];
@@ -202,6 +218,78 @@ w.settle();
 assert.equal(w.game().length, 3);
 assert(w.context.board.can());
 assert.equal(jobs.length, 1);
+
+// Each failure must end in exactly one legal move, never a stuck turn.
+for (const mode of ['timeout', 'invalid', 'send', 'decode']) {
+  let transport, request;
+  const sim = boot(
+    class {
+      constructor() {
+        transport = this;
+      }
+      postMessage(data) {
+        request = data;
+        if (mode === 'send') throw Error('offline');
+      }
+    },
+  );
+  sim.api.go('joaca');
+  sim.play('e2e4');
+  sim.flush();
+  const late = () => transport.onmessage({ data: { id: request.id, from: 'e7', to: 'e5' } });
+  if (mode === 'timeout') [...sim.deadlines][0]();
+  if (mode === 'invalid') transport.onmessage({ data: { id: request.id, from: 'a1', to: 'a8' } });
+  if (mode === 'decode') transport.onmessageerror();
+  late();
+  sim.settle();
+  late();
+  assert.equal(sim.game().length, 2, mode);
+  assert.equal(sim.deadlines.size, 0);
+  assert(sim.context.board.can());
+}
+
+const delayed = [];
+let transport;
+const sim = boot(
+  class {
+    constructor() {
+      transport = this;
+    }
+    postMessage(q) {
+      delayed.push(q);
+    }
+  },
+);
+sim.api.go('joaca');
+sim.play('e2e4');
+sim.api.actions().new('b');
+sim.settle();
+assert.equal(delayed.length, 1, 'no duplicate after changing color');
+sim.api.go('lectii');
+assert.equal(sim.deadlines.size, 0);
+sim.api.go('joaca');
+sim.api.actions().new('w');
+for (const [white, black] of [
+  ['a2a4', 'h7h5'],
+  ['a4a5', 'h5h4'],
+  ['a5a6', 'h4h3'],
+  ['a6b7', 'h3g2'],
+]) {
+  sim.play(white);
+  sim.settle();
+  transport.onmessage({
+    data: { id: delayed.at(-1).id, from: black.slice(0, 2), to: black.slice(2) },
+  });
+}
+assert(sim.elements['#m'].innerHTML.includes('id="promotion"'));
+sim.play('b7a8');
+assert(sim.elements['#promotion'].innerHTML.includes('promote:n'));
+sim.api.actions().promote('cancel');
+assert.equal(sim.game().length, 8);
+sim.play('b7a8');
+sim.api.actions().promote('n');
+assert.equal(sim.game().at(-1), 'bxa8=N');
+console.log('Timeout, corrupt replies, cancellation, hints and promotion passed');
 
 assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

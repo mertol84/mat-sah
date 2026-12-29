@@ -1,0 +1,165 @@
+﻿const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { Chess } = require('./chess.js');
+const read = (f) => fs.readFileSync(f, 'utf8');
+const { search } = new Function('Chess', read('ai.js') + ';return ChessEngine')(Chess);
+const { bank } = vm.runInNewContext(read('practice.js') + ';PRACTICE');
+function solve(fen, level = 2, options = {}) {
+  const it = search({ id: 42, fen, level, ...options }, true);
+  let result;
+  do {
+    result = it.next();
+  } while (!result.done);
+  return result.value;
+}
+function flip(f) {
+  return f
+    .split('/')
+    .reverse()
+    .join('/')
+    .replace(/[a-z]/gi, (c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()));
+}
+const flipMove = (m) => m.replace(/[1-8]/g, (x) => 9 - Number(x));
+let count = 0;
+for (const p of bank.filter((p) => p.k !== 't')) {
+  for (const other of [false, true]) {
+    const g = new Chess(other ? flip(p.f) + ' b - - 0 1' : p.f + ' w - - 0 1');
+    const r = solve(g.fen());
+    const m = g.move(r);
+    assert(m, p.id);
+    const u = other ? flipMove(m.from + m.to) : m.from + m.to;
+    if (p.k === 'e') assert.equal(u, p.m, p.id);
+    if (p.k === 'm1') assert(g.in_checkmate(), p.id);
+    if (p.k === 'm2') {
+      const replies = g.moves();
+      assert(replies.length > 0, p.id);
+      for (const reply of replies) {
+        g.move(reply);
+        assert(
+          g.moves().some((s) => s.endsWith('#')),
+          p.id + ' ' + m.san + ' ' + reply,
+        );
+        g.undo();
+      }
+    }
+    count++;
+  }
+}
+console.log(count, 'mate and pawn tests passed for both colors');
+const g = new Chess();
+for (const san of [
+  'e4',
+  'e5',
+  'Nf3',
+  'Nc6',
+  'Bb5',
+  'a6',
+  'Ba4',
+  'Nf6',
+  'O-O',
+  'Be7',
+  'Re1',
+  'b5',
+  'Bb3',
+  'O-O',
+  'd4',
+  'exd4',
+  'Nxd4',
+  'Nxd4',
+  'Qxd4',
+  'Re8',
+  'Nc3',
+])
+  assert(g.move(san), san);
+const original = g.pgn(),
+  fen = g.fen();
+const previous = g.searchPosition().previous();
+assert.equal(previous.length, 2);
+assert.equal(g.pgn(), original);
+assert.equal(g.fen(), fen);
+assert(g.move(solve(fen, 0, { previous })));
+const initial = new Chess().fen();
+assert.equal(
+  solve(initial, 2, {
+    previous: [initial.split(' ', 4).join(' '), initial.split(' ', 4).join(' ')],
+  }),
+  null,
+);
+assert.equal(solve('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1'), null);
+assert.equal(solve('7k/6Q1/6K1/8/8/8/8/8 b - - 0 1'), null);
+assert.equal(solve('7k/8/8/8/8/8/8/K7 w - - 0 1'), null);
+for (const [f, u] of [
+  ['r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1g1'],
+  ['4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2', 'e5d6'],
+  ['7k/P7/8/8/8/8/8/R3K3 w - - 0 1', 'a7a8n'],
+]) {
+  const game = new Chess(f),
+    pos = game.searchPosition();
+  const encode = (m) => pos.square(m.from) + pos.square(m.to) + (m.promotion || '');
+  const move = pos.moves().find((m) => encode(m) === u);
+  assert(move, u);
+  pos.make(move);
+  assert(!pos.attacked('w'));
+  pos.undo();
+  assert.equal(game.fen(), f);
+  assert.equal(solve(f, 0, { book: [u] }).from, u.slice(0, 2));
+}
+for (const level of [0, 1, 2]) {
+  const mate = new Chess();
+  for (const san of ['f3', 'e5', 'g4']) mate.move(san);
+  assert.equal(mate.move(solve(mate.fen(), level)).san, 'Qh4#');
+  const game = new Chess();
+  for (const san of ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4']) game.move(san);
+  assert(game.move(solve(game.fen(), level)));
+  assert(!game.moves().some((m) => m.endsWith('#')), 'defend f7, level ' + level);
+}
+let message;
+const worker = vm.createContext({
+  self: { location: { search: '?v=example' } },
+  postMessage: (m) => (message = m),
+  importScripts(url) {
+    assert.equal(url, 'chess.js?v=example');
+    vm.runInContext(read('chess.js'), worker);
+  },
+});
+vm.runInContext(read('ai.js'), worker);
+worker.onmessage({ data: { id: 99, fen: initial, level: 2, book: ['e2e4'] } });
+assert.equal(message.id, 99);
+assert.equal(message.from + message.to, 'e2e4');
+console.log('History, special moves, draws, defending mate, worker and opening book passed');
+
+// Exercise the real search off book with a deterministic clock. Local mode must
+// return control before its budget runs out, even with no worker available.
+let tick = 0;
+const timed = new Function('Chess', 'performance', read('ai.js') + ';return ChessEngine')(Chess, {
+  now: () => ++tick,
+});
+const sliced = timed.search({ id: 3, level: 2, fen: initial }, true);
+let part = sliced.next(),
+  pauses = 0;
+while (!part.done) {
+  pauses++;
+  part = sliced.next();
+}
+assert(pauses > 1);
+assert(new Chess().move(part.value));
+assert(part.value.nodes > 0);
+
+// Play out the basic mating positions against the same defender used by lessons.
+const math = Object.assign(Object.create(Math), { random: () => 0.5 });
+const { ENDINGS, defend } = new Function('Math', read('endings.js') + ';return {ENDINGS,defend}')(
+  math,
+);
+const fixed = new Function('Chess', 'Math', read('ai.js') + ';return ChessEngine')(Chess, math);
+for (const example of ENDINGS.slice(0, 4)) {
+  const game = new Chess(example.f + ' w - - 0 1');
+  for (let i = 0; i < 50 && !game.game_over(); i++) {
+    const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level: 1 };
+    const r = fixed.search(q).next();
+    assert(r.done && game.move(r.value));
+    if (!game.game_over()) assert(game.move(defend(game)));
+  }
+  assert(game.in_checkmate(), example.id);
+}
+console.log('Cooperative scheduling and four complete basic mating games passed');

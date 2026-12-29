@@ -34,7 +34,12 @@ const boot = (Worker, saved = {}) => {
     Chess,
     Worker,
     addEventListener() {},
-    document: { querySelector: element, documentElement: element('html'), addEventListener() {} },
+    document: {
+      querySelector: element,
+      documentElement: element('html'),
+      addEventListener() {},
+      currentScript: { src: 'https://example.test/src/app.js?v=test' },
+    },
     history: { replaceState() {} },
     location: { hash: '#lectii' },
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
@@ -168,7 +173,8 @@ const jobs = [];
 let bot;
 const w = boot(
   class {
-    constructor() {
+    constructor(url) {
+      assert.equal(url, 'https://example.test/src/ai.js?v=test');
       bot = this;
     }
     postMessage(q) {
@@ -201,6 +207,11 @@ w.settle();
 answer(jobs.pop());
 assert.equal(w.game().length, 4);
 
+// „Înapoi” la rândul elevului retrage și răspunsul robotului.
+w.api.actions().undo();
+assert.equal(w.game().length, 2);
+assert(w.context.board.can());
+
 // Sfatul cerut în partida veche nu apare în cea nouă.
 w.api.actions().tip();
 w.api.actions().new('w');
@@ -213,6 +224,7 @@ assert(w.text().startsWith('Vezi '), w.text());
 
 // Cu negrul, „Înapoi” înainte de prima mutare a robotului: robotul mută totuși.
 w.api.actions().new('b');
+assert.equal(w.context.shown.flip, true);
 w.api.actions().undo();
 answer(jobs.pop());
 assert.equal(w.game().length, 1);
@@ -530,6 +542,11 @@ const logged = (s) =>
   s.api.actions().undo();
   s.play('d8h4');
   assert.equal(logged(s), 1, 'same game is logged once');
+  s.api.actions().undo();
+  s.api.go('acasa');
+  s.api.go('joaca');
+  s.play('d8h4');
+  assert.equal(logged(s), 1, 'resumed game is logged once');
   s.api.actions().pgn();
   assert(s.text().startsWith('Șah mat! Ai câștigat! 1. f3 e5'), s.text());
   s.api.actions().new('w');

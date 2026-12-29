@@ -131,9 +131,13 @@ console.log('History, special moves, draws, defending mate, worker and opening b
 
 // Exercise the real search off book with a deterministic clock. Local mode must
 // return control before its budget runs out, even with no worker available.
-let tick = 0;
+let tick = 0,
+  limit = 700;
 const timed = new Function('Chess', 'performance', read('src/ai.js') + ';return ChessEngine')(Chess, {
-  now: () => ++tick,
+  now() {
+    assert(++tick < limit, 'search ran past its time budget');
+    return tick;
+  },
 });
 const sliced = timed.search({ id: 3, level: 2, fen: initial }, true);
 let part = sliced.next(),
@@ -145,6 +149,19 @@ while (!part.done) {
 assert(pauses > 1);
 assert(new Chess().move(part.value));
 assert(part.value.nodes > 0);
+tick = 0;
+limit = 2000;
+assert(new Chess().move(timed.search({ id: 4, level: 2, fen: initial }).next().value));
+
+// The easy level varies its moves, even here where one move scores best.
+const queensGambit = 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2';
+const [first, last] = [0, 0.999].map((r) => {
+  const math = Object.assign(Object.create(Math), { random: () => r });
+  const easy = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
+  const m = easy.search({ id: 5, level: 0, fen: queensGambit }).next().value;
+  return m.from + m.to;
+});
+assert.notEqual(first, last);
 
 // Play out the basic mating positions against the same defender used by lessons.
 const math = Object.assign(Object.create(Math), { random: () => 0.5 });

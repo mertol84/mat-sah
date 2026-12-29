@@ -1,4 +1,4 @@
-name: Test
+name: Test and deploy
 on:
   push:
     branches: [main]
@@ -14,3 +14,27 @@ jobs:
         with:
           node-version: 24
       - run: npm test
+  deploy:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # Browsers cache files for 10 minutes. A new version makes them load the new scripts and styles together.
+      - run: |
+          sed -i "s/?v=dev\"/?v=${GITHUB_SHA::8}\"/g" index.html
+          mkdir _site
+          cp -r index.html styles.css src data vendor _site/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v5
+        id: deployment

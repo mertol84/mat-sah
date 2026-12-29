@@ -6,7 +6,7 @@ This directory is the maintained source for verifying what a user sees and does 
 
 - Launch a new run as described in [SKILL.md](../SKILL.md). The profile is empty, so the student has 0 points and no saved game.
 - Run `doctor` and require exit code 0.
-- Use a viewport of 1280x900 unless a recipe sets another size.
+- Use a viewport of 1280x900 unless a recipe sets another size. A layout change also needs 390x844 and 320x568.
 - Never drive an instance that this verification run did not start.
 
 ## Driving conventions

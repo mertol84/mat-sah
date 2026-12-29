@@ -1,5 +1,6 @@
 {
-  const { weeks: D, lessons: LS } = SAH;
+  const D = WEEKS,
+    LS = TACTICS;
   const $ = (s) => document.querySelector(s),
     F = 'abcdefgh',
     RO = { K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' },
@@ -473,58 +474,6 @@
   const practiceSets = (id) => {
     const L = LS.find((x) => x.id === id),
       sets = [];
-    const stages = {
-      furculita: [
-        'Calul atacă două piese',
-        'Șah cu calul',
-        'Șah cu alte piese',
-        'Alege piesa',
-        'Atac dublu',
-      ],
-      legare: [
-        'Calul legat',
-        'Vezi linia',
-        'Ce piesă e legată?',
-        'Alege pionul',
-        'Ia piesa legată',
-      ],
-      descoperit: [
-        'Calul face loc',
-        'Șah și atac',
-        'Alte piese dau șah',
-        'Cine face loc?',
-        'Fă loc și atacă',
-      ],
-      frigare: [
-        'Șah prin rege',
-        'Ce e după rege?',
-        'Linii și diagonale',
-        'Alege linia',
-        'Ia piesa din spate',
-      ],
-      aparator: [
-        'Cine apără câmpul?',
-        'Atrage calul',
-        'Dai o piesă cu șah',
-        'Caută și alte șahuri',
-        'Scapă de paznic',
-      ],
-      ultima: ['Mat în 1', 'Două atacuri la rând', 'Turnul și dama', 'Iei cu șah', 'Mat în 2'],
-      sufocat: [
-        'Mat cu calul',
-        'Dai dama',
-        'Capcana de la margine',
-        'Caută săritura',
-        'Închide regele',
-      ],
-      opozitia: [
-        'Pion pe linia 6',
-        'Pion pe linia 5',
-        'Pion pe linia 4',
-        'Pion pe linia 3',
-        'Pion pe linia 2',
-      ],
-    }[id];
     for (let i = 0; i < L.ex.length; i += 5) sets.push(L.ex.slice(i, i + 5));
     view(
       'lectii',
@@ -533,7 +482,7 @@
  <div class="rows">${sets
    .map((list, i) => {
      const done = list.filter((q) => R[q]?.s).length;
-     return `<button class="row" data-a="start:${i}">${pc(done === list.length ? 'k' : L.pc)}<span><b>Seria ${i + 1} · ${stages[Math.floor(i / 2)]}</b>Nr. ${5 * i + 1}–${5 * i + list.length}</span><em>${done} din ${list.length}</em></button>`;
+     return `<button class="row" data-a="start:${i}">${pc(done === list.length ? 'k' : L.pc)}<span><b>Seria ${i + 1} · ${L.series[Math.floor(i / 2)]}</b>Nr. ${5 * i + 1}–${5 * i + list.length}</span><em>${done} din ${list.length}</em></button>`;
    })
    .join('')}</div>`,
     );

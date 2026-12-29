@@ -609,6 +609,7 @@
       quit: () => go(back),
       re: () => lesson(id),
       mk: () => {
+        if (lock) return;
         B.mark = L.l[i].slice(0, 2);
         B.draw();
       },

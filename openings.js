@@ -107,9 +107,9 @@ const OPENINGS = [
     t: [
       'Pionul atacă din lateral câmpul d4.',
       'Deschizi drumul nebunului c8 și păzești câmpul e5.',
-      'Schimbi un pion de pe margine pe unul din centru.',
+      'Dai pionul de pe coloana c pentru pionul alb din centru, de pe d4.',
       'Calul iese și atacă pionul e4.',
-      'Nicio piesă albă nu mai poate veni la b5. Pregătești și înaintarea b5.',
+      'Pionul de pe a6 păzește b5. Dacă albul aduce un cal sau nebunul acolo, îl poți lua cu pionul.',
     ],
     end: 'Aceasta este varianta Najdorf, preferata lui Fischer și Kasparov.',
   },
@@ -157,7 +157,7 @@ const OPENINGS = [
     idea: 'Lași albul să ocupe centrul, apoi îl ataci.',
     m: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5',
     t: [
-      'Calul oprește deocamdată înaintarea e4.',
+      'Calul de pe f6 păzește e4. Dacă albul împinge acum pionul la e4, îl poți lua cu calul.',
       'Faci loc nebunului pe diagonala mare.',
       'Nebunul din colț privește tot centrul.',
       'Pionul păzește câmpul e5 și pregătește lovitura în centru.',

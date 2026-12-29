@@ -22,7 +22,16 @@ const env = {
   matchMedia: () => ({ matches: true }),
   setTimeout: (f) => f(),
 };
-const scripts = Array.from(read('index.html').matchAll(/<script src="([^"]+)"/g), (m) => m[1]);
+const tags = Array.from(read('index.html').matchAll(/<script src="([^"?]+)([^"]*)"/g));
+const scripts = tags.map((m) => m[1]);
+// Browsers cache scripts for 10 minutes. A new version makes them load the new files together.
+const version = require('crypto')
+  .createHash('sha1')
+  .update(scripts.map(read).join('').replace(/\r\n/g, '\n'))
+  .digest('hex')
+  .slice(0, 8);
+for (const [, file, query] of tags)
+  assert.equal(query, '?v=' + version, `index.html: load ${file}?v=${version}`);
 const context = vm.createContext(env);
 vm.runInContext('Math.random=()=>0;', context);
 for (const file of scripts) {

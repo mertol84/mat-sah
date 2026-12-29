@@ -33,7 +33,7 @@ const context = vm.createContext({
   setTimeout: (f) => timers.push(f),
 });
 vm.runInContext('Math.random=()=>0;', context);
-for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"]+)"/g)) {
+for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"?]+)[^"]*"/g)) {
   let code = fs.readFileSync(file, 'utf8');
   if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
   if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,defend});';

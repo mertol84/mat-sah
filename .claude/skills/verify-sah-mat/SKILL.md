@@ -31,6 +31,8 @@ The app is ready when the command prints `READY demo http://127.0.0.1:<port>/`. 
 
 Always finish with `drive demo stop`, also after a failure.
 
+To check the published site, use `drive demo launch --live`. All other commands stay the same. Run it from a checkout of the deployed commit, after its deploy job is finished: `doctor` then compares the site with your files.
+
 ## Doctor
 
 ```
@@ -41,7 +43,8 @@ Run it after launch, and whenever something looks wrong. It changes nothing. Exi
 
 - `FAIL server`: the port does not belong to this run. Stop, then launch under a new name.
 - `FAIL page is older than ...`: you edited a file after the page loaded. Use `drive demo reload`.
-- `WARN index.html has ?v=...`: the version in the script and stylesheet tags does not match the files. `npm test` fails for the same reason.
+- `FAIL site differs from this checkout in ...` (`--live` only): the deploy is not finished, or your checkout is not the deployed commit.
+- `FAIL site still has ?v=dev` (`--live` only): the deploy job did not set the version.
 - `WARN ... uncaught exceptions`: read them with `drive demo errors`.
 
 ## Drive
@@ -80,6 +83,7 @@ A proof must meet these standards:
 - Use the path of a real user: buttons, board and menu. Do not call app functions and do not write to localStorage.
 - Show the action and the state after it, not only the last screen.
 - Check the side effect as well as the screen: read the saved key with `storage`, then `reload` and look again.
+- Children use the app on phones. For a layout change, repeat the proof at `size 390x844` and `size 320x568`: the message and the buttons under the board must be visible.
 - Take a screenshot when the change is visual, and open it. The text output cannot show a wrong colour, an overlap or a wrong piece image.
 - Finish with `errors`. The expected output is `none`.
 - Do not mock the robot. It runs in the page and its answers are part of the behaviour.

@@ -1,5 +1,114 @@
 # Code review și QA — Antrenament de șah
 
+## Revizie independentă din 30 decembrie 2026 — commit `eb3f7fb`
+
+Cea mai nouă revizie. A fost făcută de un evaluator separat, care nu a văzut remedierile și a verificat fiecare afirmație prin rulare. Cele cinci suite automate trec. Din cele 10 probleme ale reviziei pentru `d27906b`, **7 sunt remediate și 3 sunt remediate parțial**. Au apărut **11 probleme noi, trei P2 și opt P3**. Nicio problemă P1 și nicio pierdere de date în folosirea obișnuită.
+
+Commiturile `faf07c6` și `27f7f10`, apărute în timpul reviziei, nu schimbă codul aplicației.
+
+### Rezultatele testelor automate
+
+| Suită | Rezultat |
+|---|---|
+| `test-openings.cjs` | Trece |
+| `test-practice.cjs` | Trece |
+| `audit-practice.cjs` | Trece |
+| `test-endings.cjs` | Trece |
+| `test-engine.cjs` | Trece |
+| `benchmark-elo.cjs` | Nerulat: cere Stockfish, care nu este instalat |
+
+### Starea celor 10 probleme din revizia pentru `d27906b`
+
+| Nr. | Problemă | Stare | Dovadă |
+|---:|---|---|---|
+| 1 | Robotul nu câștigă finaluri simple | Parțial | „Mediu” și „Greu” dau mat în 6–30 de mutări în toate partidele simulate. „Ușor” face încă remiză: vezi problema nouă 3 |
+| 2 | Testele nu acoperă motorul, ecranul de joc și progresul | Parțial | 28 din 43 de defecte introduse sunt prinse, față de 1 din 18. Golurile rămase sunt mai jos |
+| 3 | `sahOpt` greșit oprește pornirea | Remediat | Pornește cu `{"board":7}`, `{"board":"x"}`, `5`, `"abc"` |
+| 4 | Partidă salvată fără culoare | Remediat | `{"pgn":"1. e4"}` pornește cu albul, nivel „Ușor”. Un `pgn` care nu este text blochează încă ecranul: problema nouă 4 |
+| 5 | „Copiază partida” după final | Remediat | Mesajul apare cu și fără clipboard |
+| 6 | Finalul înregistrat de două ori | Remediat | Rămâne 1 după „Înapoi” și mat, și după ieșire și revenire |
+| 7 | „Mai bine mâine” | Parțial | Textul nou, „Mai bine poimâine”, este greșit pentru o greșeală de ieri: problema nouă 7 |
+| 8 | Worker fără versiune în adresă | Remediat | Prin citirea codului. Fără browser nu se poate confirma |
+| 9 | Greșeala salvată după 600 ms | Remediat | `sahPending` conține greșeala imediat după mutare |
+| 10 | Textul de la Apărarea Franceză | Remediat | Dama de pe b6 atacă b2 |
+
+### Probleme noi
+
+#### P2 — 1. O mutare fără captură primește „Ai câștigat o piesă”
+
+[data.js](./data.js), problema `b4p4` (săptămâna 2, ziua 4)
+
+**Reproducere.** Mutarea Da8+ este acceptată cu „Din prima! Ai câștigat o piesă.” și punctaj maxim. Nu se ia nicio piesă. Indiciul întreabă „Ce piesă poți lua pe a8?”, dar a8 este gol.
+
+**Recomandare.** Scoate `a7a8` din mutările acceptate și construiește indiciul dintr-o mutare care chiar ia o piesă.
+
+#### P2 — 2. Indiciul cere un șah când mutarea bună este o captură
+
+[training.js:285](./training.js#L285), problema `b4p5` (săptămâna 2, ziua 4, mat în 3)
+
+**Reproducere.** După Te1 și răspunsul negrului (Th2+, Tg2 sau Te2), singura mutare acceptată este o captură fără șah. Indiciul spune „Caută un șah. Regele să nu scape.” Reprodus pe toate cele trei ramuri.
+
+**Recomandare.** Alege textul indiciului după mutarea acceptată, nu după tipul problemei.
+
+#### P2 — 3. Robotul „Ușor” nu poate da mat unui rege singur
+
+[ai.js:9](./ai.js#L9)
+
+**Reproducere.** „Ușor” este nivelul implicit. Contra unui rege singur care mută la întâmplare, partida ajunge la remiza de 50 de mutări: rege și turn 3 remize din 3, rege și damă 2 din 3, pion pe a7 2 din 3, rege și pion 2 din 3. Sunt 3 partide pe final, deci procentele sunt orientative.
+
+**Recomandare.** Când adversarul are doar regele, joacă fără mutări la întâmplare și la adâncimea nivelului „Mediu”.
+
+#### P3 — 4–11. Probleme minore
+
+| Nr. | Problemă | Loc | Dovadă | Recomandare |
+|---:|---|---|---|---|
+| 4 | `sahJoc` cu `pgn` care nu este text (`5`, `{}`, `[]`) oprește ecranul „Joacă”. Apare numai cu date corupte. | [app.js:721](./app.js#L721) | Rulat | Reia partida numai dacă `pgn` este text |
+| 5 | `sahT1` cu o intrare coruptă arată „NaN puncte”. Dacă `sahT1` nu este obiect, rezultatele nu se mai salvează. | [app.js:65](./app.js#L65) | Rulat | Acceptă numai obiecte; ignoră intrările fără `s` numeric |
+| 6 | O intrare coruptă în `sahPending` salvează `errors: null` sau „0a”. | [progress.js:6](./progress.js#L6) | Rulat | Transformă valorile în numere |
+| 7 | „Mai bine poimâine” apare și pentru o greșeală de ieri, care se reface mâine. Testul de la [test-endings.cjs:366](./test-endings.cjs#L366) confirmă textul greșit. | [app.js:210](./app.js#L210) | Rulat | Alege „mâine” sau „poimâine” după cea mai veche greșeală |
+| 8 | La remiză apare doar „Remiză.”, fără motiv (repetare, 50 de mutări, material insuficient). | [app.js:899](./app.js#L899) | Citire | Spune motivul |
+| 9 | De la 20 de zile, seria apare „20 zile la rând” în loc de „20 de zile”. | [app.js:203](./app.js#L203) | Citire | Folosește `nr()`, care există deja |
+| 10 | După o singură depășire de 3 secunde a Worker-ului, restul sesiunii rulează pe motorul din pagină, mai slab (670 ms în loc de 1.950 ms la „Greu”). | [app.js:800](./app.js#L800) | Citire | Încearcă din nou Worker-ul la mutarea următoare |
+| 11 | Indiana regelui: „Calul păzește e4. Dacă pionul vine acolo, îl iei.” devine fals mai târziu în aceeași linie, când albul joacă e4 apărat de Cc3. | [openings.js:160](./openings.js#L160) | Citire | Reformulează fără promisiunea capturii |
+
+### Defecte introduse intenționat
+
+Am stricat câte un singur lucru într-o copie a codului și am rulat toate suitele. **28 din 43 de defecte au fost prinse (65%).** La revizia precedentă fusese prins 1 din 18.
+
+Defecte care au trecut neobservate:
+
+- **Progres:** rezolvarea din prima valorează 5 puncte în loc de 10; pragul nivelului „Turn” mutat de la 1200 la 1300; insigna „3 zile la rând” dată la 2 zile; termenul de repetare schimbat la înregistrarea rezultatului.
+- **Ecranul de joc:** „Înapoi” retrage o singură mutare; istoricul partidei nu mai ajunge la motor; adresa Worker-ului pierde versiunea; sfatul cere nivelul „Ușor”; tabla nu se întoarce la „Joc nou: negru”; o partidă terminată și reluată poate fi înregistrată din nou.
+- **Motor:** limita de timp scoasă; „Ușor” fără mutări la întâmplare.
+- **Finaluri și texte:** regele singur nu mai ia piesa neapărată; textul greșit de la Apărarea Franceză readus.
+
+### Verificat și fără probleme
+
+- **Rege și pion:** în toate cele 55 de probleme, mutarea cerută este singura câștigătoare, conform unui rezolvitor scris separat. Mutările marcate ca greșite duc la remiză.
+- **Lecții cu pioni:** fiecare mutare a elevului este singura bună, cu excepția h8=D față de h8=T.
+- **Texte:** cele 16 deschideri și cele 6 poziții de start la finaluri nu conțin afirmații false, în afară de problema 11.
+- **Motor:** nicio mutare ilegală sau lipsă, la toate nivelurile. Cea mai lungă mutare: „Ușor” 70 ms, „Mediu” 435 ms, „Greu” 1.950 ms, egală cu limita.
+- **Date corupte:** `sahLog`, `sahLec`, `sahOpt` și JSON invalid pe orice cheie nu produc erori.
+
+### Note
+
+| Componentă | Notă | Înainte | Ce lipsește până la 10 |
+|---|---:|---:|---|
+| Corectitudinea exercițiilor | 7,8/10 | 9 | Problemele 1 și 2; verificarea independentă a celor 400 de poziții |
+| Deschideri și apărări | 8,8/10 | 9 | Problema 11; un test care păzește textele |
+| Finaluri | 8,8/10 | 9 | Test pentru regele singur care ia piesa |
+| Sistem de progres | 7,8/10 | 8 | Problemele 5, 6, 7 și 9 |
+| Motorul de joc | 7,5/10 | 7 | Problemele 3, 4, 8 și 10 |
+| Organizarea codului | 6,5/10 | 8 | `app.js` are circa 1.040 de linii, cu `play()` de 330 de linii și stare cu nume de o literă |
+| Acoperirea testelor | 7,3/10 | 6 | Defectele neprinse de mai sus; testul care confirmă textul greșit |
+| **Evaluare generală** | **7,7/10** | **8** | |
+
+Unele note au scăzut deși problemele vechi sunt remediate. Revizia aceasta a verificat pentru prima dată indiciile și mutările acceptate la exercițiile săptămânale și a notat mai strict organizarea codului.
+
+**Limite.** Fără browser real: Worker-ul, clipboard-ul, sunetul, atingerea, așezarea în pagină și efectul versiunii `?v=` asupra cache-ului nu au fost verificate. `benchmark-elo.cjs` nu a fost rulat. Cele 400 de poziții de mat și tactică au fost verificate numai prin auditul proiectului, plus cele două defecte găsite manual. Problemele 8–11 provin din citirea codului.
+
+---
+
 ## Revizia din 30 decembrie 2026
 
 Toate cele patru suite automate au trecut. Cele șapte probleme semnalate pe 29 decembrie au fost remediate. Testele suplimentare au evidențiat **patru probleme noi, două P2 și două P3**. Nu am identificat probleme critice P1 în această revizie.

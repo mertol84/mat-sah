@@ -74,7 +74,7 @@ const ENDINGS = [
     n: 'Nebun și cal',
     pc: 'n',
     sub: 'Cel mai greu. Lasă-l la urmă',
-    idea: 'Dai mat doar în colțul pe care îl atacă nebunul. Aici e a8, un colț alb.',
+    idea: 'Împinge regele spre un colț de culoarea nebunului tău. Acolo poți forța matul. Aici e a8, un colț alb.',
     f: '2k5/8/1K6/2N5/8/3B4/8/8',
     st: [
       'Ține regele tău aproape. Regele negru să nu fugă din colț.',
@@ -166,7 +166,7 @@ const PAWNS = [
       'Regele alb a venit pe d6. Stai în fața lui!',
       'Pionul dă șah. Stai în drumul lui!',
     ],
-    end: 'Remiză! Regele alb apără pionul de pe e6? E pat. Pleacă? Iei pionul.',
+    end: 'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat. Dacă pleacă, iei pionul. Remiză!',
   },
 ];
 // Regele singur ia ce poate, se ferește de matul imediat și fuge spre centru.

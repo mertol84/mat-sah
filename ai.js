@@ -1,5 +1,7 @@
 // Motor mic: mutările legale din rădăcină vin de la chess.js, căutarea e proprie.
-importScripts('chess.js');
+// Rulează în Worker. Unde Worker nu pornește, pagina cheamă direct aiMove.
+const aiMove=(()=>{
+if(typeof importScripts=='function')importScripts('chess.js');
 const V={p:100,n:320,b:330,r:500,q:900,k:20000},DI={n:[-33,-31,-18,-14,14,18,31,33],b:[-17,-15,15,17],r:[-16,-1,1,16],q:[-17,-15,15,17,-16,-1,1,16],k:[-17,-15,15,17,-16,-1,1,16]};
 let B,end=0,nodes=0;
 const load=f=>{B=new Array(128).fill(null);let s=0;for(const c of f.split(' ')[0]){if(c=='/')s+=8;else if(+c)s+=+c;else{const l=c.toLowerCase();B[s++]={t:l,w:c!=l}}}};
@@ -20,8 +22,9 @@ const srch=(w,d,a,b,ply)=>{if((++nodes&1023)==0&&Date.now()>end)throw 0;let best
   if(v>best)best=v;if(v>a)a=v;if(a>=b)break}
  if(d>0&&best<-24000+0&&best>=-25000&&!attacked(w))return ms.length?(best==-(25000-ply-1)?0:best):0;
  return best};
-onmessage=e=>{const{fen,level,id}=e.data,G=new Chess(fen),w=G.turn()=='w',L=G.moves({verbose:true}).map(m=>{G.move(m);const r={m,f:G.fen(),mate:G.in_checkmate(),dr:G.in_draw(),v:0};G.undo();return r});
+return({fen,level,id})=>{const G=new Chess(fen),w=G.turn()=='w',L=G.moves({verbose:true}).map(m=>{G.move(m);const r={m,f:G.fen(),mate:G.in_checkmate(),dr:G.in_draw(),v:0};G.undo();return r});
  const max=[1,2,5][level],noise=[130,35,0][level];end=Date.now()+[600,1200,1800][level];
  try{for(let d=1;d<=max;d++){for(const r of L){if(r.mate){r.n=30000;continue}if(r.dr){r.n=0;continue}load(r.f);r.n=-srch(!w,d-1,-31000,31000,1)}for(const r of L)r.v=r.n;L.sort((a,b)=>b.v-a.v)}}catch(x){if(x!==0)throw x}
  for(const r of L)if(!r.mate)r.v+=Math.random()*noise;L.sort((a,b)=>b.v-a.v);
- const m=L[0].m;postMessage({id,from:m.from,to:m.to,promotion:m.promotion||'q'})};
+ const m=L[0].m;return{id,from:m.from,to:m.to,promotion:m.promotion||'q'}}})();
+if(typeof importScripts=='function')onmessage=e=>postMessage(aiMove(e.data));

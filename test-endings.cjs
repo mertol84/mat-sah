@@ -11,40 +11,61 @@ const LINES = {
   'mat-2n': 'c1b2 f1g2 g2d5 e1d2 d2d3 d5e6 d3e4 b2e5 e6f7 e5f4 e4f3 f4g5 f3f2 f7e6 g5f4 e6d5',
   'mat-nc': 'd3c4 b6c6 c5d7 c6d6 c4a2 a2f7 d7c5 c5e6 d6c6 c6b6 f7e8 e8d7 e6c5 c5a6 d7c6',
 };
-const elements = {},
-  storage = {},
-  timers = [];
-const element = (id) =>
-  (elements[id] ??= {
-    style: { setProperty() {} },
-    classList: { toggle() {}, add() {} },
-    setAttribute() {},
+// Pornește aplicația într-o pagină simulată. Fără Worker, motorul rulează în pagină.
+const boot = (Worker) => {
+  const elements = {},
+    storage = {},
+    timers = [];
+  const element = (id) =>
+    (elements[id] ??= {
+      style: { setProperty() {} },
+      classList: { toggle() {}, add() {} },
+      setAttribute() {},
+      addEventListener() {},
+    });
+  const context = vm.createContext({
+    Chess,
+    Worker,
     addEventListener() {},
+    document: { querySelector: element, documentElement: element('html'), addEventListener() {} },
+    history: { replaceState() {} },
+    location: { hash: '#lectii' },
+    localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
+    scrollTo() {},
+    matchMedia: () => ({ matches: true }),
+    setTimeout: (f) => timers.push(f),
   });
-const context = vm.createContext({
-  Chess,
-  addEventListener() {},
-  document: { querySelector: element, documentElement: element('html'), addEventListener() {} },
-  history: { replaceState() {} },
-  location: { hash: '#lectii' },
-  localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
-  scrollTo() {},
-  matchMedia: () => ({ matches: true }),
-  setTimeout: (f) => timers.push(f),
-});
-vm.runInContext('Math.random=()=>0;', context);
-for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"?]+)[^"]*"/g)) {
-  let code = fs.readFileSync(file, 'utf8');
-  if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
-  if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
-  if (file === 'app.js')
-    code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
-  vm.runInContext(code, context, { filename: file });
-}
-const { ENDINGS, PAWNS, defend, api } = context;
-const flush = () => timers.splice(0).forEach((f) => f());
-const text = () => elements['#msg'].innerHTML.replace(/<[^>]+>/g, '');
-const play = (u) => assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u);
+  vm.runInContext('Math.random=()=>0;', context);
+  for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"?]+)[^"]*"/g)) {
+    let code = fs.readFileSync(file, 'utf8');
+    if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
+    if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
+    if (file === 'app.js')
+      code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
+    vm.runInContext(code, context, { filename: file });
+  }
+  const flush = () => timers.splice(0).forEach((f) => f());
+  return {
+    context,
+    elements,
+    timers,
+    flush,
+    api: context.api,
+    settle: () => {
+      while (timers.length) flush();
+    },
+    text: () => elements['#msg'].innerHTML.replace(/<[^>]+>/g, ''),
+    play: (u) => assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u),
+    game: () => {
+      const G = new Chess(),
+        pgn = JSON.parse(storage.sahJoc).pgn;
+      assert(!pgn || G.load_pgn(pgn), 'saved game has only legal moves');
+      return G.history();
+    },
+  };
+};
+const { context, elements, timers, flush, api, settle, text, play, game } = boot();
+const { ENDINGS, PAWNS, defend } = context;
 
 assert.deepEqual(Array.from(ENDINGS, (e) => e.id).sort(), Object.keys(LINES).sort());
 for (const e of ENDINGS) {
@@ -100,10 +121,87 @@ assert.equal(timers.length, 0);
 api.actions().undo();
 assert(context.board.can());
 
-// După mutarea elevului e rândul calculatorului; mesajul nu i se mai adresează elevului.
+const YOURS = 'E rândul tău. Ce vrea robotul?';
+// Worker nu pornește: robotul răspunde totuși cu o mutare legală și elevul joacă din nou.
 api.go('joaca');
 play('e2e4');
 assert.equal(text(), 'Robotul se gândește...');
+assert(!context.board.can());
+settle();
+assert.equal(game().length, 2);
+assert.equal(text(), YOURS);
+play('g1f3');
+settle();
+assert.equal(game().length, 4);
+api.actions().tip();
+settle();
+assert(text().startsWith('Vezi '), text());
+
+// Cu Worker: răspunsurile vin când le livrează testul, deci pot sosi târziu.
+const jobs = [];
+let bot;
+const w = boot(
+  class {
+    constructor() {
+      bot = this;
+    }
+    postMessage(q) {
+      jobs.push(q);
+    }
+  },
+);
+const answer = (q) => {
+  const m = new Chess(q.fen).moves({ verbose: true })[0];
+  bot.onmessage({ data: { id: q.id, from: m.from, to: m.to, promotion: 'q' } });
+};
+w.api.go('joaca');
+w.play('e2e4');
+w.settle();
+assert.equal(w.text(), 'Robotul se gândește...');
+answer(jobs.pop());
+assert.equal(w.game().length, 2);
+assert.equal(w.text(), YOURS);
+
+// „Înapoi” în timp ce robotul gândește: răspunsul vechi nu mai mută nimic.
+w.play('g1f3');
+w.settle();
+w.api.actions().undo();
+assert(w.context.board.can());
+answer(jobs.pop());
+assert.equal(w.game().length, 2);
+assert.equal(w.text(), YOURS);
+w.play('g1f3');
+w.settle();
+answer(jobs.pop());
+assert.equal(w.game().length, 4);
+
+// Sfatul cerut în partida veche nu apare în cea nouă.
+w.api.actions().tip();
+w.api.actions().new('w');
+answer(jobs.pop());
+assert.equal(w.text(), YOURS);
+assert.equal(w.game().length, 0);
+w.api.actions().tip();
+answer(jobs.pop());
+assert(w.text().startsWith('Vezi '), w.text());
+
+// Cu negrul, „Înapoi” înainte de prima mutare a robotului: robotul mută totuși.
+w.api.actions().new('b');
+w.api.actions().undo();
+answer(jobs.pop());
+assert.equal(w.game().length, 1);
+assert(w.context.board.can());
+answer(jobs.pop());
+assert.equal(w.game().length, 1);
+
+// Worker cade după pornire: motorul din pagină preia cererea.
+w.play('e7e5');
+w.settle();
+bot.onerror();
+w.settle();
+assert.equal(w.game().length, 3);
+assert(w.context.board.can());
+assert.equal(jobs.length, 1);
 
 assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
-console.log('Pawn endings, six lone-king mates, lost piece, stalemate and undo passed');
+console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

@@ -283,7 +283,7 @@
           ['n', '10 din prima', best >= 10],
           ['b', '3 zile la rând', (LOG.best || 0) >= 3 || streak() >= 3],
           ['r', 'Săptămâna 2 gata', [0, 1, 2, 3, 4].every((d) => done(1, d))],
-          ['q', 'Toate lecțiile', LS.every((x) => LD[x.id])],
+          ['q', 'Toate lecțiile', [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS].every((x) => LD[x.id])],
           [
             'k',
             'Concurs fără greș',
@@ -732,27 +732,30 @@
     };
     const ask = (l, f) => {
       const n = ++aid,
-        k = run;
+        k = run,
+        q = { fen: G.fen(), level: l, id: n };
+      // „Înapoi” și „Joc nou” cresc aid: răspunsul la o cerere veche nu mai schimbă nimic.
+      const got = (d) => {
+        if (d.id != aid || k != run) return;
+        think = 0;
+        f(d);
+      };
+      // Worker nu pornește peste tot (de exemplu, la pagina deschisă din fișier): motorul rulează în pagină.
+      const local = () => wait(() => n == aid && got(aiMove(q)), 30);
       think = 1;
-      if (!ai) {
+      if (ai === undefined)
         try {
           ai = new Worker('ai.js');
         } catch (e) {
-          think = 0;
-          $('#msg').textContent = 'Robotul nu merge aici.';
-          return;
+          ai = null;
         }
-      }
+      if (!ai) return local();
       ai.onerror = () => {
-        think = 0;
-        $('#msg').textContent = 'Robotul nu merge aici.';
+        ai = null;
+        local();
       };
-      ai.onmessage = (e) => {
-        if (e.data.id != n || k != run) return;
-        think = 0;
-        f(e.data);
-      };
-      ai.postMessage({ fen: G.fen(), level: l, id: n });
+      ai.onmessage = (e) => got(e.data);
+      ai.postMessage(q);
     };
     const ui = () => {
       $('#lv').innerHTML = LN.map(
@@ -785,6 +788,7 @@
       if (over() || G.turn() == me) return ui();
       ask(lv, (r) => {
         const m = G.move(r);
+        if (!m) return ui();
         snd.mv(m.captured);
         hi = [m.from, m.to];
         B.set(G, hi, hi);
@@ -839,7 +843,7 @@
         aid++;
         think = 0;
         tip = '';
-        if (!G.history().length) return;
+        if (!G.history().length) return reply();
         G.undo();
         while (G.history().length && G.turn() != me) G.undo();
         hi = [];

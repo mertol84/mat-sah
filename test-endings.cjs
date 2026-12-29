@@ -36,12 +36,12 @@ vm.runInContext('Math.random=()=>0;', context);
 for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"?]+)[^"]*"/g)) {
   let code = fs.readFileSync(file, 'utf8');
   if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
-  if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,defend});';
+  if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
   if (file === 'app.js')
     code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
   vm.runInContext(code, context, { filename: file });
 }
-const { ENDINGS, defend, api } = context;
+const { ENDINGS, PAWNS, defend, api } = context;
 const flush = () => timers.splice(0).forEach((f) => f());
 const text = () => elements['#msg'].textContent;
 const play = (u) => assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u);
@@ -60,6 +60,21 @@ for (const e of ENDINGS) {
   assert(text().startsWith('Șah mat!'), e.id);
   assert(api.LD[e.id], e.id);
   assert(!context.board.can());
+}
+
+for (const o of PAWNS) {
+  api.go('lectii');
+  assert(elements['#m'].innerHTML.includes('pion:' + o.id));
+  api.actions().pion(o.id);
+  assert.equal(o.t.length, o.m.split(' ').length + (o.me === 'w') >> 1, o.id + ' captions');
+  if (o.me === 'b') flush();
+  for (let i = +(o.me === 'b'); i < o.l.length; i += 2) {
+    assert.equal(text(), o.t[i >> 1], o.id);
+    play(o.l[i]);
+    flush();
+  }
+  assert(text().startsWith(o.end), o.id);
+  assert(api.LD[o.id], o.id);
 }
 
 // Piesa lăsată lângă rege se pierde; „Mutare înapoi” repară greșeala.
@@ -86,4 +101,4 @@ api.actions().undo();
 assert(context.board.can());
 
 assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
-console.log('Six lone-king mates, lost piece, stalemate and undo passed');
+console.log('Pawn endings, six lone-king mates, lost piece, stalemate and undo passed');

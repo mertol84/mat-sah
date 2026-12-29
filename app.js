@@ -26,15 +26,16 @@
   const P = {};
   PRACTICE.bank.forEach((p) => (P[p.id] = p));
   LS.forEach((l, i) => (l.ex = PRACTICE.groups[i]));
+  const fen = (f) => f + ' w - - 0 1';
   const line = (h) => h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ');
-  OPENINGS.forEach((o) => {
-    const g = new Chess();
+  [...OPENINGS, ...PAWNS].forEach((o) => {
+    const g = new Chess(o.f && fen(o.f));
     o.s = o.m.split(' ');
     o.l = o.s.map((x) => {
       const m = g.move(x);
       return m.from + m.to;
     });
-    o.cap = o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
+    o.cap = o.f ? o.t : o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
     o.end += ` Toată linia: ${line(o.s.map(ro))}`;
   });
   D.forEach((w, i) =>
@@ -233,9 +234,10 @@
       view(
         'lectii',
         `<h1>Lecții</h1><p class="dim">Alege o lecție ca să vezi explicația sau să exersezi în serii de câte 5.</p><div class="rows">${LS.map((x) => `<button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}<br>${x.ex.filter((q) => R[q]?.s).length} din ${x.ex.length} exerciții rezolvate</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
+ <h2 style="margin-top:26px">Rege și pion</h2><p class="dim">Finalurile de bază: regula pătratului și opoziția.</p><div class="rows">${PAWNS.map((x) => `<button class="row" data-a="pion:${x.id}">${pc(x.pc, x.me)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
  <h2 style="margin-top:26px">Mat regelui singur</h2><p class="dim">Joacă până la mat. Regele negru se apără singur.</p><div class="rows">${ENDINGS.map((x) => `<button class="row" data-a="mat:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcut' : '+10'}</em></button>`).join('')}</div>`,
       );
-      act = { les: practiceSets, mat: ending };
+      act = { les: practiceSets, pion: lesson, mat: ending };
     },
     deschideri() {
       view(
@@ -305,7 +307,7 @@
         `<h1>Pentru părinte</h1><div class="r" style="margin:16px 0 8px"><button class="go" data-a="copy">Copiază raportul</button><button data-a="wipe">Șterge rezultatele</button></div><p id="rep" style="white-space:pre-wrap;margin-bottom:22px" class="dim">Raportul include rezultatele săptămânale și progresul în fiecare capitol.</p>
  <h2>Ce urmărești ca părinte</h2><div class="cols" style="margin:10px 0 26px"><div><h3>La probleme (Ivașcenko)</h3><ul><li>Rezolvă din privire, fără să mute piesele de probă?</li><li>Îți poate spune toată soluția, cu răspunsul adversarului, înainte să mute?</li><li>În Progres, uită-te la „din prima”. Dacă apar multe indicii sau ratări, rămâneți la probleme mai ușoare.</li></ul></div>
  <div><h3>După partidă (Botvinnik)</h3><ul><li>Copilul explică primul partida. Tu doar întrebi: „La ce te-ai gândit aici?”</li><li>Găsește mutarea la care s-a schimbat partida?</li><li>Analizați și partidele pierdute, nu doar victoriile.</li><li>Jucați acasă cu ceas. Se grăbește sau rămâne fără timp?</li></ul></div>
- <div><h3>Ce ar trebui să știe (școlile de șah)</h3><ul><li>Dă mat regelui singur cu dama, apoi cu turnul. Exersează în Lecții, la „Mat regelui singur”.</li><li>La rege și pion contra rege, știe când se câștigă și când e remiză. Îți explică opoziția.</li><li>Își notează singur partida.</li><li>La concursul de probleme lucrează singur. Nu îl ajuta.</li></ul></div></div>
+ <div><h3>Ce ar trebui să știe (școlile de șah)</h3><ul><li>Dă mat regelui singur cu dama, apoi cu turnul. Exersează în Lecții, la „Mat regelui singur”.</li><li>La rege și pion contra rege, știe când se câștigă și când e remiză. Îți explică opoziția și regula pătratului. Exersează în Lecții, la „Rege și pion”.</li><li>Își notează singur partida.</li><li>La concursul de probleme lucrează singur. Nu îl ajuta.</li></ul></div></div>
  <h2>Setări</h2><div class="seg" style="margin-top:10px"><button data-a="snd" aria-pressed="${!!O.sound}">Sunet ${O.sound ? 'pornit' : 'oprit'}</button>${TH.map((t, i) => `<button data-a="brd:${i}" aria-pressed="${O.board == i}"><i class="sw" style="background:${t[2]}"></i>${t[0]}</button>`).join('')}</div>
  <div class="cols"><div><h3>Înainte de fiecare mutare</h3><ol><li>Ce vrea adversarul?</li><li>Găsește 2 sau 3 mutări bune, nu doar una.</li><li>Calculează fiecare până la capăt, cu răspunsul negrului.</li><li>Spune soluția cu voce tare, apoi mută.</li></ol></div>
  <div><h3>Ritmul</h3><ul><li>Săptămâna 1: câte 7 probleme pe zi, mat în 1 și în 2.</li><li>Săptămâna 2, zilele 1-4: câte 6 probleme, cel mult 25 de minute.</li><li>Săptămâna 2, ziua 5: concurs. Aplicația nu mai spune ce să caute.</li><li>Weekend: o partidă lentă, notată, cu un om. O discutați întâi voi doi.</li><li>Greșelile revin după 2 zile.</li></ul></div>
@@ -362,6 +364,10 @@
             (LS.filter((x) => LD[x.id])
               .map((x) => x.n)
               .join(', ') || 'niciuna') +
+            '\nRege și pion: ' +
+            (PAWNS.filter((x) => LD[x.id])
+              .map((x) => x.n)
+              .join(', ') || 'niciuna') +
             '\nMat regelui singur: ' +
             (ENDINGS.filter((x) => LD[x.id])
               .map((x) => x.n)
@@ -412,8 +418,7 @@
     LOG.best = Math.max(LOG.best || 0, streak());
     store('sahLog', LOG);
   };
-  const fen = (f) => f + ' w - - 0 1',
-    mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
+  const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
   const where = (f) => {
     const g = new Chess(fen(f)),
       A = { w: [], b: [] };
@@ -538,8 +543,8 @@
     snd.ok();
   };
   const lesson = (id) => {
-    const A = LS.some((x) => x.id == id) ? LS : OPENINGS,
-      back = A == LS ? 'lectii' : 'deschideri',
+    const A = [LS, PAWNS, OPENINGS].find((l) => l.some((x) => x.id == id)),
+      back = A == OPENINGS ? 'deschideri' : 'lectii',
       L = A.find((x) => x.id == id);
     let G = new Chess(L.f && fen(L.f)),
       i = 0,

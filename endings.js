@@ -83,6 +83,92 @@ const ENDINGS = [
     ],
   },
 ];
+// Rege și pion contra rege. La fiecare mutare a elevului există o singură mutare bună.
+const PAWNS = [
+  {
+    id: 'patrat-alb',
+    me: 'w',
+    pc: 'p',
+    n: 'Regula pătratului: fugi',
+    sub: 'Pionul ajunge singur la capăt?',
+    idea: 'Desenează în gând un pătrat de la pion până la ultima linie. Dacă regele negru nu poate intra în el, pionul scapă.',
+    f: '8/8/8/8/2k4P/8/K7/8',
+    m: 'h5 Kd5 h6 Ke6 h7 Kf7 h8=Q',
+    t: [
+      'Pătratul pionului de pe h4 are colțurile h4, d4, d8 și h8. Regele negru e pe c4, chiar lângă el. Cine e la mutare?',
+      'Pătratul s-a micșorat: începe acum de la coloana e. Regele e tot afară. Ce faci?',
+      'Regele aleargă, dar pătratul se micșorează și el.',
+      'Un singur pas!',
+    ],
+    end: 'Regele negru nu a intrat în pătrat, așa că nu a prins pionul. Atenție: un pion de pe linia 2 poate sări două câmpuri, deci desenează pătratul de pe linia 3.',
+  },
+  {
+    id: 'patrat-negru',
+    me: 'b',
+    pc: 'p',
+    n: 'Regula pătratului: prinde',
+    sub: 'Acum tu ești regele care aleargă',
+    idea: 'Dacă regele intră în pătratul pionului, îl prinde. Mergi pe diagonală, e drumul cel mai scurt.',
+    f: '8/8/8/8/3k3P/8/K7/8',
+    m: 'h5 Ke5 h6 Kf6 h7 Kg7 h8=Q Kxh8',
+    t: [
+      'Pătratul pionului de pe h5 începe la coloana e. Intră în el!',
+      'Pionul a înaintat și pătratul e mai mic. Rămâi înăuntru.',
+      'Pionul mai are un pas. Păzește câmpul h8!',
+      'S-a transformat în damă, dar ești lângă ea.',
+    ],
+    end: 'Regele a rămas mereu în pătrat și a prins pionul. Față de lecția dinainte, a pornit cu un singur câmp mai aproape.',
+  },
+  {
+    id: 'opozitie-ia',
+    me: 'w',
+    pc: 'k',
+    n: 'Opoziția: ia-o și păstreaz-o',
+    sub: 'Regii față în față',
+    idea: 'Regii stau față în față, cu un câmp între ei. Cine trebuie să mute pierde opoziția și lasă drum liber.',
+    f: '8/8/2k5/8/8/2K1P3/8/8',
+    m: 'Kc4 Kd6 Kd4 Ke6 Ke4',
+    t: [
+      'Regele negru e pe c6. Pune-te în fața lui, cu un câmp între voi.',
+      'Regele negru s-a dat la o parte. Ia opoziția din nou.',
+      'Încă o dată. Regele tău trebuie să fie în fața pionului.',
+    ],
+    end: 'Ai opoziția, iar negrul trebuie să mute. Se dă la o parte, regele tău înaintează, iar pionul vine în urma lui.',
+  },
+  {
+    id: 'opozitie-dama',
+    me: 'w',
+    pc: 'k',
+    n: 'Opoziția: fă drum pionului',
+    sub: 'Pionul e aproape de capăt',
+    idea: 'Cu opoziția îl obligi pe regele negru să plece din calea pionului.',
+    f: '8/2k5/4P3/1K6/8/8/8/8',
+    m: 'Kc5 Kd8 Kd6 Ke8 e7 Kf7 Kd7',
+    t: [
+      'Ia opoziția!',
+      'Regele negru s-a retras pe ultima linie. Ia din nou opoziția.',
+      'Acum poate înainta pionul. Dă el șah? Nu, și de aceea câștigi.',
+      'Regele negru a trebuit să plece. Păzește câmpul e8.',
+    ],
+    end: 'Regele tău păzește e8 și pionul devine damă. Ține minte: dacă pionul ajunge pe linia 7 fără șah, de obicei câștigi. La pionii de pe marginile a și h regula nu merge.',
+  },
+  {
+    id: 'opozitie-remiza',
+    me: 'b',
+    pc: 'k',
+    n: 'Opoziția: salvează remiza',
+    sub: 'Te aperi cu regele singur',
+    idea: 'Când trebuie să te retragi, mergi drept înapoi, în fața pionului. Așa poți lua opoziția.',
+    f: '8/4k3/8/3KP3/8/8/8/8',
+    m: 'e6 Ke8 Kd6 Kd8 e7+ Ke8',
+    t: [
+      'Trebuie să te retragi. Care câmp îți lasă opoziția la mutarea următoare?',
+      'Regele alb a venit pe d6. Pune-te în fața lui!',
+      'Pionul dă șah. Stai în calea lui!',
+    ],
+    end: 'Remiză! Dacă regele alb apără pionul de pe e6, e pat. Dacă pleacă în altă parte, iei pionul.',
+  },
+];
 // Regele singur ia ce poate, se ferește de matul imediat și fuge spre centru.
 const defend = (G) => {
   const edge = (q) => Math.abs('abcdefgh'.indexOf(q[0]) - 3.5) + Math.abs(q[1] - 4.5);

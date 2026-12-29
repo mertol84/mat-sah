@@ -41,7 +41,7 @@ Run it after launch, and whenever something looks wrong. It changes nothing. Exi
 
 - `FAIL server`: the port does not belong to this run. Stop, then launch under a new name.
 - `FAIL page is older than ...`: you edited a file after the page loaded. Use `drive demo reload`.
-- `WARN index.html has ?v=...`: the version in the script tags does not match the files. `npm test` fails for the same reason.
+- `WARN index.html has ?v=...`: the version in the script and stylesheet tags does not match the files. `npm test` fails for the same reason.
 - `WARN ... uncaught exceptions`: read them with `drive demo errors`.
 
 ## Drive

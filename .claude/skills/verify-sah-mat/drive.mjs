@@ -318,16 +318,21 @@ async function doctor() {
   const ours = await serverIsOurs(state);
   const lines = [`${ours ? 'OK  ' : 'FAIL'} server on port ${state.port} belongs to this run`];
   const info = await withPage((page) =>
-    page.evaluate(() => ({
-      menu: document.querySelectorAll('#nav button').length,
-      loaded: performance.timeOrigin,
-      scripts: [...document.scripts].map((s) => new URL(s.src).pathname.slice(1)),
-      versions: [...new Set([...document.scripts].map((s) => new URL(s.src).searchParams.get('v')))],
-    })),
+    page.evaluate(() => {
+      const urls = [...document.querySelectorAll('script[src], link[rel=stylesheet]')]
+        .map((tag) => new URL(tag.src || tag.href))
+        .filter((url) => url.origin === location.origin);
+      return {
+        menu: document.querySelectorAll('#nav button').length,
+        loaded: performance.timeOrigin,
+        files: urls.map((url) => url.pathname.slice(1)),
+        versions: [...new Set(urls.map((url) => url.searchParams.get('v')))],
+      };
+    }),
   ).catch((error) => ({ error: error.message }));
   if (info.error) return [...lines, `FAIL page: ${info.error}`].join('\n');
   lines.push(`${info.menu === 6 ? 'OK  ' : 'FAIL'} page shows ${info.menu} of 6 menu buttons`);
-  const files = ['index.html', ...info.scripts].map((file) => path.join(ROOT, file));
+  const files = ['index.html', ...info.files].map((file) => path.join(ROOT, file));
   const stale = files.filter((file) => !fs.existsSync(file) || fs.statSync(file).mtimeMs > info.loaded);
   lines.push(
     stale.length
@@ -335,12 +340,12 @@ async function doctor() {
       : 'OK   page runs the current files',
   );
   // Same recipe as tests/test-practice.cjs.
-  const source = info.scripts.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8')).join('');
+  const source = info.files.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8')).join('');
   const version = createHash('sha1').update(source.replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
   lines.push(
     info.versions.join() === version
-      ? `OK   script version ${version}`
-      : `WARN index.html has ?v=${info.versions}, the files hash to ${version}. Users could get old cached scripts.`,
+      ? `OK   file version ${version}`
+      : `WARN index.html has ?v=${info.versions}, the files hash to ${version}. Users could get old cached files.`,
   );
   const errors = errorLines().length;
   lines.push(errors ? `WARN ${errors} uncaught exceptions. Use: errors` : 'OK   no uncaught exceptions');

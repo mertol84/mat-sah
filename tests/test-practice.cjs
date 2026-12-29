@@ -22,12 +22,15 @@ const env = {
   matchMedia: () => ({ matches: true }),
   setTimeout: (f) => f(),
 };
-const tags = Array.from(read('index.html').matchAll(/<script src="([^"?]+)([^"]*)"/g));
-const scripts = tags.map((m) => m[1]);
-// Browsers cache scripts for 10 minutes. A new version makes them load the new files together.
+const tags = Array.from(
+  read('index.html').matchAll(/<(?:script src|link rel="stylesheet" href)="([^"?:]+)(\?[^"]*)?"/g),
+);
+const files = tags.map((m) => m[1]);
+const scripts = files.filter((file) => file.endsWith('.js'));
+// Browsers cache files for 10 minutes. A new version makes them load the new scripts and styles together.
 const version = require('crypto')
   .createHash('sha1')
-  .update(scripts.map(read).join('').replace(/\r\n/g, '\n'))
+  .update(files.map(read).join('').replace(/\r\n/g, '\n'))
   .digest('hex')
   .slice(0, 8);
 for (const [, file, query] of tags)

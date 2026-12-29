@@ -431,8 +431,8 @@
       );
     return `Alb: ${A.w.join(', ')}<br>Negru: ${A.b.join(', ')}`;
   };
-  const shell = (right) =>
-    `<div class="top"><button data-a="quit" aria-label="Închide">✕</button><div class="bar"><i id="pg"></i></div><span id="pn"></span></div><div class="tr"><svg id="bd"></svg><div>${right}</div></div>`;
+  const shell = (right, cls = '') =>
+    `<div class="top"><button data-a="quit" aria-label="Închide">✕</button><div class="bar"><i id="pg"></i></div><span id="pn"></span></div><div class="tr"><svg id="bd"></svg><div class="${cls}">${right}</div></div>`;
   const unfinished = load('sahPending', {});
   const session = createTrainer({
     $,
@@ -553,6 +553,7 @@
       'lectie',
       shell(
         `<h2>${L.n}</h2><p style="margin-top:6px">${L.idea}</p><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
+        'les',
       ),
       1,
     );

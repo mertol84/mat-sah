@@ -7,7 +7,7 @@ description: Drive the real sah-mat chess app (Romanian web UI for children) in 
 
 sah-mat is a static web app: `index.html` plus plain scripts, with no build and no install. A user touches one page with six menu screens and a chess board. This skill drives that page with real mouse and keyboard events, then keeps the evidence.
 
-The `node test-*.cjs` files in the repo root check data and logic without a browser. Run them too when you change code. They do not replace a run of this skill.
+The tests in `tests/` check data and logic without a browser. Run `npm test` too when you change code. They do not replace a run of this skill.
 
 ## Helpers
 
@@ -41,7 +41,7 @@ Run it after launch, and whenever something looks wrong. It changes nothing. Exi
 
 - `FAIL server`: the port does not belong to this run. Stop, then launch under a new name.
 - `FAIL page is older than ...`: you edited a file after the page loaded. Use `drive demo reload`.
-- `WARN index.html has ?v=...`: the version in the script tags does not match the files. `node test-practice.cjs` fails for the same reason.
+- `WARN index.html has ?v=...`: the version in the script tags does not match the files. `npm test` fails for the same reason.
 - `WARN ... uncaught exceptions`: read them with `drive demo errors`.
 
 ## Drive

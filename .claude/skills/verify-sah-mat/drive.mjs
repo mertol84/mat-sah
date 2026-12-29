@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Drives the real app in a private headless Chrome. Usage: node drive.mjs <run> <command> [args]
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -10,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(SELF), '../../..');
+const LIVE = 'https://mertol84.github.io/mat-sah/';
 const [run, command, ...args] = process.argv.slice(2);
 const HELP = `node drive.mjs <run> <command>
-  launch                 start server and Chrome with an empty profile
+  launch [--live]        start server and Chrome with an empty profile; --live opens the published site
   doctor                 read-only health check
   click <name>           click the visible button with this text or aria-label
   move <e2e4>            click the piece, then the target square
@@ -90,21 +90,26 @@ const chromePath = () =>
   ].find((file) => file && fs.existsSync(file)) ?? fail('Chrome not found. Set CHROME_PATH.');
 
 async function launch() {
+  if (args[0] && args[0] !== '--live') fail(HELP);
   if (fs.existsSync(STATE)) fail(`Run "${run}" already exists. Use another name, or: stop`);
   const chrome = chromePath();
   // Old evidence under the same name would mix two runs.
   if (fs.existsSync(EVIDENCE)) fail(`Evidence exists in ${EVIDENCE}. Use another run name.`);
   fs.mkdirSync(EVIDENCE, { recursive: true });
   const state = { size: [1280, 900] };
-  const portFile = path.join(DIR, 'port');
-  const server = spawn(process.execPath, [SELF, run, 'serve'], { detached: true, stdio: 'ignore' });
-  server.unref();
-  writeState(Object.assign(state, { serverPid: server.pid }));
-  state.port = +(await until(
-    () => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8'),
-    10,
-    'Server did not start',
-  ));
+  if (args[0] === '--live') state.url = LIVE;
+  else {
+    const portFile = path.join(DIR, 'port');
+    const server = spawn(process.execPath, [SELF, run, 'serve'], { detached: true, stdio: 'ignore' });
+    server.unref();
+    writeState(Object.assign(state, { serverPid: server.pid }));
+    state.port = +(await until(
+      () => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8'),
+      10,
+      'Server did not start',
+    ));
+    state.url = `http://127.0.0.1:${state.port}/`;
+  }
   writeState(state);
   const log = fs.openSync(CHROME_LOG, 'a');
   const browser = spawn(
@@ -117,7 +122,7 @@ async function launch() {
       '--no-first-run',
       '--mute-audio',
       '--disable-background-timer-throttling',
-      `http://127.0.0.1:${state.port}/`,
+      state.url,
     ],
     { detached: true, stdio: ['ignore', log, log] },
   );
@@ -131,7 +136,7 @@ async function launch() {
   );
   writeState(state);
   await withPage((page) => page.ready());
-  return `READY ${run} http://127.0.0.1:${state.port}/\nevidence: ${EVIDENCE}`;
+  return `READY ${run} ${state.url}\nevidence: ${EVIDENCE}`;
 }
 
 async function connect(url) {
@@ -159,11 +164,11 @@ async function connect(url) {
 }
 
 async function withPage(use) {
-  const { debug, port, size } = readState();
+  const { debug, url, size } = readState();
   const target = await until(
     async () => {
       const list = await fetch(`http://127.0.0.1:${debug}/json`).then((r) => r.json());
-      return list.find((t) => t.type === 'page' && t.url.startsWith(`http://127.0.0.1:${port}/`));
+      return list.find((t) => t.type === 'page' && t.url.startsWith(url));
     },
     10,
     'App page not found',
@@ -315,8 +320,9 @@ const serverIsOurs = ({ port }) =>
 
 async function doctor() {
   const state = readState();
-  const ours = await serverIsOurs(state);
-  const lines = [`${ours ? 'OK  ' : 'FAIL'} server on port ${state.port} belongs to this run`];
+  const lines = state.port
+    ? [`${(await serverIsOurs(state)) ? 'OK  ' : 'FAIL'} server on port ${state.port} belongs to this run`]
+    : [];
   const info = await withPage((page) =>
     page.evaluate(() => {
       const urls = [...document.querySelectorAll('script[src], link[rel=stylesheet]')]
@@ -325,28 +331,40 @@ async function doctor() {
       return {
         menu: document.querySelectorAll('#nav button').length,
         loaded: performance.timeOrigin,
-        files: urls.map((url) => url.pathname.slice(1)),
-        versions: [...new Set(urls.map((url) => url.searchParams.get('v')))],
+        urls: urls.map((url) => url.href),
       };
     }),
   ).catch((error) => ({ error: error.message }));
   if (info.error) return [...lines, `FAIL page: ${info.error}`].join('\n');
   lines.push(`${info.menu === 6 ? 'OK  ' : 'FAIL'} page shows ${info.menu} of 6 menu buttons`);
-  const files = ['index.html', ...info.files].map((file) => path.join(ROOT, file));
-  const stale = files.filter((file) => !fs.existsSync(file) || fs.statSync(file).mtimeMs > info.loaded);
-  lines.push(
-    stale.length
-      ? `FAIL page is older than ${stale.map((f) => path.basename(f)).join(', ')}. Use: reload`
-      : 'OK   page runs the current files',
-  );
-  // Same recipe as tests/test-practice.cjs.
-  const source = info.files.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8')).join('');
-  const version = createHash('sha1').update(source.replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
-  lines.push(
-    info.versions.join() === version
-      ? `OK   file version ${version}`
-      : `WARN index.html has ?v=${info.versions}, the files hash to ${version}. Users could get old cached files.`,
-  );
+  const local = (url) => path.join(ROOT, url.slice(state.url.length).replace(/\?.*/, '') || 'index.html');
+  const urls = [state.url, ...info.urls];
+  if (state.port) {
+    const stale = urls.map(local).filter((f) => !fs.existsSync(f) || fs.statSync(f).mtimeMs > info.loaded);
+    lines.push(
+      stale.length
+        ? `FAIL page is older than ${stale.map((f) => path.basename(f)).join(', ')}. Use: reload`
+        : 'OK   page runs the current files',
+    );
+  } else {
+    // The deploy job changes only the version, and Windows checkouts have CRLF.
+    const plain = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\?v=\w+/g, '');
+    const same = await Promise.all(
+      urls.map(async (url) => {
+        const response = await fetch(url);
+        const file = local(url);
+        return response.ok && fs.existsSync(file) && plain(await response.text()) === plain(fs.readFileSync(file, 'utf8'));
+      }),
+    );
+    const different = urls.filter((_, i) => !same[i]).map((url) => path.basename(local(url)));
+    lines.push(
+      different.length
+        ? `FAIL site differs from this checkout in ${different.join(', ')}`
+        : 'OK   site has the same files as this checkout',
+    );
+    if (info.urls.some((url) => url.endsWith('?v=dev')))
+      lines.push('FAIL site still has ?v=dev. Users could get old cached files.');
+  }
   const errors = errorLines().length;
   lines.push(errors ? `WARN ${errors} uncaught exceptions. Use: errors` : 'OK   no uncaught exceptions');
   return lines.join('\n');
@@ -466,7 +484,7 @@ const commands = {
     }),
   open: () =>
     withPage(async (page) => {
-      await page.send('Page.navigate', { url: `http://127.0.0.1:${readState().port}/#${args[0] ?? ''}` });
+      await page.send('Page.navigate', { url: `${readState().url}#${args[0] ?? ''}` });
       await page.ready();
       return page.evaluate(describe);
     }),

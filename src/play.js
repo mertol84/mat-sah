@@ -107,7 +107,7 @@ function createPlay({
         clearTimeout(job.timer);
         if (job.worker) {
           job.worker.terminate?.();
-          ai = null;
+          ai = undefined;
         }
         const engine = ChessEngine.search(q, true);
         const step = () => {

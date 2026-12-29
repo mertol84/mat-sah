@@ -256,6 +256,11 @@ for (const mode of ['timeout', 'invalid', 'send', 'decode']) {
   assert.equal(sim.game().length, 2, mode);
   assert.equal(sim.deadlines.size, 0);
   assert(sim.context.board.can());
+  // Mutarea următoare cere din nou răspunsul unui Worker.
+  request = null;
+  sim.play('g1f3');
+  sim.flush();
+  assert(request, mode + ': the next move asks a worker again');
 }
 
 const delayed = [];

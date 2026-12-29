@@ -40,7 +40,7 @@ for (const file of scripts) {
   if (file === 'src/app.js')
     code = code.replace(
       /}\s*$/,
-      ';globalThis.api={D,next,LS,P,go,session,todo,xp,actions:()=>act,R,Progress};}',
+      ';globalThis.api={D,next,LS,P,go,session,todo,xp,actions:()=>act,R:state.results,Progress};}',
     );
   vm.runInContext(code, context, { filename: file });
 }

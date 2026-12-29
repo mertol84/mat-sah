@@ -62,7 +62,7 @@ const boot = (Worker, saved = {}) => {
         .replace('return S;', 'globalThis.shown=S;$&');
     if (file === 'data/endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
     if (file === 'src/app.js')
-      code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
+      code = code.replace(/}\s*$/, ';globalThis.api={go,LD:state.lessons,ending,actions:()=>act};}');
     vm.runInContext(code, context, { filename: file });
   }
   const flush = () => timers.splice(0).forEach((f) => f());

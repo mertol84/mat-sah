@@ -240,6 +240,22 @@ for (const screen of ['acasa', 'progres']) {
   assert.equal(+barWidth, (have / goal) * 100, screen);
 }
 console.log('Home starts at week 1 and advances in order');
+const message = () => elements['#msg'].innerHTML.replace(/<[^>]+>/g, '');
+for (const [id, first, quiet, capture] of [
+  ['b4p4', 'a4a7', 'a7a8', 'a7f7'],
+  ['b1p2', 'd3e5', 'h5h6', 'e5f3'],
+]) {
+  delete R[id];
+  session([id], { rev: 1 });
+  clickMove(first);
+  clickMove(quiet);
+  assert(message().includes('nu e destul'), id + ' ' + message());
+  assert.equal(R[id], undefined, id);
+  actions().retry();
+  clickMove(capture);
+  assert.equal(message(), 'Bravo! Ai câștigat o piesă.');
+  assert.equal(R[id].s, 1, id);
+}
 // A refuted move is saved as an error before Black's delayed reply is shown.
 {
   const q = Object.values(P).find((q) => Object.values(q.x || {}).some((x) => x[0] && x[1] < 1));

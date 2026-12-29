@@ -166,7 +166,7 @@ function createTrainer({
       finish(
         1,
         (!R[cur.id] && !S.notes.hints && !S.notes.errors ? 'Din prima! ' : 'Bravo! ') +
-          (cur.k[0] == 'm'
+          (G.in_checkmate()
             ? 'Șah mat.'
             : cur.k == 'e'
               ? 'Doar așa câștigi.'
@@ -277,12 +277,16 @@ function createTrainer({
         if (S.lock) return;
         remember('hints');
         S.hint++;
-        if (S.st)
+        if (S.st) {
+          // După prima mutare, fără răspuns notat, numai matul e bun.
+          const next = S.st == 1 && S.br[1]?.[0],
+            m = next && G.move(mv(cur.k == 't' ? next : next[0]));
+          if (m) G.undo();
           S.msg =
-            cur.k === 't'
-              ? 'Ce piesă poți lua pe ' + S.br[1][0].slice(2, 4) + '?'
+            m && m.captured && (cur.k == 't' || !m.san.includes('+'))
+              ? `Ce piesă poți lua pe ${m.to}?`
               : 'Caută un șah. Regele să nu scape.';
-        else {
+        } else {
           S.msg = cur.h;
           if (S.hint > 1) {
             B.mark = cur.m.slice(0, 2);

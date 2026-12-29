@@ -149,7 +149,7 @@ assert.equal(xp(), points);
 assert.equal(R[p.id].first, 0);
 assert.equal(R[p.id].reveals, 1);
 assert(todo().includes(p.id));
-assert(!elements['#msg'].textContent.includes('Din prima!'));
+assert(!elements['#msg'].innerHTML.includes('Din prima!'));
 for (const [n, first, answer] of [
   [41, 'e2e4', 'e4d5'],
   [46, 'd2d4', 'd4c5'],
@@ -159,7 +159,7 @@ for (const [n, first, answer] of [
   session([id], { rev: 1 });
   clickMove(first);
   clickMove(answer);
-  assert(elements['#msg'].textContent.includes('Material câștigat'));
+  assert(elements['#msg'].innerHTML.includes('Ai câștigat o piesă'));
 }
 go('parinte');
 actions().copy();
@@ -203,7 +203,7 @@ for (const kind of ['m2', 't']) {
     .history()
     .at(-1)
     .replace(/[KQRBN]/g, (c) => ({ K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' })[c]);
-  assert(elements['#line'].textContent.includes(last));
+  assert(elements['#line'].innerHTML.replace(/<[^>]+>/g, '').includes(last));
   actions().prev();
   actions().fwd();
 }

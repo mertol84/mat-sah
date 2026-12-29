@@ -3,7 +3,10 @@
   const $ = (s) => document.querySelector(s),
     F = 'abcdefgh',
     RO = { K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' },
-    ro = (s) => s.replace(/[KQRBN]/g, (c) => RO[c]);
+    ro = (s) => s.replace(/[KQRBN]/g, (c) => RO[c]),
+    // Cu majuscule „cxd4” (pion) și „Cxd4” (cal) ar arăta la fel, așa că notația rămâne cum e scrisă.
+    nt = (s) =>
+      s.replace(/\b[RDTNC]?[a-h]?[1-8]?x?[a-h][1-8]\b/g, '<span class="nt">$&</span>');
   const load = (k, d) => {
       try {
         return JSON.parse(localStorage.getItem(k)) || d;
@@ -36,7 +39,7 @@
       return m.from + m.to;
     });
     o.cap = o.f ? o.t : o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
-    o.end += ` Toată linia: ${line(o.s.map(ro))}`;
+    o.end += ` Toate mutările: ${line(o.s.map(ro))}`;
   });
   D.forEach((w, i) =>
     w.d.forEach((d, j) =>
@@ -149,7 +152,7 @@
     act = {};
     $('#m').innerHTML = html;
     $('#nav').innerHTML =
-      '<strong>Antrenament de șah</strong>' +
+      '<strong>Școala de șah</strong>' +
       NAV.map(
         (n) =>
           `<button data-go="${n[0]}" ${n[0] == id ? 'aria-current="page"' : ''}>${pc(n[2], n[0] == id ? 'b' : 'w')}${n[1]}</button>`,
@@ -185,7 +188,7 @@
         today = n && D[n.w].d[n.d],
         c = n && cnt(n.w, n.d),
         x = LS.find((a) => !LD[a.id]) || LS[0],
-        topic = (d) => d.n || 'Mat, combinații și final';
+        topic = (d) => d.n || 'Mat, tactică și final';
       const step = (w, d, i) => {
         const k = cnt(w, i),
           t = d.p.length,
@@ -197,13 +200,13 @@
         `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${st} ${st == 1 ? 'zi' : 'zile'} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${LOG[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
  <section class="hero"><div>${
    n
-     ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length} probleme` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Continuă' : 'Începe'}</button>`
-     : '<p>Ambele săptămâni</p><h1>Toate zilele sunt făcute!</h1><p>Exersează din lecții sau joacă o partidă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
+     ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length}` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Mai departe' : 'Începe'}</button>`
+     : '<p>Bravo!</p><h1>Toate zilele sunt făcute!</h1><p>Fă o lecție sau joacă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
  }</div><svg id="mini"></svg></section>
  <div class="also">
- <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă gata', 'probleme gata') + ' de reluat' : 'Mai bine peste o zi sau două') : 'Nimic de refăcut'}</span></button>
- <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${LD[x.id] ? 'Repetă lecția' : 'Lecție nouă, +10 puncte'}</span></button>
- <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${GM && GM.pgn && !GM.over ? 'Ai una începută' : 'Contra calculatorului'}</span></button></div>
+ <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine mâine') : 'Nimic de refăcut'}</span></button>
+ <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${LD[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +10 puncte'}</span></button>
+ <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${GM && GM.pgn && !GM.over ? 'Ai una începută' : 'Cu robotul'}</span></button></div>
  <div class="weeks">${D.map((wn, w) => `<section><h2>${wn.n}</h2><ol class="path">${wn.d.map((d, i) => step(w, d, i)).join('')}</ol></section>`).join('')}</div>`,
       );
       const mini = $('#mini');
@@ -233,18 +236,18 @@
     lectii() {
       view(
         'lectii',
-        `<h1>Lecții</h1><p class="dim">Alege o lecție ca să vezi explicația sau să exersezi în serii de câte 5.</p><div class="rows">${LS.map((x) => `<button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}<br>${x.ex.filter((q) => R[q]?.s).length} din ${x.ex.length} exerciții rezolvate</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
- <h2 style="margin-top:26px">Rege și pion</h2><p class="dim">Finalurile de bază: regula pătratului și opoziția.</p><div class="rows">${PAWNS.map((x) => `<button class="row" data-a="pion:${x.id}">${pc(x.pc, x.me)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
- <h2 style="margin-top:26px">Mat regelui singur</h2><p class="dim">Joacă până la mat. Regele negru se apără singur.</p><div class="rows">${ENDINGS.map((x) => `<button class="row" data-a="mat:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcut' : '+10'}</em></button>`).join('')}</div>`,
+        `<h1>Lecții</h1><p class="dim">Alege o lecție. Apoi fă exerciții, câte 5.</p><div class="rows">${LS.map((x) => `<button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}<br>${x.ex.filter((q) => R[q]?.s).length} din ${x.ex.length} făcute</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
+ <h2 style="margin-top:26px">Rege și pion</h2><p class="dim">Pătratul și opoziția.</p><div class="rows">${PAWNS.map((x) => `<button class="row" data-a="pion:${x.id}">${pc(x.pc, x.me)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
+ <h2 style="margin-top:26px">Mat regelui singur</h2><p class="dim">Joacă până dai mat.</p><div class="rows">${ENDINGS.map((x) => `<button class="row" data-a="mat:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcut' : '+10'}</em></button>`).join('')}</div>`,
       );
       act = { les: practiceSets, pion: lesson, mat: ending };
     },
     deschideri() {
       view(
         'deschideri',
-        `<h1>Deschideri</h1><p class="dim" style="margin-bottom:22px">Joacă mutările pe tablă și află de ce se joacă fiecare.</p>${[
-          'Deschideri cu albul',
-          'Apărări cu negrul',
+        `<h1>Deschideri</h1><p class="dim" style="margin-bottom:22px">Fă mutările pe tablă. Află de ce sunt bune.</p>${[
+          'Cu albul',
+          'Cu negrul',
           'Mat rapid',
         ]
           .map(
@@ -252,7 +255,7 @@
               `<h2>${g}</h2><div class="rows">${OPENINGS.filter((x) => x.g == k)
                 .map(
                   (x) =>
-                    `<button class="row" data-a="les:${x.id}">${pc('nrq'[k], x.me)}<span><b>${x.n}</b>${x.sub}</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`,
+                    `<button class="row" data-a="les:${x.id}">${pc('nrq'[k], x.me)}<span><b>${x.n}</b>${nt(x.sub)}</span><em>${LD[x.id] ? '✓ făcută' : '+10'}</em></button>`,
                 )
                 .join('')}</div>`,
           )
@@ -269,8 +272,8 @@
           ['Mat în 1', (p) => p.k == 'm1'],
           ['Mat în 2', (p) => p.k == 'm2'],
           ['Mat în 3', (p) => p.k == 'm3'],
-          ['Combinații', (p) => p.k == 't'],
-          ['Finaluri', (p) => p.k == 'e'],
+          ['Tactică', (p) => p.k == 't'],
+          ['Final', (p) => p.k == 'e'],
         ],
         f = (n) => ids.filter((i) => R[i] && Progress.first(R[i]) == n && !R[i].o).length,
         done = (w, d) => D[w].d[d].p.every((p) => R[p.id]);
@@ -279,32 +282,32 @@
           ['p', 'Prima problemă', ids.some((i) => R[i])],
           ['n', '10 din prima', best >= 10],
           ['b', '3 zile la rând', (LOG.best || 0) >= 3 || streak() >= 3],
-          ['r', 'Săptămâna 2 încheiată', [0, 1, 2, 3, 4].every((d) => done(1, d))],
+          ['r', 'Săptămâna 2 gata', [0, 1, 2, 3, 4].every((d) => done(1, d))],
           ['q', 'Toate lecțiile', LS.every((x) => LD[x.id])],
           [
             'k',
-            'Concurs fără greșeală',
+            'Concurs fără greș',
             D[1].d[4].p.every((p) => R[p.id] && Progress.first(R[p.id]) == 2),
           ],
         ];
       view(
         'progres',
-        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${l.x} puncte${l.next ? `. ${l.next[0]} începe la ${l.next[2]}.` : '. Cel mai înalt nivel!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
- <div class="stats"><p><b>${f(2)}</b>din prima</p><p><b>${f(1)}</b>din a doua sau cu indiciu</p><p><b>${f(0)}</b>ratate</p></div>
- <div class="cols"><section><h2>Pe tipuri de probleme</h2><p class="dim">Rezolvate din prima, din cele încercate</p>${K.map(
+        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${l.x} puncte${l.next ? `. ${l.next[0]} vine la ${l.next[2]}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
+ <div class="stats"><p><b>${f(2)}</b>din prima</p><p><b>${f(1)}</b>din a doua sau cu ajutor</p><p><b>${f(0)}</b>greșite</p></div>
+ <div class="cols"><section><h2>Pe feluri</h2><p class="dim">Din prima, din câte ai făcut</p>${K.map(
    ([n, t]) => {
      const a = ids.filter((i) => t(P[i]) && R[i] && !R[i].o),
        g = a.filter((i) => Progress.first(R[i]) == 2).length;
      return `<p style="margin:12px 0 4px;display:flex;justify-content:space-between"><b>${n}</b><span>${a.length ? g + ' din ' + a.length : 'încă nimic'}</span></p><div class="bar"><i style="width:${a.length ? (g / a.length) * 100 : 0}%"></i></div>`;
    },
  ).join('')}</section>
- <section><h2>Ultimele 14 zile</h2><div class="days">${[...Array(14)].map((_, i) => `<i class="${LOG[ago(13 - i)] ? 'on' : ''}" title="${ago(13 - i)}: ${LOG[ago(13 - i)] || 0}"></i>`).join('')}</div><p class="dim">Azi: ${nr(LOG[ago(0)] || 0, 'activitate', 'activități')}</p><h2 style="margin-top:24px">Insigne</h2><div class="badges">${B.map((b) => `<div class="${b[2] ? '' : 'no'}">${pc(b[0])}<b>${b[1]}</b><br>${b[2] ? 'Câștigată' : 'Încă nu'}</div>`).join('')}</div></section></div>`,
+ <section><h2>14 zile</h2><div class="days">${[...Array(14)].map((_, i) => `<i class="${LOG[ago(13 - i)] ? 'on' : ''}" title="${ago(13 - i)}: ${LOG[ago(13 - i)] || 0}"></i>`).join('')}</div><p class="dim">Azi: ${nr(LOG[ago(0)] || 0, 'lucru făcut', 'lucruri făcute')}</p><h2 style="margin-top:24px">Insigne</h2><div class="badges">${B.map((b) => `<div class="${b[2] ? '' : 'no'}">${pc(b[0])}<b>${b[1]}</b><br>${b[2] ? 'O ai' : 'Încă nu'}</div>`).join('')}</div></section></div>`,
       );
     },
     parinte() {
       view(
         'parinte',
-        `<h1>Pentru părinte</h1><div class="r" style="margin:16px 0 8px"><button class="go" data-a="copy">Copiază raportul</button><button data-a="wipe">Șterge rezultatele</button></div><p id="rep" style="white-space:pre-wrap;margin-bottom:22px" class="dim">Raportul include rezultatele săptămânale și progresul în fiecare capitol.</p>
+        `<div class="plain"><h1>Pentru părinte</h1><div class="r" style="margin:16px 0 8px"><button class="go" data-a="copy">Copiază raportul</button><button data-a="wipe">Șterge rezultatele</button></div><p id="rep" style="white-space:pre-wrap;margin-bottom:22px" class="dim">Raportul include rezultatele săptămânale și progresul în fiecare capitol.</p>
  <h2>Ce urmărești ca părinte</h2><div class="cols" style="margin:10px 0 26px"><div><h3>La probleme (Ivașcenko)</h3><ul><li>Rezolvă din privire, fără să mute piesele de probă?</li><li>Îți poate spune toată soluția, cu răspunsul adversarului, înainte să mute?</li><li>În Progres, uită-te la „din prima”. Dacă apar multe indicii sau ratări, rămâneți la probleme mai ușoare.</li></ul></div>
  <div><h3>După partidă (Botvinnik)</h3><ul><li>Copilul explică primul partida. Tu doar întrebi: „La ce te-ai gândit aici?”</li><li>Găsește mutarea la care s-a schimbat partida?</li><li>Analizați și partidele pierdute, nu doar victoriile.</li><li>Jucați acasă cu ceas. Se grăbește sau rămâne fără timp?</li></ul></div>
  <div><h3>Ce ar trebui să știe (școlile de șah)</h3><ul><li>Dă mat regelui singur cu dama, apoi cu turnul. Exersează în Lecții, la „Mat regelui singur”.</li><li>La rege și pion contra rege, știe când se câștigă și când e remiză. Îți explică opoziția și regula pătratului. Exersează în Lecții, la „Rege și pion”.</li><li>Își notează singur partida.</li><li>La concursul de probleme lucrează singur. Nu îl ajuta.</li></ul></div></div>
@@ -313,7 +316,7 @@
  <div><h3>Ritmul</h3><ul><li>Săptămâna 1: câte 7 probleme pe zi, mat în 1 și în 2.</li><li>Săptămâna 2, zilele 1-4: câte 6 probleme, cel mult 25 de minute.</li><li>Săptămâna 2, ziua 5: concurs. Aplicația nu mai spune ce să caute.</li><li>Weekend: o partidă lentă, notată, cu un om. O discutați întâi voi doi.</li><li>Greșelile revin după 2 zile.</li></ul></div>
  <div><h3>Ce am luat din școala rusă</h3><ul><li>Botvinnik: analizează-ți singur partidele și exersează cu ceasul.</li><li>Ivașcenko: probleme pe trepte, de la ușor la greu, rezolvate fără să muți piesele.</li><li>Programele școlilor de șah: finaluri de pioni și concursuri de rezolvat probleme.</li></ul></div>
  <div><h3>Puncte</h3><ul><li>10 pentru o problemă rezolvată din prima, fără indiciu.</li><li>5 din a doua încercare sau cu indiciu.</li><li>Reluările nu schimbă punctajul inițial.</li><li>10 pentru fiecare lecție nouă.</li></ul></div></div>
- <p class="dim" style="font-size:14px;margin-top:28px">Notație: R rege, D damă, T turn, N nebun, C cal; + șah, # mat. Rezultatele se păstrează doar pe acest dispozitiv. Piese desenate de Colin M.L. Burnett (CC BY-SA 3.0). Reguli de mutare: chess.js.</p>`,
+ <p class="dim" style="font-size:14px;margin-top:28px">Notație: R rege, D damă, T turn, N nebun, C cal; + șah, # mat. Rezultatele se păstrează doar pe acest dispozitiv. Piese desenate de Colin M.L. Burnett (CC BY-SA 3.0). Reguli de mutare: chess.js.</p></div>`,
       );
       let arm = 0;
       act = {
@@ -429,7 +432,7 @@
             A[p.color].push((t == 'p' ? '' : RO[t.toUpperCase()]) + F[x] + (8 - y));
         }),
       );
-    return `Alb: ${A.w.join(', ')}<br>Negru: ${A.b.join(', ')}`;
+    return nt(`Alb: ${A.w.join(', ')}<br>Negru: ${A.b.join(', ')}`);
   };
   const shell = (right, cls = '') =>
     `<div class="top"><button data-a="quit" aria-label="Închide">✕</button><div class="bar"><i id="pg"></i></div><span id="pn"></span></div><div class="tr"><svg id="bd"></svg><div class="${cls}">${right}</div></div>`;
@@ -449,6 +452,7 @@
     fen,
     mv,
     ro,
+    nt,
     snd,
     wait,
     pc,
@@ -467,68 +471,68 @@
         'Calul atacă două piese',
         'Șah cu calul',
         'Șah cu alte piese',
-        'Alege atacatorul',
-        'Găsește atacul dublu',
+        'Alege piesa',
+        'Atac dublu',
       ],
       legare: [
         'Calul legat',
-        'Urmărește linia',
+        'Vezi linia',
         'Ce piesă e legată?',
         'Alege pionul',
-        'Câștigă piesa legată',
+        'Ia piesa legată',
       ],
       descoperit: [
-        'Calul deschide drumul',
+        'Calul face loc',
         'Șah și atac',
         'Alte piese dau șah',
-        'Cine pleacă din drum?',
-        'Descoperă atacul',
+        'Cine face loc?',
+        'Fă loc și atacă',
       ],
       frigare: [
         'Șah prin rege',
-        'Ce e în spatele regelui?',
+        'Ce e după rege?',
         'Linii și diagonale',
         'Alege linia',
-        'Câștigă piesa din spate',
+        'Ia piesa din spate',
       ],
       aparator: [
         'Cine apără câmpul?',
         'Atrage calul',
-        'Șah cu sacrificiu',
+        'Dai o piesă cu șah',
         'Caută și alte șahuri',
-        'Îndepărtează apărătorul',
+        'Scapă de paznic',
       ],
       ultima: [
-        'Mat într-o mutare',
+        'Mat în 1',
         'Două atacuri la rând',
         'Turnul și dama',
-        'Captură cu șah',
-        'Mat în două mutări',
+        'Iei cu șah',
+        'Mat în 2',
       ],
       sufocat: [
         'Mat cu calul',
-        'Sacrificiul damei',
-        'Capcana de pe margine',
+        'Dai dama',
+        'Capcana de la margine',
         'Caută săritura',
         'Închide regele',
       ],
       opozitia: [
-        'Pion pe linia a șasea',
-        'Pion pe linia a cincea',
-        'Pion pe linia a patra',
-        'Pion pe linia a treia',
-        'Pion pe linia a doua',
+        'Pion pe linia 6',
+        'Pion pe linia 5',
+        'Pion pe linia 4',
+        'Pion pe linia 3',
+        'Pion pe linia 2',
       ],
     }[id];
     for (let i = 0; i < L.ex.length; i += 5) sets.push(L.ex.slice(i, i + 5));
     view(
       'lectii',
-      `<h1>${L.n}</h1><p class="dim">${L.idea}</p>
+      `<h1>${L.n}</h1><p class="dim">${nt(L.idea)}</p>
  <div class="r" style="margin-top:16px"><button class="go" data-a="demo">Vezi lecția</button><button data-go="lectii">Toate lecțiile</button></div>
  <div class="rows">${sets
    .map((list, i) => {
      const done = list.filter((q) => R[q]?.s).length;
-     return `<button class="row" data-a="start:${i}">${pc(done === list.length ? 'k' : L.pc)}<span><b>Seria ${i + 1} · ${stages[Math.floor(i / 2)]}</b>Exercițiile ${5 * i + 1}–${5 * i + list.length}</span><em>${done}/${list.length} rezolvate</em></button>`;
+     return `<button class="row" data-a="start:${i}">${pc(done === list.length ? 'k' : L.pc)}<span><b>Seria ${i + 1} · ${stages[Math.floor(i / 2)]}</b>Nr. ${5 * i + 1}–${5 * i + list.length}</span><em>${done} din ${list.length}</em></button>`;
    })
    .join('')}</div>`,
     );
@@ -552,7 +556,7 @@
     view(
       'lectie',
       shell(
-        `<h2>${L.n}</h2><p style="margin-top:6px">${L.idea}</p><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
+        `<h2>${L.n}</h2><p style="margin-top:6px">${nt(L.idea)}</p><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
         'les',
       ),
       1,
@@ -560,12 +564,12 @@
     const n = L.l.length,
       ex = L.ex || [];
     const say = (t, c = '') => {
-      $('#msg').textContent = t;
+      $('#msg').innerHTML = nt(t);
       $('#msg').className = 'msg ' + c;
       $('#pg').style.width = (i / n) * 100 + '%';
       $('#act').innerHTML =
         i >= n
-          ? `<button class="go" data-a="nx">${A[A.indexOf(L) + 1] ? 'Lecția următoare' : 'Toate lecțiile'}</button>${ex.length ? `<button data-a="ex">Exersează (${ex.length})</button>` : ''}<button data-a="re">De la capăt</button>`
+          ? `<button class="go" data-a="nx">${A[A.indexOf(L) + 1] ? 'Mai departe' : 'Toate lecțiile'}</button>${ex.length ? `<button data-a="ex">Exerciții (${ex.length})</button>` : ''}<button data-a="re">Din nou</button>`
           : '<button data-a="mk">Arată piesa</button>';
     };
     const reply = () => {
@@ -600,7 +604,7 @@
           say(L.end, 'good');
           return true;
         }
-        say(`Exact! ${L.me == 'b' ? 'Albul' : 'Negrul'} răspunde...`);
+        say(`Bravo! ${L.me == 'b' ? 'Albul' : 'Negrul'} mută...`);
         reply();
         return true;
       },
@@ -635,7 +639,7 @@
     view(
       'lectie',
       shell(
-        `<h2>${L.n}</h2><p style="margin-top:6px">${L.idea}</p><ol style="margin:10px 0 0;padding-left:21px">${L.st.map((x) => `<li>${x}</li>`).join('')}</ol><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
+        `<h2>${L.n}</h2><p style="margin-top:6px">${nt(L.idea)}</p><ol style="margin:10px 0 0;padding-left:26px">${L.st.map((x) => `<li>${x}</li>`).join('')}</ol><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
       ),
       1,
     );
@@ -643,25 +647,25 @@
     const half = () => +G.fen().split(' ')[4],
       draw = () =>
         G.in_stalemate()
-          ? 'Pat! Regele nu e în șah, dar nu mai are unde să mute. E remiză.'
+          ? 'Pat! Regele nu are unde muta. E remiză.'
           : G.insufficient_material()
-            ? 'Regele ți-a luat piesa. Nu mai poți da mat, e remiză.'
+            ? 'Regele ți-a luat piesa. Nu mai poți da mat. E remiză.'
             : half() >= 100
-              ? 'Au trecut 50 de mutări fără mat. E remiză.'
+              ? '50 de mutări fără mat. E remiză.'
               : '';
     const ui = (t) => {
       const won = G.in_checkmate(),
         d = draw();
       lock = won || !!d;
-      $('#msg').textContent = won ? 'Șah mat! Ai reușit.' : d || t;
+      $('#msg').innerHTML = nt(won ? 'Șah mat! Bravo!' : d || t);
       $('#msg').className = 'msg ' + (won ? 'good' : d ? 'bad' : '');
       $('#pn').textContent = `${half() >> 1} din 50`;
       $('#pg').style.width = half() + '%';
       $('#act').innerHTML =
         (won
-          ? `<button class="go" data-a="nx">${after ? 'Matul următor' : 'Toate lecțiile'}</button>`
-          : '<button data-a="undo">Mutare înapoi</button>') +
-        '<button data-a="re">De la capăt</button>';
+          ? `<button class="go" data-a="nx">${after ? 'Mai departe' : 'Toate lecțiile'}</button>`
+          : '<button data-a="undo">Înapoi</button>') +
+        '<button data-a="re">Din nou</button>';
     };
     const B = Board($('#bd'), {
       can: () => !lock,
@@ -684,7 +688,7 @@
       },
     });
     B.set(G);
-    ui('Joci cu albul. Dă mat în cel mult 50 de mutări.');
+    ui('Joci cu albul. Dă mat în 50 de mutări.');
     act = {
       quit: () => go('lectii'),
       re: () => ending(id),
@@ -718,7 +722,7 @@
     }
     view(
       'joaca',
-      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div class="r"><button data-a="tip">Sfat</button><button data-a="undo">Mutare înapoi</button></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou cu albul</button><button data-a="new:b">Joc nou cu negrul</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
+      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div class="r"><button data-a="tip">Sfat</button><button data-a="undo">Înapoi</button></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
     );
     const over = () => G.game_over();
     const save = () => {
@@ -734,13 +738,13 @@
           ai = new Worker('ai.js');
         } catch (e) {
           think = 0;
-          $('#msg').textContent = 'Adversarul nu pornește pe acest dispozitiv.';
+          $('#msg').textContent = 'Robotul nu merge aici.';
           return;
         }
       }
       ai.onerror = () => {
         think = 0;
-        $('#msg').textContent = 'Adversarul nu pornește pe acest dispozitiv.';
+        $('#msg').textContent = 'Robotul nu merge aici.';
       };
       ai.onmessage = (e) => {
         if (e.data.id != n || k != run) return;
@@ -754,7 +758,7 @@
         (x, i) => `<button data-a="lv:${i}" aria-pressed="${i == lv}">${x}</button>`,
       ).join('');
       const h = G.history().map(ro);
-      $('#mv').textContent = line(h) || 'Mutările apar aici.';
+      $('#mv').innerHTML = nt(line(h)) || 'Mutările apar aici.';
       $('#mv').scrollTop = 9999;
       const m = $('#msg');
       m.className = 'msg';
@@ -762,18 +766,19 @@
         if (G.in_checkmate()) {
           const w = G.turn() != me;
           m.textContent = w
-            ? 'Șah mat! Ai câștigat partida.'
-            : 'Șah mat. De data asta a câștigat calculatorul. Unde s-a schimbat partida?';
+            ? 'Șah mat! Ai câștigat!'
+            : 'Șah mat. Robotul a câștigat. Unde ai greșit?';
           m.className = 'msg ' + (w ? 'good' : 'bad');
-        } else m.textContent = G.in_stalemate() ? 'Pat. Partida este remiză.' : 'Remiză.';
+        } else m.textContent = G.in_stalemate() ? 'Pat. E remiză.' : 'Remiză.';
       } else
-        m.textContent =
+        m.innerHTML = nt(
           tip ||
-          (think || G.turn() != me
-            ? 'Calculatorul se gândește...'
-            : G.in_check()
-              ? 'Ești în șah! Apără-ți regele.'
-              : 'E rândul tău. Ce vrea adversarul?');
+            (think || G.turn() != me
+              ? 'Robotul se gândește...'
+              : G.in_check()
+                ? 'Ești în șah! Apără regele.'
+                : 'E rândul tău. Ce vrea robotul?'),
+        );
     };
     const reply = () => {
       if (over() || G.turn() == me) return ui();
@@ -846,7 +851,7 @@
         if (think || over() || G.turn() != me) return;
         ask(2, (r) => {
           const p = G.get(r.from);
-          tip = `Uită-te la ${{ p: 'pionul', n: 'calul', b: 'nebunul', r: 'turnul', q: 'dama', k: 'regele' }[p.type]} de pe ${r.from}. Unde ar ajuta?`;
+          tip = `Vezi ${{ p: 'pionul', n: 'calul', b: 'nebunul', r: 'turnul', q: 'dama', k: 'regele' }[p.type]} de pe ${r.from}. Unde e bun?`;
           B.mark = r.from;
           B.draw();
           ui();
@@ -857,7 +862,7 @@
         const t = G.pgn() || '';
         try {
           await navigator.clipboard.writeText(t);
-          tip = 'Partida a fost copiată. O poți lipi într-un program de analiză.';
+          tip = 'Partida e copiată.';
         } catch (e) {
           tip = t;
         }

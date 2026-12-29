@@ -13,6 +13,7 @@ function createTrainer({
   fen,
   mv,
   ro,
+  nt,
   snd,
   wait,
   pc,
@@ -22,11 +23,11 @@ function createTrainer({
 }) {
   // antrenor
   const TX = {
-    m1: 'Albul dă mat într-o mutare',
-    m2: 'Albul dă mat în 2 mutări',
-    m3: 'Albul dă mat în 3 mutări',
-    t: 'Albul câștigă material',
-    e: 'Final: găsește mutarea care câștigă',
+    m1: 'Albul dă mat în 1',
+    m2: 'Albul dă mat în 2',
+    m3: 'Albul dă mat în 3',
+    t: 'Albul câștigă o piesă',
+    e: 'Final: cum câștigi?',
   };
   return function session(list, info) {
     const R = results();
@@ -41,7 +42,7 @@ function createTrainer({
     view(
       'antrenor',
       shell(
-        '<h2 id="task"></h2><div class="pips" id="pips"></div><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div><p class="line" id="line"></p><details class="pos"><summary>Poziția pentru tabla de acasă</summary><p id="pos"></p></details>',
+        '<h2 id="task"></h2><div class="pips" id="pips"></div><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div><p class="line" id="line"></p><details class="pos"><summary>Pune pe tabla ta</summary><p id="pos"></p></details>',
       ),
       1,
     );
@@ -49,35 +50,38 @@ function createTrainer({
       can: () => S && !S.end && !S.lock,
       move: (a, z, dr) => play1(a, z, dr),
       bad: () => {
-        say('Piesa nu poate ajunge acolo. Nu se pune ca încercare.');
+        say('Piesa nu merge acolo. Mută iar.');
       },
     });
     const say = (t, c) => {
       S.msg = t;
       S.c = c || '';
       const m = $('#msg');
-      m.textContent = t;
+      m.innerHTML = nt(t);
       m.className = 'msg ' + S.c;
     };
     const ui = () => {
       const n = list.length;
       $('#pg').style.width = ((k + (S.end ? 1 : 0)) / n) * 100 + '%';
       $('#pn').textContent = `${k + 1} din ${n}`;
-      $('#task').textContent =
-        contest() && !S.end ? 'Concurs: găsește cea mai bună mutare' : cur.task || TX[cur.k];
+      $('#task').innerHTML = nt(
+        contest() && !S.end ? 'Concurs: cea mai bună mutare' : cur.task || TX[cur.k],
+      );
       $('#pips').innerHTML = S.end
         ? ''
-        : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 încercări' : 'ultima încercare'}`;
+        : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 șanse' : 'o șansă'}`;
       say(S.msg, S.c);
       $('#act').innerHTML = S.end
-        ? `<button class="go" data-a="next">${k < n - 1 ? 'Următoarea' : 'Gata'}</button><button data-a="prev" aria-label="O mutare înapoi">‹</button><button data-a="fwd" aria-label="O mutare înainte">›</button><button data-a="redo">Încă o dată</button>`
+        ? `<button class="go" data-a="next">${k < n - 1 ? 'Mai departe' : 'Gata'}</button><button data-a="prev" aria-label="O mutare înapoi">‹</button><button data-a="fwd" aria-label="O mutare înainte">›</button><button data-a="redo">Din nou</button>`
         : S.lock == 'wrong'
           ? '<button class="go" data-a="retry">Mai încerc</button>'
-          : `<button data-a="hint">Indiciu</button><button data-a="give">Arată soluția</button>`;
-      $('#line').textContent = S.end
-        ? (cur.alt ? 'O soluție: ' : 'Soluția: ') +
-          cur.s.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ') +
-          (cur.th ? ' (' + cur.th + ')' : '')
+          : `<button data-a="hint">Ajutor</button><button data-a="give">Arată-mi</button>`;
+      $('#line').innerHTML = S.end
+        ? nt(
+            (cur.alt ? 'Un răspuns: ' : 'Răspuns: ') +
+              cur.s.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ') +
+              (cur.th ? ' (' + cur.th + ')' : ''),
+          )
         : '';
     };
     const open = () => {
@@ -94,8 +98,8 @@ function createTrainer({
         notes: unfinished[cur.id] || { errors: 0, hints: 0 },
         msg:
           k == 0
-            ? 'Trage piesa sau atinge-o, apoi atinge câmpul. Gândește întâi toată soluția.'
-            : 'Albul mută. Ce mutări bune vezi?',
+            ? 'Trage piesa. Sau atinge piesa, apoi câmpul. Întâi gândește!'
+            : 'Albul mută. Ce vezi?',
         c: '',
       };
       $('#pos').innerHTML = where(cur.f);
@@ -151,11 +155,11 @@ function createTrainer({
       remember('errors');
       S.left--;
       if (S.left <= 0) {
-        finish(0, t + ' Vezi soluția cu săgeata ›. O refaci peste două zile.');
+        finish(0, t + ' Apasă › ca să vezi. O faci iar peste 2 zile.');
         step(0);
       } else {
         S.lock = 'wrong';
-        S.msg = t + ' Mai ai o încercare.';
+        S.msg = t + ' Mai ai o șansă.';
         S.c = 'bad';
         snd.no();
       }
@@ -163,12 +167,12 @@ function createTrainer({
     const good = () =>
       finish(
         1,
-        (!R[cur.id] && !S.notes.hints && !S.notes.errors ? 'Din prima! ' : 'Rezolvată! ') +
+        (!R[cur.id] && !S.notes.hints && !S.notes.errors ? 'Din prima! ' : 'Bravo! ') +
           (cur.k[0] == 'm'
             ? 'Șah mat.'
             : cur.k == 'e'
-              ? 'Asta e singura mutare care câștigă.'
-              : 'Material câștigat.'),
+              ? 'Doar așa câștigi.'
+              : 'Ai câștigat o piesă.'),
       );
     const play1 = (a, z, dr) => {
       const pre = G.fen(),
@@ -191,7 +195,7 @@ function createTrainer({
         const x = S.st == 0 && cur.x[U];
         if (x && x[1] < 1 && x[0]) {
           S.lock = 'b';
-          S.msg = san + '... negrul răspunde.';
+          S.msg = san + '... negrul mută.';
           S.c = '';
           ui();
           wait(() => {
@@ -200,7 +204,7 @@ function createTrainer({
             B.set(G, [r.from, r.to], [r.from, r.to]);
             fail(
               kk == 'e'
-                ? `După ${san} ${ro(r.san)} este remiză.`
+                ? `După ${san} ${ro(r.san)} e remiză.`
                 : `După ${san} negrul joacă ${ro(r.san)} și scapă.`,
             );
             ui();
@@ -209,11 +213,11 @@ function createTrainer({
         }
         fail(
           x && x[1] == 2
-            ? `${san} duce la mat, dar mai încet.`
+            ? `${san} dă mat, dar mai târziu.`
             : x && x[1] == 1
-              ? `${san} e bună, dar există ceva mai tare.`
+              ? `${san} e bună. Dar e una mai tare.`
               : G.in_stalemate()
-                ? `${san} este pat, adică remiză!`
+                ? `${san} e pat. E remiză!`
                 : `${san} nu e destul.`,
         );
         ui();
@@ -233,7 +237,7 @@ function createTrainer({
       } else r = S.br[1].find((x) => x[0] == U)[1];
       S.path.push(r);
       S.st++;
-      S.msg = 'Bun! Negrul se gândește...';
+      S.msg = 'Bun! Negrul mută...';
       S.c = '';
       S.lock = 'b';
       ui();
@@ -241,7 +245,7 @@ function createTrainer({
         const q = G.move(mv(r));
         snd.mv(q.captured);
         S.lock = 0;
-        S.msg = `Negrul a jucat ${ro(q.san)}. Continuă!`;
+        S.msg = `Negrul a jucat ${ro(q.san)}. Mai mută!`;
         B.set(G, [q.from, q.to], [q.from, q.to]);
         ui();
       }, 600);
@@ -254,7 +258,7 @@ function createTrainer({
         min = Math.max(1, Math.round((Date.now() - t0) / 60000));
       view(
         'antrenor',
-        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Sesiune încheiată'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${g}</b>puncte</p><p><b>${min}</b>${min == 1 ? 'minut' : 'minute'}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai exerciții de reluat la „Refă greșelile”.' : 'Acum o pauză. Mâine e o zi nouă.'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi la serii</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Vezi progresul</button></div></div>`,
+        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${g}</b>puncte</p><p><b>${min}</b>${min == 1 ? 'minut' : 'minute'}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
         1,
       );
       if (info.lesson) setActions({ sets: () => practiceSets(info.lesson) });
@@ -277,12 +281,12 @@ function createTrainer({
           S.msg =
             cur.k === 't'
               ? 'Ce piesă poți lua pe ' + S.br[1][0].slice(2, 4) + '?'
-              : 'Caută un șah care nu lasă nicio scăpare.';
+              : 'Caută un șah. Regele să nu scape.';
         else {
           S.msg = cur.h;
           if (S.hint > 1) {
             B.mark = cur.m.slice(0, 2);
-            S.msg += ' Începe piesa marcată.';
+            S.msg += ' Mută piesa marcată.';
             B.draw();
           }
         }
@@ -292,13 +296,13 @@ function createTrainer({
         G = new Chess(S.back);
         S.lock = 0;
         S.c = '';
-        S.msg = 'Caută altă mutare. Ce a oprit ideea ta?';
+        S.msg = 'Caută altă mutare.';
         B.set(G);
         ui();
       },
       give: () => {
         if (S.lock) return;
-        finish(0, 'Vezi soluția cu săgeata ›. O refaci peste două zile.', true);
+        finish(0, 'Apasă › ca să vezi. O faci iar peste 2 zile.', true);
         step(0);
         ui();
       },

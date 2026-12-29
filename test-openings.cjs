@@ -96,10 +96,11 @@ function playLine(o) {
     tap(m.to, black);
   };
   let turn = 0;
+  const text = () => el('#msg').innerHTML.replace(/<[^>]+>/g, '');
   for (const san of o.m.split(' ')) {
     if (g.turn() === o.me) {
       assert.equal(timers.length, 0);
-      assert(el('#msg').textContent.endsWith(o.t[turn++]), o.id + ' caption');
+      assert(text().endsWith(o.t[turn++]), o.id + ' caption');
       click('mk');
       assert(el('#bd').innerHTML.includes('opacity="0.95"'));
       const wrong = g.moves({ verbose: true }).find((m) => m.san !== san && !m.san.endsWith('#'));
@@ -134,7 +135,7 @@ function playLine(o) {
   }
   assert.equal(el('#pg').style.width, '100%');
   assert.equal(el('#msg').className, 'msg good');
-  assert(el('#msg').textContent.includes(o.end));
+  assert(text().includes(o.end));
   assert(saved()[o.id]);
 }
 for (const [i, o] of OPENINGS.entries()) {

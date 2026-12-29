@@ -158,7 +158,7 @@ function tactic(i, p, m, t, h) {
   add(i, f, [m, d[0][0], t], h, d);
   const alt = captureLines(f, target, m);
   if (Object.keys(alt).length) bank.at(-1).alt = alt;
-  bank.at(-1).task = 'Dă șah și câștigă piesa de pe ' + target;
+  bank.at(-1).task = 'Dă șah și ia piesa de pe ' + target;
 }
 generate(0, () => {
   const a = pick(all),
@@ -187,11 +187,11 @@ generate(0, () => {
     ['K' + randomKing(), type + b, 'k' + k, victim + q, ...extra],
     b + a,
     a + q,
-    'Unde poate ajunge ' +
+    'De unde atacă ' +
       name(type) +
       ' de pe ' +
       b +
-      ' ca să atace și regele, și ' +
+      ' și regele, și ' +
       name(victim) +
       '?',
   );
@@ -247,7 +247,7 @@ generate(1, () => {
     1,
     f,
     [a + z, d[0][0], z + b],
-    'Privește linia dintre ' + r + ' și ' + k + '. Ce pion poate ataca piesa de pe ' + b + '?',
+    'Vezi linia dintre ' + r + ' și ' + k + '. Ce pion atacă piesa de pe ' + b + '?',
     d,
   );
   const alternatives = captureLines(f, b, a + z, true);
@@ -297,7 +297,7 @@ generate(3, () => {
     ],
     r + a,
     a + q,
-    'Privește de la ' + k + ' spre ' + q + '. Dă șah cu ' + name(c) + ' din partea cealaltă.',
+    'Vezi linia de la ' + k + ' la ' + q + '. Dă șah cu ' + name(c) + ' din partea cealaltă.',
   );
 });
 
@@ -416,8 +416,8 @@ generate(5, () => {
     a + z,
     t,
     n
-      ? 'Privește coloana piesei de pe ' + a + '. Cine poate da al doilea șah?'
-      : 'Pionii blochează regele. Cum ajunge ' + name(c) + ' pe ultima linie?',
+      ? 'Vezi coloana piesei de pe ' + a + '. Cine dă al doilea șah?'
+      : 'Pionii închid regele. Cum ajunge ' + name(c) + ' pe ultima linie?',
     orientation(5, true),
   );
 });
@@ -437,7 +437,7 @@ generate(6, () => {
       [...p, 'N' + a],
       a + z,
       '',
-      'Regele de pe ' + k + ' este închis. Cum dai șah cu calul?',
+      'Regele de pe ' + k + ' e închis. Cum dai șah cu calul?',
       (a) => a,
     );
     return;
@@ -571,10 +571,10 @@ generate(7, () => {
   const dest = l[0].slice(2);
   const hint =
     dest[1] === l[0][1]
-      ? 'Fă un pas în lateral. Pe unde trece pionul de pe ' + pawn + '?'
+      ? 'Fă un pas într-o parte. Pe unde trece pionul de pe ' + pawn + '?'
       : dest[1] > pawn[1]
         ? 'Treci cu regele în fața pionului de pe ' + pawn + '.'
-        : 'Ajută pionul de pe ' + pawn + '. În ce direcție trebuie să meargă regele?';
+        : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
   add(7, f, l, hint, undefined, 'regele și pionul', x);
 });
 // Shuffle only the display order after generation, keeping IDs and the

@@ -43,7 +43,7 @@ for (const [, file] of fs.readFileSync('index.html', 'utf8').matchAll(/<script s
 }
 const { ENDINGS, PAWNS, defend, api } = context;
 const flush = () => timers.splice(0).forEach((f) => f());
-const text = () => elements['#msg'].textContent;
+const text = () => elements['#msg'].innerHTML.replace(/<[^>]+>/g, '');
 const play = (u) => assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u);
 
 assert.deepEqual(Array.from(ENDINGS, (e) => e.id).sort(), Object.keys(LINES).sort());
@@ -103,7 +103,7 @@ assert(context.board.can());
 // După mutarea elevului e rândul calculatorului; mesajul nu i se mai adresează elevului.
 api.go('joaca');
 play('e2e4');
-assert.equal(text(), 'Calculatorul se gândește...');
+assert.equal(text(), 'Robotul se gândește...');
 
 assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate and undo passed');

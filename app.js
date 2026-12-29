@@ -52,7 +52,7 @@
   let R = load('sahT1', {}),
     LOG = load('sahLog', {}),
     LD = load('sahLec', {}),
-    O = load('sahOpt', { sound: 1, board: 0 }),
+    O = { sound: 1, board: 0, ...load('sahOpt', {}) },
     GM = load('sahJoc', null);
   {
     const o = load('mat2s1', {});
@@ -127,8 +127,9 @@
     ['Turneu', '#eeeed2', '#769656'],
   ];
   const theme = () => {
-    document.documentElement.style.setProperty('--lt', TH[O.board][1]);
-    document.documentElement.style.setProperty('--dk', TH[O.board][2]);
+    const t = TH[O.board] || TH[0];
+    document.documentElement.style.setProperty('--lt', t[1]);
+    document.documentElement.style.setProperty('--dk', t[2]);
   };
   theme();
   // ecrane
@@ -206,7 +207,7 @@
      : '<p>Bravo!</p><h1>Toate zilele sunt făcute!</h1><p>Fă o lecție sau joacă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
  }</div><svg id="mini"></svg></section>
  <div class="also">
- <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine mâine') : 'Nimic de refăcut'}</span></button>
+ <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine poimâine') : 'Nimic de refăcut'}</span></button>
  <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${LD[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +10 puncte'}</span></button>
  <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${GM && GM.pgn && !GM.over ? 'Ai una începută' : 'Cu robotul'}</span></button></div>
  <div class="weeks">${D.map((wn, w) => `<section><h2>${wn.n}</h2><ol class="path">${wn.d.map((d, i) => step(w, d, i)).join('')}</ol></section>`).join('')}</div>`,
@@ -712,11 +713,13 @@
       lv = 0,
       think = 0,
       hi = [],
-      tip = '';
+      tip = '',
+      logged = false;
     if (GM && GM.pgn != null) {
-      me = GM.me;
-      lv = GM.lv;
+      if (GM.me === 'b') me = 'b';
+      if (LN[GM.lv]) lv = +GM.lv;
       G.load_pgn(GM.pgn);
+      logged = !!(GM.logged || GM.over);
       const h = G.history({ verbose: true }).pop();
       if (h) hi = [h.from, h.to];
     }
@@ -726,7 +729,12 @@
     );
     const over = () => G.game_over();
     const save = () => {
-      GM = { pgn: G.pgn(), me, lv, over: over() };
+      // O partidă intră o singură dată în jurnal, chiar dacă elevul dă înapoi și o termină iar.
+      if (over() && !logged) {
+        logged = true;
+        log();
+      }
+      GM = { pgn: G.pgn(), me, lv, over: over(), logged };
       store('sahJoc', GM);
     };
     // Only the most recent request is allowed to change this game.
@@ -889,6 +897,7 @@
             : 'Șah mat. Robotul a câștigat. Unde ai greșit?';
           m.className = 'msg ' + (w ? 'good' : 'bad');
         } else m.textContent = G.in_stalemate() ? 'Pat. E remiză.' : 'Remiză.';
+        if (tip) m.textContent += ' ' + tip;
       } else
         m.innerHTML = nt(
           tip ||
@@ -908,7 +917,6 @@
         hi = [m.from, m.to];
         B.set(G, hi, hi);
         save();
-        if (over()) log();
         ui();
       });
       ui();
@@ -935,7 +943,6 @@
       save();
       if (over()) {
         if (G.in_checkmate()) snd.ok();
-        log();
       } else {
         const token = ++serial;
         wait(() => {
@@ -964,6 +971,7 @@
         promotion = hint = null;
         error = '';
         G = new Chess();
+        logged = false;
         me = c;
         hi = [];
         tip = '';

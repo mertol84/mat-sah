@@ -237,3 +237,17 @@ for (const screen of ['acasa', 'progres']) {
   assert.equal(+barWidth, (have / goal) * 100, screen);
 }
 console.log('Home starts at week 1 and advances in order');
+// A refuted move is saved as an error before Black's delayed reply is shown.
+{
+  const q = Object.values(P).find((q) => Object.values(q.x || {}).some((x) => x[0] && x[1] < 1));
+  const [u] = Object.entries(q.x).find(([, x]) => x[0] && x[1] < 1);
+  const errors = () => JSON.parse(storage.sahPending)[q.id].errors;
+  const held = [];
+  session([q.id], { rev: 1 });
+  env.setTimeout = (f) => held.push(f);
+  clickMove(u);
+  assert.equal(errors(), 1, 'saved before the reply');
+  held.forEach((f) => f());
+  assert.equal(errors(), 1, 'counted once');
+  console.log('Refuted move is recorded before the reply');
+}

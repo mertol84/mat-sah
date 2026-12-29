@@ -12,9 +12,9 @@ const LINES = {
   'mat-nc': 'd3c4 b6c6 c5d7 c6d6 c4a2 a2f7 d7c5 c5e6 d6c6 c6b6 f7e8 e8d7 e6c5 c5a6 d7c6',
 };
 // Pornește aplicația într-o pagină simulată. Fără Worker, motorul rulează în pagină.
-const boot = (Worker) => {
+const boot = (Worker, saved = {}) => {
   const elements = {},
-    storage = {},
+    storage = Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)])),
     timers = [],
     deadlines = new Set();
   const element = (id) =>
@@ -23,6 +23,12 @@ const boot = (Worker) => {
       classList: { toggle() {}, add() {} },
       setAttribute() {},
       addEventListener() {},
+      get textContent() {
+        return this.innerHTML;
+      },
+      set textContent(t) {
+        this.innerHTML = t;
+      },
     });
   const context = vm.createContext({
     Chess,
@@ -50,7 +56,10 @@ const boot = (Worker) => {
     .readFileSync('index.html', 'utf8')
     .matchAll(/<script src="([^"?]+)[^"]*"/g)) {
     let code = fs.readFileSync(file, 'utf8');
-    if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
+    if (file === 'board.js')
+      code = code
+        .replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;')
+        .replace('return S;', 'globalThis.shown=S;$&');
     if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
     if (file === 'app.js')
       code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
@@ -60,6 +69,7 @@ const boot = (Worker) => {
   return {
     context,
     elements,
+    stored: (k) => JSON.parse(storage[k]),
     timers,
     deadlines,
     flush,
@@ -290,6 +300,128 @@ sim.play('b7a8');
 sim.api.actions().promote('n');
 assert.equal(sim.game().at(-1), 'bxa8=N');
 console.log('Timeout, corrupt replies, cancellation, hints and promotion passed');
+
+// 50 de mutări fără mat: turnul se plimbă departe de rege până la remiză.
+{
+  const s = boot(),
+    mirror = new Chess(s.context.ENDINGS.find((e) => e.id === 'mat-t').f + ' w - - 0 1');
+  const far = (m) => {
+    mirror.move(m);
+    const king = mirror.moves({ verbose: true })[0]?.from,
+      ok =
+        king &&
+        !mirror.in_check() &&
+        Math.max(
+          Math.abs(king.charCodeAt(0) - m.to.charCodeAt(0)),
+          Math.abs(king[1] - m.to[1]),
+        ) > 2;
+    mirror.undo();
+    return ok;
+  };
+  s.api.ending('mat-t');
+  for (let i = 0; i < 50; i++) {
+    assert(s.context.board.can(), 'move ' + i);
+    const m = mirror.moves({ verbose: true }).find((m) => m.piece === 'r' && far(m));
+    s.play(m.from + m.to);
+    mirror.move(m);
+    s.flush();
+    mirror.move(s.context.defend(mirror));
+  }
+  assert.equal(s.text(), '50 de mutări fără mat. E remiză.');
+  assert(!s.context.board.can());
+}
+
+// Progres: puncte, niveluri, zile la rând, insigne, reluări și ștergere.
+const ago = (n) => {
+  const t = new Date();
+  t.setDate(t.getDate() - n);
+  return [t.getFullYear(), t.getMonth() + 1, t.getDate()]
+    .map((x) => String(x).padStart(2, '0'))
+    .join('-');
+};
+const all = vm.runInContext(
+  '[...SAH.lessons, ...PAWNS, ...ENDINGS, ...OPENINGS].map((x) => x.id)',
+  context,
+);
+const problem = vm.runInContext('PRACTICE.bank[0].id', context);
+const lessons = (n) => Object.fromEntries(all.slice(0, n).map((id) => [id, 1]));
+const screen = (saved, id = 'acasa') => {
+  const s = boot(undefined, saved);
+  s.api.go(id);
+  return s.elements['#m'].innerHTML;
+};
+assert.equal(all.length, 35);
+let html = screen({ sahLec: lessons(14) });
+assert(html.includes('<b>Pion</b>') && html.includes('140 din 150 puncte'));
+html = screen({ sahLec: lessons(15) });
+assert(html.includes('<b>Cal</b>') && html.includes('150 din 500 puncte'));
+assert(screen({ sahLec: lessons(34) }, 'progres').includes('Toate lecțiile</b><br>Încă nu'));
+assert(screen({ sahLec: lessons(35) }, 'progres').includes('Toate lecțiile</b><br>O ai'));
+for (const [days, streak] of [
+  [[0, 1, 3], '2 zile la rând'],
+  [[1, 2], '2 zile la rând'],
+  [[2, 3], '0 zile la rând'],
+])
+  assert(screen({ sahLog: Object.fromEntries(days.map((d) => [ago(d), 1])) }).includes(streak));
+assert(screen({ sahT1: { [problem]: { s: 0, d: ago(1) } } }).includes('Mai bine poimâine'));
+assert(screen({ sahT1: { [problem]: { s: 0, d: ago(2) } } }).includes('1 problemă de refăcut'));
+{
+  const s = boot(undefined, {
+    sahT1: { [problem]: { s: 0, d: ago(2) } },
+    sahLec: lessons(3),
+    sahLog: { [ago(0)]: 2 },
+  });
+  s.api.go('parinte');
+  const button = {};
+  s.api.actions().wipe('', button);
+  assert.deepEqual(s.stored('sahT1'), { [problem]: { s: 0, d: ago(2) } }, 'first press only arms');
+  s.api.actions().wipe('', button);
+  for (const k of ['sahT1', 'sahLec', 'sahLog']) assert.deepEqual(s.stored(k), {}, k);
+  s.api.go('acasa');
+  assert(s.elements['#m'].innerHTML.includes('Nimic de refăcut'));
+  assert(s.elements['#m'].innerHTML.includes('0 din 150 puncte'));
+}
+
+// Date stricate în localStorage: aplicația pornește și partida rămâne jucabilă.
+for (const sahOpt of [{ sound: 1 }, { board: 7 }, 5]) boot(undefined, { sahOpt });
+{
+  const s = boot(undefined, { sahJoc: { pgn: '1. e4', lv: 9 } });
+  s.api.go('joaca');
+  s.settle();
+  assert.equal(s.game().length, 2);
+  assert(s.context.board.can());
+  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">Ușor'));
+}
+
+// Partida salvată revine cu aceeași culoare și același nivel; sfârșitul se notează o dată.
+const logged = (s) =>
+  Object.entries(s.stored('sahLog')).reduce((n, [k, v]) => n + (k === 'best' ? 0 : v), 0);
+{
+  const s = boot(undefined, { sahJoc: { pgn: '1. f3 e5 2. g4', me: 'b', lv: 1 } });
+  s.api.go('joaca');
+  assert.equal(s.game().length, 3);
+  assert.equal(s.context.shown.flip, true);
+  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">Mediu'));
+  s.play('d8h4');
+  assert.equal(s.text(), 'Șah mat! Ai câștigat!');
+  assert.equal(logged(s), 1);
+  s.api.actions().undo();
+  s.play('d8h4');
+  assert.equal(logged(s), 1, 'same game is logged once');
+  s.api.actions().pgn();
+  assert(s.text().startsWith('Șah mat! Ai câștigat! 1. f3 e5'), s.text());
+  s.api.actions().new('w');
+  assert.equal(s.context.shown.flip, false);
+}
+{
+  const s = boot(undefined, { sahJoc: { pgn: '1. f3 e5 2. g4', me: 'w', lv: 0 } });
+  s.api.go('joaca');
+  assert.equal(s.context.shown.flip, false);
+  s.settle();
+  assert.equal(s.text(), 'Șah mat. Robotul a câștigat. Unde ai greșit?');
+  assert.equal(logged(s), 1);
+}
+console.log('Fifty-move draw, progress, corrupt storage and saved games passed');
 
 assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

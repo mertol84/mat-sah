@@ -152,7 +152,6 @@ function createTrainer({
       if (n > old) snd.mv();
     };
     const fail = (t) => {
-      remember('errors');
       S.left--;
       if (S.left <= 0) {
         finish(0, t + ' Apasă › ca să vezi. O faci iar peste 2 zile.');
@@ -192,6 +191,8 @@ function createTrainer({
       B.set(G, [a, z], an);
       if (!ok) {
         S.back = pre;
+        // Notată imediat: altfel greșeala se pierde dacă elevul pleacă înainte de răspunsul negrului.
+        remember('errors');
         const x = S.st == 0 && cur.x[U];
         if (x && x[1] < 1 && x[0]) {
           S.lock = 'b';

@@ -126,9 +126,9 @@ const OPENINGS = [
       'Ataci pionul e4.',
       'Albul a închis centrul. Lovești pionul d4.',
       'Încă o piesă atacă d4.',
-      'Dama atacă pionul b2. Ajută și atacul la d4.',
+      'Dama stă în spatele pionului c5 și atacă b2.',
     ],
-    end: 'Pionul c5, calul și dama atacă d4. Albul îl apără mereu.',
+    end: 'Pionul c5 și calul atacă d4. Dama îi sprijină din spate. Albul apără mereu d4.',
   },
   {
     id: 'carokann',

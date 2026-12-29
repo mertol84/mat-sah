@@ -152,14 +152,28 @@ const { ENDINGS, defend } = new Function('Math', read('data/endings.js') + ';ret
   math,
 );
 const fixed = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
-for (const example of ENDINGS.slice(0, 4)) {
-  const game = new Chess(example.f + ' w - - 0 1');
-  for (let i = 0; i < 50 && !game.game_over(); i++) {
-    const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level: 1 };
-    const r = fixed.search(q).next();
-    assert(r.done && game.move(r.value));
-    if (!game.game_over()) assert(game.move(defend(game)));
+const wins = [
+  ...ENDINGS.slice(0, 4),
+  { id: 'pawn', f: '8/3k4/8/3K4/8/8/3P4/8' },
+  { id: 'a7', f: '8/P7/8/3k4/8/8/8/4K3' },
+];
+for (const example of wins)
+  for (const [level, local, black] of [
+    [0, false, false],
+    [0, true, true],
+    [1, false, false],
+  ]) {
+    const game = new Chess(black ? flip(example.f) + ' b - - 0 1' : example.f + ' w - - 0 1');
+    for (let i = 0; i < 50 && !game.game_over(); i++) {
+      const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level };
+      const it = fixed.search(q, local);
+      let r;
+      do {
+        r = it.next();
+      } while (!r.done);
+      assert(game.move(r.value));
+      if (!game.game_over()) assert(game.move(defend(game)));
+    }
+    assert(game.in_checkmate(), example.id + ' level ' + level + (local ? ' local' : ''));
   }
-  assert(game.in_checkmate(), example.id);
-}
-console.log('Cooperative scheduling and four complete basic mating games passed');
+console.log('Cooperative scheduling and complete lone-king mating games passed');

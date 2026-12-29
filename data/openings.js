@@ -157,9 +157,9 @@ const OPENINGS = [
     idea: 'Lași albul să ia centrul. Apoi îl ataci.',
     m: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5',
     t: [
-      'Calul păzește e4. Dacă pionul vine acolo, îl iei.',
+      'Calul iese și păzește e4.',
       'Faci loc nebunului pe diagonala mare.',
-      'Nebunul din colț vede tot centrul.',
+      'Nebunul stă pe diagonala mare. Calul f6 îi închide încă drumul.',
       'Pionul păzește e5. Apoi vei lovi în centru.',
       'Rocada mică: regele e la adăpost.',
       'Acum lovești centrul alb.',

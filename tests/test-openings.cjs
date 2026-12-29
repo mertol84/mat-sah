@@ -19,7 +19,6 @@ console.log(OPENINGS.length + ' opening lines are legal');
 // A guarded square can still be entered. Check each example in the lesson.
 for (const [id, plies, entries, capture] of [
   ['siciliana', 10, ['Ndb5', 'Ncb5', 'Bb5+'], 'axb5'],
-  ['indiana', 2, ['e4'], 'Nxe4'],
 ]) {
   const lesson = OPENINGS.find((o) => o.id === id);
   const g = new Chess();
@@ -31,6 +30,45 @@ for (const [id, plies, entries, capture] of [
     g.undo();
   }
 }
+
+// "Calul atacă e5" must hold on the board. An enemy pawn put on the target makes a guard a capture.
+function attacks(g, from, to) {
+  const { color } = g.get(from),
+    fen = g.fen().split(' ');
+  fen[1] = color;
+  fen[3] = '-';
+  const b = new Chess(fen.join(' '));
+  b.put({ type: 'p', color: color === 'w' ? 'b' : 'w' }, to);
+  return b.moves({ square: from, verbose: true }).some((m) => m.to === to);
+}
+const PIECES = { pionul: 'p', calul: 'n', nebunul: 'b', turnul: 'r', dama: 'q' };
+let claims = 0;
+// ponytail: only sentences like "Calul ... atacă e5"; other wording needs a human check.
+function checkClaims(g, text, from, id) {
+  for (const sentence of text.toLowerCase().split(/[.!:]/)) {
+    const [, who, what] = sentence.match(/^(.*?) (?:atacă|apără|păzește|vede) (.*)/) || [];
+    if (!who || what.includes(' care ')) continue;
+    for (const [name] of who.matchAll(/(pionul|calul|nebunul|turnul|dama)(?= |,|$)/g)) {
+      const own = from.filter((q) => g.get(q)?.type === PIECES[name]);
+      if (from.length === 1 && !own.length) continue; // the sentence is about another piece
+      for (const [to] of what.matchAll(/[a-h][1-8]/g)) {
+        assert(own.some((q) => attacks(g, q, to)), `${id}: ${name} ${to}: ${text}`);
+        claims++;
+      }
+    }
+  }
+}
+for (const o of OPENINGS) {
+  const g = new Chess();
+  let turn = 0;
+  for (const san of o.m.split(' ')) {
+    const m = g.move(san);
+    if (m.color === o.me) checkClaims(g, o.t[turn++], [m.to], o.id);
+  }
+  checkClaims(g, o.end, g.SQUARES.filter((q) => g.get(q)?.color === o.me), o.id);
+}
+assert(claims > 0);
+console.log(claims + ' attack claims match the board');
 
 // Drive the actual board and navigation handlers in a simulated DOM.
 // Keep replies queued to exercise input locks and leaving during a reply.

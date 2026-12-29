@@ -361,10 +361,25 @@ for (const [days, streak] of [
   [[0, 1, 3], '2 zile la rând'],
   [[1, 2], '2 zile la rând'],
   [[2, 3], '0 zile la rând'],
+  [[...Array(19).keys()], '>19 zile la rând'],
+  [[...Array(20).keys()], '>20 de zile la rând'],
 ])
   assert(screen({ sahLog: Object.fromEntries(days.map((d) => [ago(d), 1])) }).includes(streak));
-assert(screen({ sahT1: { [problem]: { s: 0, d: ago(1) } } }).includes('Mai bine poimâine'));
-assert(screen({ sahT1: { [problem]: { s: 0, d: ago(2) } } }).includes('1 problemă de refăcut'));
+
+const bank = vm.runInContext('PRACTICE.bank.map((p) => p.id)', context);
+
+// O greșeală se reface la două zile după ce a fost făcută.
+const other = bank[1];
+for (const [dates, when] of [
+  [[0], 'Mai bine poimâine'],
+  [[1], 'Mai bine mâine'],
+  [[0, 1], 'Mai bine mâine'],
+  [[2], '1 problemă de refăcut'],
+  [[1, 2], '1 problemă de refăcut'],
+]) {
+  const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
+  assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
+}
 {
   const s = boot(undefined, {
     sahT1: { [problem]: { s: 0, d: ago(2) } },

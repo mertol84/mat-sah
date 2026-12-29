@@ -1,5 +1,50 @@
 # Code review și QA — Antrenament de șah
 
+## Stadiul remedierilor — 30 decembrie 2026
+
+Toate cele **11 probleme noi** din revizia `eb3f7fb` sunt remediate. Commiturile de mai jos se publică împreună, la îmbinarea ramurii `fix/qa-findings` în `main`. Textul reviziilor de mai jos a rămas neschimbat și descrie starea de la data fiecăreia.
+
+| Nr. | Problemă | Stare | Remediere |
+|---:|---|---|---|
+| 1 | Mutare fără captură cu „Ai câștigat o piesă” (`b4p4`) | Remediat, `cbf1816` | Da8+ nu mai este acceptată. Indiciul întreabă de f7, unde chiar este o piesă |
+| 2 | Indiciul cere un șah când mutarea bună este o captură (`b4p5`) | Remediat, `16af8d9` | Indiciul se alege după mutarea acceptată |
+| 3 | „Ușor” nu poate da mat unui rege singur | Remediat, `cd6c531` | Contra unui rege singur, „Ușor” joacă la adâncimea nivelului „Mediu”, fără mutări la întâmplare. A câștigat 300 din 300 de partide simulate |
+| 4 | `sahJoc` cu `pgn` care nu este text | Remediat, `acde5cd` | Partida se reia numai dacă `pgn` este text; altfel începe una nouă |
+| 5 | Intrări corupte în `sahT1` | Remediat, `1976e29` | Intrările fără rezultat valid sunt ignorate la pornire, iar salvarea merge mai departe |
+| 6 | Intrări corupte în `sahPending` | Remediat, `1976e29` | Greșelile și indiciile devin numere la pornire |
+| 7 | „Mai bine poimâine” pentru o greșeală de ieri | Remediat, `f1833e5` | Textul spune „mâine” sau „poimâine” după cea mai veche greșeală |
+| 8 | Remiză fără motiv | Remediat, `d8b49f4` | Mesajul spune motivul: prea puține piese, repetare sau 50 de mutări |
+| 9 | „20 zile la rând” | Remediat, `f1833e5` | „20 de zile la rând” |
+| 10 | Motorul mai slab după o depășire de timp | Remediat, `9b985a6` | Mutarea următoare pornește un Worker nou |
+| 11 | Indiana regelui: promisiunea falsă a capturii | Remediat, `8f52146` | „Calul iese și păzește e4.” |
+
+**Găsite și remediate pe parcurs**
+
+- `b1p2` avea aceeași greșeală ca `b4p4`: h6+ era acceptată fără să ia o piesă (`cbf1816`).
+- Șase exerciții de tactică spuneau „Ai câștigat o piesă.” după un mat fără captură. Acum spun „Șah mat.” (`16af8d9`).
+- Indiana regelui spunea că nebunul de pe g7 vede tot centrul, deși calul de pe f6 îi închide drumul (`8f52146`).
+
+**Goluri de testare**
+
+- Remediat: textul greșit de la Apărarea Franceză este acum prins de un test care verifică pe tablă 28 de afirmații despre câmpuri atacate.
+- Adăugat: un test parcurge 4.378 de linii din exerciții și verifică indiciile de după prima mutare și mesajele finale.
+- Remediat: punctele, pragul nivelului „Turn”, insigna „3 zile la rând” și termenul de repetare au acum teste (`f1833e5`, `a4545a4`).
+- Remediat: ecranul de joc, limita de timp a motorului, mutările la întâmplare de la „Ușor” și regele singur care ia piesa au acum teste (`cd6c531`, `8717037`).
+
+Este remediată și o problemă din revizia anterioară: raportul pentru părinte arată acum separat exercițiile întrerupte, cu greșelile și indiciile lor (`26c99f7`).
+
+**Verificare.** Toate cele cinci suite trec. Problemele 1 și 2, partida cu robotul, exercițiul întrerupt și primul text de la Indiana regelui au fost verificate și în Chrome.
+
+**Rămase, toate minore**
+
+- Refacerea unei greșeli de ieri înainte de termen păstrează data veche: ecranul principal spune „mâine”, iar exercițiul spune „peste 2 zile”.
+- „150 puncte” ar trebui să fie „150 de puncte”.
+- O partidă salvată coruptă mai poate afișa „Ai una începută” pe ecranul principal (din citirea codului).
+- Dacă Worker-ul nu răspunde niciodată, elevul așteaptă 3 secunde la fiecare mutare, nu doar o dată.
+- Nu au fost verificate: Firefox, Safari, telefoane reale și `benchmark-elo.cjs`.
+
+---
+
 ## Revizie independentă din 30 decembrie 2026 — commit `eb3f7fb`
 
 Cea mai nouă revizie. A fost făcută de un evaluator separat, care nu a văzut remedierile și a verificat fiecare afirmație prin rulare. Cele cinci suite automate trec. Din cele 10 probleme ale reviziei pentru `d27906b`, **7 sunt remediate și 3 sunt remediate parțial**. Au apărut **11 probleme noi, trei P2 și opt P3**. Nicio problemă P1 și nicio pierdere de date în folosirea obișnuită.

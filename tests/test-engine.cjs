@@ -131,9 +131,13 @@ console.log('History, special moves, draws, defending mate, worker and opening b
 
 // Exercise the real search off book with a deterministic clock. Local mode must
 // return control before its budget runs out, even with no worker available.
-let tick = 0;
+let tick = 0,
+  limit = 700;
 const timed = new Function('Chess', 'performance', read('src/ai.js') + ';return ChessEngine')(Chess, {
-  now: () => ++tick,
+  now() {
+    assert(++tick < limit, 'search ran past its time budget');
+    return tick;
+  },
 });
 const sliced = timed.search({ id: 3, level: 2, fen: initial }, true);
 let part = sliced.next(),
@@ -145,6 +149,19 @@ while (!part.done) {
 assert(pauses > 1);
 assert(new Chess().move(part.value));
 assert(part.value.nodes > 0);
+tick = 0;
+limit = 2000;
+assert(new Chess().move(timed.search({ id: 4, level: 2, fen: initial }).next().value));
+
+// The easy level varies its moves, even here where one move scores best.
+const queensGambit = 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2';
+const [first, last] = [0, 0.999].map((r) => {
+  const math = Object.assign(Object.create(Math), { random: () => r });
+  const easy = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
+  const m = easy.search({ id: 5, level: 0, fen: queensGambit }).next().value;
+  return m.from + m.to;
+});
+assert.notEqual(first, last);
 
 // Play out the basic mating positions against the same defender used by lessons.
 const math = Object.assign(Object.create(Math), { random: () => 0.5 });
@@ -152,14 +169,28 @@ const { ENDINGS, defend } = new Function('Math', read('data/endings.js') + ';ret
   math,
 );
 const fixed = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
-for (const example of ENDINGS.slice(0, 4)) {
-  const game = new Chess(example.f + ' w - - 0 1');
-  for (let i = 0; i < 50 && !game.game_over(); i++) {
-    const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level: 1 };
-    const r = fixed.search(q).next();
-    assert(r.done && game.move(r.value));
-    if (!game.game_over()) assert(game.move(defend(game)));
+const wins = [
+  ...ENDINGS.slice(0, 4),
+  { id: 'pawn', f: '8/3k4/8/3K4/8/8/3P4/8' },
+  { id: 'a7', f: '8/P7/8/3k4/8/8/8/4K3' },
+];
+for (const example of wins)
+  for (const [level, local, black] of [
+    [0, false, false],
+    [0, true, true],
+    [1, false, false],
+  ]) {
+    const game = new Chess(black ? flip(example.f) + ' b - - 0 1' : example.f + ' w - - 0 1');
+    for (let i = 0; i < 50 && !game.game_over(); i++) {
+      const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level };
+      const it = fixed.search(q, local);
+      let r;
+      do {
+        r = it.next();
+      } while (!r.done);
+      assert(game.move(r.value));
+      if (!game.game_over()) assert(game.move(defend(game)));
+    }
+    assert(game.in_checkmate(), example.id + ' level ' + level + (local ? ' local' : ''));
   }
-  assert(game.in_checkmate(), example.id);
-}
-console.log('Cooperative scheduling and four complete basic mating games passed');
+console.log('Cooperative scheduling and complete lone-king mating games passed');

@@ -234,6 +234,70 @@ for (const screen of ['acasa', 'progres']) {
   assert.equal(+barWidth, (have / goal) * 100, screen);
 }
 console.log('Home starts at week 1 and advances in order');
+const message = () => elements['#msg'].innerHTML.replace(/<[^>]+>/g, '');
+for (const [id, first, quiet, capture] of [
+  ['b4p4', 'a4a7', 'a7a8', 'a7f7'],
+  ['b1p2', 'd3e5', 'h5h6', 'e5f3'],
+]) {
+  delete R[id];
+  session([id], { rev: 1 });
+  clickMove(first);
+  clickMove(quiet);
+  assert(message().includes('nu e destul'), id + ' ' + message());
+  assert.equal(R[id], undefined, id);
+  actions().retry();
+  clickMove(capture);
+  assert.equal(message(), 'Bravo! Ai câștigat o piesă.');
+  assert.equal(R[id].s, 1, id);
+}
+// Walk every first move, reply and answer: later hints and the final message must fit the board.
+{
+  const mated = (m) => m.san.endsWith('#');
+  const checkHint = (id, answers) => {
+    actions().hint();
+    const square = message().match(/^Ce piesă poți lua pe (..)\?$/)?.[1];
+    const fits = square
+      ? (m) => m.captured && m.to === square
+      : (m) => message().startsWith('Caută un șah.') && /[+#]/.test(m.san);
+    assert(answers.some(fits), `${id} ${answers.map((m) => m.san)}: ${message()}`);
+  };
+  let walks = 0;
+  for (const q of Object.values(P).filter((q) => ['t', 'm2', 'm3'].includes(q.k)))
+    for (const [first, branches] of Object.entries({ [q.m]: q.d, ...q.alt }))
+      branches.forEach(([reply, listed = []], i) => {
+        const g = new env.Chess(q.f + ' w - - 0 1');
+        const apply = (u) =>
+          assert(g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: 'q' }), q.id + u);
+        apply(first);
+        apply(reply);
+        const next = new Map(q.k === 'm3' ? listed : listed.map((u) => [u]));
+        const legal = () => g.moves({ verbose: true }).filter((m) => (m.promotion || 'q') === 'q');
+        const answers = legal().filter((m) => mated(m) || next.has(m.from + m.to));
+        assert(answers.length, q.id);
+        vm.runInContext(`Math.random=()=>${(i + 0.5) / branches.length};`, context);
+        for (const m of answers) {
+          const start = g.fen();
+          session([q.id], { rev: 1 });
+          clickMove(first);
+          checkHint(q.id, answers);
+          clickMove(m.from + m.to);
+          apply(m.from + m.to);
+          let last = m;
+          if (q.k === 'm3' && !mated(m)) {
+            apply(next.get(m.from + m.to));
+            const mates = legal().filter(mated);
+            checkHint(q.id, mates);
+            last = mates[0];
+            clickMove(last.from + last.to);
+          }
+          const won = mated(last) ? 'Șah mat.' : last.captured && 'Ai câștigat o piesă.';
+          assert(won && message().endsWith(won), `${q.id} ${last.san}: ${message()}`);
+          g.load(start);
+          walks++;
+        }
+      });
+  console.log(walks, 'lines have true hints and messages');
+}
 // A refuted move is saved as an error before Black's delayed reply is shown.
 {
   const q = Object.values(P).find((q) => Object.values(q.x || {}).some((x) => x[0] && x[1] < 1));

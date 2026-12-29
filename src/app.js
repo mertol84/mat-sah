@@ -191,14 +191,14 @@
       };
       view(
         'acasa',
-        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${st} ${st == 1 ? 'zi' : 'zile'} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
+        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
  <section class="hero"><div>${
    n
      ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length}` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Mai departe' : 'Începe'}</button>`
      : '<p>Bravo!</p><h1>Toate zilele sunt făcute!</h1><p>Fă o lecție sau joacă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
  }</div><svg id="mini"></svg></section>
  <div class="also">
- <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine poimâine') : 'Nimic de refăcut'}</span></button>
+ <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine ' + (todo().some((i) => state.results[i].d <= ago(1)) ? 'mâine' : 'poimâine')) : 'Nimic de refăcut'}</span></button>
  <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${state.lessons[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +10 puncte'}</span></button>
  <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${state.game && state.game.pgn && !state.game.over ? 'Ai una începută' : 'Cu robotul'}</span></button></div>
  <div class="weeks">${D.map((wn, w) => `<section><h2>${wn.n}</h2><ol class="path">${wn.d.map((d, i) => step(w, d, i)).join('')}</ol></section>`).join('')}</div>`,

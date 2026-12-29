@@ -34,7 +34,12 @@ const boot = (Worker, saved = {}) => {
     Chess,
     Worker,
     addEventListener() {},
-    document: { querySelector: element, documentElement: element('html'), addEventListener() {} },
+    document: {
+      querySelector: element,
+      documentElement: element('html'),
+      addEventListener() {},
+      currentScript: { src: 'https://example.test/src/app.js?v=test' },
+    },
     history: { replaceState() {} },
     location: { hash: '#lectii' },
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
@@ -168,7 +173,8 @@ const jobs = [];
 let bot;
 const w = boot(
   class {
-    constructor() {
+    constructor(url) {
+      assert.equal(url, 'https://example.test/src/ai.js?v=test');
       bot = this;
     }
     postMessage(q) {
@@ -201,6 +207,11 @@ w.settle();
 answer(jobs.pop());
 assert.equal(w.game().length, 4);
 
+// „Înapoi” la rândul elevului retrage și răspunsul robotului.
+w.api.actions().undo();
+assert.equal(w.game().length, 2);
+assert(w.context.board.can());
+
 // Sfatul cerut în partida veche nu apare în cea nouă.
 w.api.actions().tip();
 w.api.actions().new('w');
@@ -213,6 +224,7 @@ assert(w.text().startsWith('Vezi '), w.text());
 
 // Cu negrul, „Înapoi” înainte de prima mutare a robotului: robotul mută totuși.
 w.api.actions().new('b');
+assert.equal(w.context.shown.flip, true);
 w.api.actions().undo();
 answer(jobs.pop());
 assert.equal(w.game().length, 1);
@@ -256,6 +268,11 @@ for (const mode of ['timeout', 'invalid', 'send', 'decode']) {
   assert.equal(sim.game().length, 2, mode);
   assert.equal(sim.deadlines.size, 0);
   assert(sim.context.board.can());
+  // Mutarea următoare cere din nou răspunsul unui Worker.
+  request = null;
+  sim.play('g1f3');
+  sim.flush();
+  assert(request, mode + ': the next move asks a worker again');
 }
 
 const delayed = [];
@@ -361,10 +378,127 @@ for (const [days, streak] of [
   [[0, 1, 3], '2 zile la rând'],
   [[1, 2], '2 zile la rând'],
   [[2, 3], '0 zile la rând'],
+  [[...Array(19).keys()], '>19 zile la rând'],
+  [[...Array(20).keys()], '>20 de zile la rând'],
 ])
   assert(screen({ sahLog: Object.fromEntries(days.map((d) => [ago(d), 1])) }).includes(streak));
-assert(screen({ sahT1: { [problem]: { s: 0, d: ago(1) } } }).includes('Mai bine poimâine'));
-assert(screen({ sahT1: { [problem]: { s: 0, d: ago(2) } } }).includes('1 problemă de refăcut'));
+for (const [days, badge] of [
+  [2, 'Încă nu'],
+  [3, 'O ai'],
+]) {
+  const sahLog = Object.fromEntries([...Array(days).keys()].map((d) => [ago(d), 1]));
+  sahLog.best = days;
+  assert(screen({ sahLog }, 'progres').includes('3 zile la rând</b><br>' + badge), days + ' days');
+}
+
+const bank = vm.runInContext('PRACTICE.bank.map((p) => p.id)', context);
+const solved = (n, s) => Object.fromEntries(bank.slice(0, n).map((id) => [id, { s }]));
+assert(screen({ sahT1: solved(1, 2) }).includes('>10 din 150 puncte'));
+assert(screen({ sahT1: solved(1, 1) }).includes('>5 din 150 puncte'));
+assert(screen({ sahT1: solved(119, 2) }).includes('<b>Nebun</b><span>1190 din 1200 puncte'));
+assert(screen({ sahT1: solved(120, 2) }).includes('<b>Turn</b><span>1200 din 2200 puncte'));
+
+// O greșeală se reface la două zile după ce a fost făcută.
+const other = bank[1];
+for (const [dates, when] of [
+  [[0], 'Mai bine poimâine'],
+  [[1], 'Mai bine mâine'],
+  [[0, 1], 'Mai bine mâine'],
+  [[2], '1 problemă de refăcut'],
+  [[1, 2], '1 problemă de refăcut'],
+]) {
+  const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
+  assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
+}
+// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă îl ia de azi.
+for (const [d, act, saved, when] of [
+  [1, 'solve', 1, 'Mai bine mâine'],
+  [1, 'give', 1, 'Mai bine mâine'],
+  [2, 'solve', 0, 'Nimic de refăcut'],
+  [2, 'give', 0, 'Mai bine poimâine'],
+]) {
+  const s = boot(undefined, { sahT1: { [problem]: { s: 0, d: ago(d) } } });
+  s.api.go('acasa');
+  s.api.actions().rev();
+  if (act === 'give') s.api.actions().give();
+  else
+    for (const u of vm.runInContext('PRACTICE.bank[0].l', s.context).filter((_, i) => i % 2 === 0)) {
+      s.play(u);
+      s.flush();
+    }
+  assert.equal(s.stored('sahT1')[problem].d, ago(saved), act + ' after ' + d);
+  s.api.go('acasa');
+  assert(s.elements['#m'].innerHTML.includes(when), act + ' after ' + d);
+}
+
+// Progres stricat: intrările bune rămân, cele stricate nu strică punctele și nu opresc salvarea.
+{
+  const good = { s: 2, t: 4, d: '2025-01-01' },
+    s = boot(undefined, {
+      sahT1: { [problem]: good, [other]: { t: 3 }, [bank[2]]: null, [bank[3]]: { s: 'x' } },
+    });
+  s.api.go('acasa');
+  assert(s.elements['#m'].innerHTML.includes('>10 din 150 puncte'));
+  s.api.actions().start();
+  s.api.actions().give();
+  assert.deepEqual(s.stored('sahT1')[problem], good);
+}
+for (const sahT1 of [5, 'abc', [1]]) {
+  const s = boot(undefined, { sahT1 });
+  s.api.go('acasa');
+  s.api.actions().start();
+  s.api.actions().give();
+  assert.equal(Object.values(s.stored('sahT1'))[0].reveals, 1, JSON.stringify(sahT1));
+}
+for (const [entry, errors, hints] of [
+  [{ errors: 'a' }, 0, 1],
+  [{ hints: 1 }, 0, 2],
+  [5, 0, 1],
+  [{ errors: 2, hints: 3 }, 2, 4],
+]) {
+  const s = boot(undefined, {
+    sahT1: { [problem]: { s: 0, d: ago(2) } },
+    sahPending: { [problem]: entry },
+  });
+  s.api.go('acasa');
+  s.api.actions().rev();
+  s.api.actions().hint();
+  s.api.actions().give();
+  const saved = s.stored('sahT1')[problem];
+  assert.deepEqual([saved.errors, saved.hints], [errors, hints], JSON.stringify(entry));
+}
+
+// Raportul arată exercițiile întrerupte, iar după rezolvare le numără o singură dată.
+{
+  const s = boot();
+  const report = () => {
+    s.api.go('parinte');
+    s.api.actions().copy();
+    return s.elements['#rep'].textContent;
+  };
+  const start = () => {
+    s.api.go('lectii');
+    s.api.actions().les('furculita');
+    s.api.actions().start(0);
+  };
+  const chapter = () => report().match(/Furculița — [^]*?(?=\n\n)/)[0];
+  assert(chapter().includes('Nicio încercare'));
+  start();
+  s.api.actions().hint();
+  s.api.actions().quit();
+  assert(chapter().includes('Exerciții în curs 1 · Greșeli 0 · Indicii 1'), chapter());
+  assert(!chapter().includes('Nicio încercare'));
+  start();
+  s.api.actions().give();
+  assert(chapter().includes('Greșeli 0 · Indicii 1 · Soluții cerute 1'), chapter());
+  assert(!chapter().includes('în curs'));
+
+  s.api.go('acasa');
+  s.api.actions().start();
+  s.api.actions().hint();
+  s.api.actions().quit();
+  assert(report().includes('Ziua 1: 1 nefăcută (în curs: greșeli 0 · indicii 1), 2 nefăcută'));
+}
 {
   const s = boot(undefined, {
     sahT1: { [problem]: { s: 0, d: ago(2) } },
@@ -408,6 +542,11 @@ const logged = (s) =>
   s.api.actions().undo();
   s.play('d8h4');
   assert.equal(logged(s), 1, 'same game is logged once');
+  s.api.actions().undo();
+  s.api.go('acasa');
+  s.api.go('joaca');
+  s.play('d8h4');
+  assert.equal(logged(s), 1, 'resumed game is logged once');
   s.api.actions().pgn();
   assert(s.text().startsWith('Șah mat! Ai câștigat! 1. f3 e5'), s.text());
   s.api.actions().new('w');
@@ -421,7 +560,54 @@ const logged = (s) =>
   assert.equal(s.text(), 'Șah mat. Robotul a câștigat. Unde ai greșit?');
   assert.equal(logged(s), 1);
 }
+for (const pgn of [5, {}, []]) {
+  const s = boot(undefined, { sahJoc: { pgn, me: 'w', lv: 0 } });
+  s.api.go('joaca');
+  assert.equal(s.text(), YOURS);
+  s.play('e2e4');
+  s.settle();
+  assert.equal(s.game().length, 2);
+}
+
+// Remiza își spune motivul.
+const resume = (pgn) => {
+  const s = boot(undefined, { sahJoc: { pgn, me: 'w', lv: 0 } });
+  s.api.go('joaca');
+  return s;
+};
+const from = (fen) => resume(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`);
+{
+  const s = from('7k/8/8/8/8/8/1r6/K7 w - - 0 1');
+  s.play('a1b2');
+  assert.equal(s.text(), 'Prea puține piese pentru mat. E remiză.');
+}
+{
+  const s = from('7k/8/8/8/8/8/8/KR6 w - - 99 80');
+  s.play('b1b2');
+  assert.equal(
+    s.text(),
+    'În 50 de mutări nu s-a luat nicio piesă și nu s-a mutat niciun pion. E remiză.',
+  );
+}
+{
+  // Robotul a pierdut dama. Știe istoricul partidei, deci se salvează prin repetare.
+  const s = resume(
+    '1. e4 e5 2. Nf3 Qh4 3. Nxh4 Nh6 4. Nf3 Ng8 5. Ng1 Nf6 6. Nf3 Ng8 7. Ng1 Nf6 8. Nf3',
+  );
+  s.settle();
+  assert.equal(s.game().at(-1), 'Ng8');
+  assert.equal(s.text(), 'Aceeași poziție de trei ori. E remiză.');
+}
+
+// Sfatul caută adânc și la nivelul „Ușor”: Dxh2+ duce la mat în două mutări.
+{
+  const s = from('8/K1Q5/8/8/8/7r/6nn/5Nnk w - - 0 1');
+  s.api.actions().tip();
+  s.settle();
+  assert(s.text().startsWith('Vezi dama de pe c7.'), s.text());
+}
 console.log('Fifty-move draw, progress, corrupt storage and saved games passed');
 
-assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
+// Regele singur ia piesa chiar dacă ajunge în colț.
+assert.equal(defend(new Chess('R7/1k6/8/8/8/8/8/K7 b - - 0 1')).to, 'a8');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

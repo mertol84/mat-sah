@@ -220,7 +220,10 @@ const ChessEngine = (() => {
     const { id, fen } = request,
       G = new Chess(fen),
       pos = G.searchPosition();
-    const settings = levels[request.level] || levels[0];
+    // Depth 2 with random variety shuffles until the 50-move draw against a lone king.
+    const lone = !(G.turn() === 'w' ? /[qrbnp]/ : /[QRBNP]/).test(fen.split(' ')[0]);
+    const settings =
+      lone && !request.level ? { ...levels[1], variety: 0 } : levels[request.level] || levels[0];
     const start = clock(),
       deadline = start + (local ? settings.local : settings.ms);
     let slice = start,

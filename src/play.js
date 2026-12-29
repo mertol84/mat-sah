@@ -25,7 +25,7 @@ function createPlay({
       tip = '',
       logged = false;
     const saved = state.game;
-    if (saved && saved.pgn != null) {
+    if (typeof saved?.pgn === 'string') {
       if (saved.me === 'b') me = 'b';
       if (LN[saved.lv]) lv = +saved.lv;
       G.load_pgn(saved.pgn);
@@ -107,7 +107,7 @@ function createPlay({
         clearTimeout(job.timer);
         if (job.worker) {
           job.worker.terminate?.();
-          ai = null;
+          ai = undefined;
         }
         const engine = ChessEngine.search(q, true);
         const step = () => {
@@ -206,7 +206,16 @@ function createPlay({
             ? 'Șah mat! Ai câștigat!'
             : 'Șah mat. Robotul a câștigat. Unde ai greșit?';
           m.className = 'msg ' + (w ? 'good' : 'bad');
-        } else m.textContent = G.in_stalemate() ? 'Pat. E remiză.' : 'Remiză.';
+        } else
+          m.textContent =
+            (G.in_stalemate()
+              ? 'Pat.'
+              : G.insufficient_material()
+                ? 'Prea puține piese pentru mat.'
+                : G.in_threefold_repetition()
+                  ? 'Aceeași poziție de trei ori.'
+                  : 'În 50 de mutări nu s-a luat nicio piesă și nu s-a mutat niciun pion.') +
+            ' E remiză.';
         if (tip) m.textContent += ' ' + tip;
       } else
         m.innerHTML = nt(

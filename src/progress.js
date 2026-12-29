@@ -24,9 +24,10 @@ const Progress = (() => {
       partial: !!old && (old.partial || old.errors == null),
     };
   }
-  function report(lessons, results) {
+  function report(lessons, results, unfinished = {}) {
     const lines = lessons.map((l) => {
       const rows = l.ex.map((id) => results[id]).filter(Boolean);
+      const started = l.ex.map((id) => unfinished[id]).filter(Boolean);
       const solved = rows.filter((r) => r.s).length;
       const clean = rows.filter((r) => first(r) === 2).length;
       const sum = (field) => rows.reduce((n, r) => n + (r[field] || 0), 0);
@@ -40,7 +41,9 @@ const Progress = (() => {
         l.n + ' — ' + solved + '/' + l.ex.length + ' rezolvate',
         rows.length
           ? 'Din prima ' + clean + '/' + rows.length + ' (' + rate + ')'
-          : 'Nicio încercare',
+          : started.length
+            ? ''
+            : 'Nicio încercare',
         'Greșeli ' +
           sum('errors') +
           ' · Indicii ' +
@@ -48,6 +51,14 @@ const Progress = (() => {
           ' · Soluții cerute ' +
           sum('reveals'),
         'Timp mediu pe rezolvare ' + avg + ' · De reluat ' + rows.filter(pending).length,
+        started.length
+          ? 'Exerciții în curs ' +
+            started.length +
+            ' · Greșeli ' +
+            started.reduce((n, u) => n + u.errors, 0) +
+            ' · Indicii ' +
+            started.reduce((n, u) => n + u.hints, 0)
+          : '',
         partial ? 'Istoricul vechi nu include toate greșelile și indiciile.' : '',
       ]
         .filter(Boolean)

@@ -41,7 +41,8 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
                     `Ziua ${i + 1}: ` +
                     d.p
                       .map((p, k) => {
-                        const r = state.results[p.id];
+                        const r = state.results[p.id],
+                          u = state.unfinished[p.id];
                         return (
                           k +
                           1 +
@@ -53,7 +54,8 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
                               : ['ratată', 'a doua/indiciu', 'din prima'][Progress.first(r)] +
                                 ' ' +
                                 r.t +
-                                's')
+                                's') +
+                          (u ? ` (în curs: greșeli ${u.errors} · indicii ${u.hints})` : '')
                         );
                       })
                       .join(', '),
@@ -77,7 +79,7 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
             .map((x) => x.n)
             .join(', ') || 'niciuna') +
           '\n\n' +
-          Progress.report(LS, state.results);
+          Progress.report(LS, state.results, state.unfinished);
         try {
           await navigator.clipboard.writeText(t);
           $('#rep').textContent = 'Raport copiat.';

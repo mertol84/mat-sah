@@ -417,6 +417,38 @@ for (const [entry, errors, hints] of [
   const saved = s.stored('sahT1')[problem];
   assert.deepEqual([saved.errors, saved.hints], [errors, hints], JSON.stringify(entry));
 }
+
+// Raportul arată exercițiile întrerupte, iar după rezolvare le numără o singură dată.
+{
+  const s = boot();
+  const report = () => {
+    s.api.go('parinte');
+    s.api.actions().copy();
+    return s.elements['#rep'].textContent;
+  };
+  const start = () => {
+    s.api.go('lectii');
+    s.api.actions().les('furculita');
+    s.api.actions().start(0);
+  };
+  const chapter = () => report().match(/Furculița — [^]*?(?=\n\n)/)[0];
+  assert(chapter().includes('Nicio încercare'));
+  start();
+  s.api.actions().hint();
+  s.api.actions().quit();
+  assert(chapter().includes('Exerciții în curs 1 · Greșeli 0 · Indicii 1'), chapter());
+  assert(!chapter().includes('Nicio încercare'));
+  start();
+  s.api.actions().give();
+  assert(chapter().includes('Greșeli 0 · Indicii 1 · Soluții cerute 1'), chapter());
+  assert(!chapter().includes('în curs'));
+
+  s.api.go('acasa');
+  s.api.actions().start();
+  s.api.actions().hint();
+  s.api.actions().quit();
+  assert(report().includes('Ziua 1: 1 nefăcută (în curs: greșeli 0 · indicii 1), 2 nefăcută'));
+}
 {
   const s = boot(undefined, {
     sahT1: { [problem]: { s: 0, d: ago(2) } },

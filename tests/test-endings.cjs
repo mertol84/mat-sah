@@ -1,7 +1,7 @@
 const fs = require('fs'),
   vm = require('vm'),
   assert = require('assert/strict');
-const { Chess } = require('./chess.js');
+const { Chess } = require('../vendor/chess.js');
 // Mutările albului vin din baza de finaluri Lichess, contra apărării cu Math.random = 0.
 const LINES = {
   'mat-2t': 'a1a5 h1h4 a5c5 c5c3',
@@ -56,12 +56,12 @@ const boot = (Worker, saved = {}) => {
     .readFileSync('index.html', 'utf8')
     .matchAll(/<script src="([^"?]+)[^"]*"/g)) {
     let code = fs.readFileSync(file, 'utf8');
-    if (file === 'board.js')
+    if (file === 'src/board.js')
       code = code
         .replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;')
         .replace('return S;', 'globalThis.shown=S;$&');
-    if (file === 'endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
-    if (file === 'app.js')
+    if (file === 'data/endings.js') code += ';Object.assign(globalThis,{ENDINGS,PAWNS,defend});';
+    if (file === 'src/app.js')
       code = code.replace(/}\s*$/, ';globalThis.api={go,LD,ending,actions:()=>act};}');
     vm.runInContext(code, context, { filename: file });
   }

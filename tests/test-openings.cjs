@@ -1,8 +1,8 @@
 ﻿const fs = require('fs'),
   vm = require('vm'),
   assert = require('assert/strict');
-const { Chess } = require('./chess.js');
-const OPENINGS = vm.runInNewContext(fs.readFileSync('openings.js', 'utf8') + ';OPENINGS');
+const { Chess } = require('../vendor/chess.js');
+const OPENINGS = vm.runInNewContext(fs.readFileSync('data/openings.js', 'utf8') + ';OPENINGS');
 const ids = new Set();
 for (const o of OPENINGS) {
   assert(!ids.has(o.id), o.id + ' duplicate');

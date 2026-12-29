@@ -1,5 +1,5 @@
 ﻿// Shared by the dedicated worker and the cooperative offline fallback.
-if (typeof importScripts === 'function') importScripts('chess.js' + self.location.search);
+if (typeof importScripts === 'function') importScripts('../vendor/chess.js' + self.location.search);
 
 const ChessEngine = (() => {
   const values = { p: 100, n: 320, b: 334, r: 505, q: 925, k: 20000 };

@@ -1,10 +1,10 @@
 ﻿const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const { Chess } = require('./chess.js');
+const { Chess } = require('../vendor/chess.js');
 const read = (f) => fs.readFileSync(f, 'utf8');
-const { search } = new Function('Chess', read('ai.js') + ';return ChessEngine')(Chess);
-const { bank } = vm.runInNewContext(read('practice.js') + ';PRACTICE');
+const { search } = new Function('Chess', read('src/ai.js') + ';return ChessEngine')(Chess);
+const { bank } = vm.runInNewContext(read('data/practice.js') + ';PRACTICE');
 function solve(fen, level = 2, options = {}) {
   const it = search({ id: 42, fen, level, ...options }, true);
   let result;
@@ -119,11 +119,11 @@ const worker = vm.createContext({
   self: { location: { search: '?v=example' } },
   postMessage: (m) => (message = m),
   importScripts(url) {
-    assert.equal(url, 'chess.js?v=example');
-    vm.runInContext(read('chess.js'), worker);
+    assert.equal(url, '../vendor/chess.js?v=example');
+    vm.runInContext(read('vendor/chess.js'), worker);
   },
 });
-vm.runInContext(read('ai.js'), worker);
+vm.runInContext(read('src/ai.js'), worker);
 worker.onmessage({ data: { id: 99, fen: initial, level: 2, book: ['e2e4'] } });
 assert.equal(message.id, 99);
 assert.equal(message.from + message.to, 'e2e4');
@@ -132,7 +132,7 @@ console.log('History, special moves, draws, defending mate, worker and opening b
 // Exercise the real search off book with a deterministic clock. Local mode must
 // return control before its budget runs out, even with no worker available.
 let tick = 0;
-const timed = new Function('Chess', 'performance', read('ai.js') + ';return ChessEngine')(Chess, {
+const timed = new Function('Chess', 'performance', read('src/ai.js') + ';return ChessEngine')(Chess, {
   now: () => ++tick,
 });
 const sliced = timed.search({ id: 3, level: 2, fen: initial }, true);
@@ -148,10 +148,10 @@ assert(part.value.nodes > 0);
 
 // Play out the basic mating positions against the same defender used by lessons.
 const math = Object.assign(Object.create(Math), { random: () => 0.5 });
-const { ENDINGS, defend } = new Function('Math', read('endings.js') + ';return {ENDINGS,defend}')(
+const { ENDINGS, defend } = new Function('Math', read('data/endings.js') + ';return {ENDINGS,defend}')(
   math,
 );
-const fixed = new Function('Chess', 'Math', read('ai.js') + ';return ChessEngine')(Chess, math);
+const fixed = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
 for (const example of ENDINGS.slice(0, 4)) {
   const game = new Chess(example.f + ' w - - 0 1');
   for (let i = 0; i < 50 && !game.game_over(); i++) {

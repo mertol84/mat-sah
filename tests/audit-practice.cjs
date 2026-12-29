@@ -1,8 +1,8 @@
 ﻿const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict');
-const { Chess } = require('./chess.js');
-const { bank, groups } = vm.runInNewContext(fs.readFileSync('practice.js', 'utf8') + ';PRACTICE');
+const { Chess } = require('../vendor/chess.js');
+const { bank, groups } = vm.runInNewContext(fs.readFileSync('data/practice.js', 'utf8') + ';PRACTICE');
 const square = (i) => 'abcdefgh'[i % 8] + (1 + (i >> 3));
 const squares = Array.from({ length: 64 }, (_, i) => square(i));
 const game = (f, c = 'w') => new Chess(f + ' ' + c + ' - - 0 1');

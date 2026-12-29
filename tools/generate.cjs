@@ -3,14 +3,14 @@ const fs = require('fs'),
 const read = (file) => fs.readFileSync(file, 'utf8');
 // Only the offline generator uses the fast internal move representation.
 const Chess = vm.runInNewContext(
-  read('chess.js').replace(
+  read('vendor/chess.js').replace(
     'moves: function(options)',
     'raw:generate_moves, push:make_move, pop:undo_move, moves: function(options)',
   ) + ';Chess',
 );
 const fromTo = (m) => [m.from, m.to].map((a) => files[a % 16] + (8 - (a >> 4))).join('');
 
-const { weeks, lessons } = JSON.parse(fs.readFileSync('data.js', 'utf8').trim().slice(10, -1));
+const { weeks, lessons } = JSON.parse(fs.readFileSync('data/weeks.js', 'utf8').trim().slice(10, -1));
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
 const groups = lessons.map(() => []);
@@ -587,4 +587,4 @@ for (const group of groups) {
     }
   }
 }
-fs.writeFileSync('practice.js', 'const PRACTICE = ' + JSON.stringify({ groups, bank }) + ';\n');
+fs.writeFileSync('data/practice.js', 'const PRACTICE = ' + JSON.stringify({ groups, bank }) + ';\n');

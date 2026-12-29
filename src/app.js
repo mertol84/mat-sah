@@ -704,7 +704,7 @@
     };
   };
   // partidă
-  const engineUrl = document.currentScript?.src.replace(/app\.js(\?.*)?$/, 'ai.js$1') || 'ai.js';
+  const engineUrl = document.currentScript?.src.replace(/app\.js(\?.*)?$/, 'ai.js$1') || 'src/ai.js';
   let ai;
   const play = () => {
     const LN = ['Ușor', 'Mediu', 'Greu'];

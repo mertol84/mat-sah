@@ -13,7 +13,7 @@ const element = (id) =>
   });
 const env = {
   addEventListener() {},
-  Chess: require('./chess.js').Chess,
+  Chess: require('../vendor/chess.js').Chess,
   document: { querySelector: element, documentElement: element('html'), addEventListener() {} },
   history: { replaceState() {} },
   location: { hash: '#lectii' },
@@ -36,8 +36,8 @@ const context = vm.createContext(env);
 vm.runInContext('Math.random=()=>0;', context);
 for (const file of scripts) {
   let code = read(file);
-  if (file === 'board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
-  if (file === 'app.js')
+  if (file === 'src/board.js') code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
+  if (file === 'src/app.js')
     code = code.replace(
       /}\s*$/,
       ';globalThis.api={D,next,LS,P,go,session,todo,xp,actions:()=>act,R,Progress};}',

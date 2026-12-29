@@ -1,13 +1,13 @@
-﻿// Usage: node benchmark-elo.cjs path/to/stockfish.js [pairs] [workers] [reference Elo] [levels]
+﻿// Usage: npm run benchmark -- path/to/stockfish.js [pairs] [workers] [reference Elo] [levels]
 // Requires a standalone UCI Stockfish build. No dependency in the application.
 const fs = require('node:fs'),
   vm = require('node:vm'),
   path = require('node:path');
 const { spawn, fork } = require('node:child_process');
 const readline = require('node:readline');
-const { Chess } = require('./chess.js');
+const { Chess } = require('../vendor/chess.js');
 // Combine matches with different reference settings, e.g.
-// node benchmark-elo.cjs --estimate 1320:11:1:0 1800:5:2:5
+// npm run benchmark -- --estimate 1320:11:1:0 1800:5:2:5
 // Arguments: reference:wins:draws:losses. The score interval assumes independent
 // games and fixed opponents. It cannot account for clock or calibration bias.
 function estimate(matches) {
@@ -143,10 +143,10 @@ if (!process.send) {
     });
   }
   process.on('disconnect', () => sf.kill());
-  const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-  const { search } = new Function('Chess', read('ai.js') + ';return ChessEngine')(Chess);
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const { search } = new Function('Chess', read('src/ai.js') + ';return ChessEngine')(Chess);
   const lines = vm
-    .runInNewContext(read('openings.js') + ';OPENINGS')
+    .runInNewContext(read('data/openings.js') + ';OPENINGS')
     .filter((o) => o.g !== 2)
     .map((o) => {
       const g = new Chess();

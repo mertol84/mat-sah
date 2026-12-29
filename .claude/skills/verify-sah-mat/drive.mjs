@@ -334,7 +334,7 @@ async function doctor() {
       ? `FAIL page is older than ${stale.map((f) => path.basename(f)).join(', ')}. Use: reload`
       : 'OK   page runs the current files',
   );
-  // Same recipe as test-practice.cjs.
+  // Same recipe as tests/test-practice.cjs.
   const source = info.scripts.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8')).join('');
   const version = createHash('sha1').update(source.replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
   lines.push(

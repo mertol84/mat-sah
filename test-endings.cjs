@@ -100,5 +100,10 @@ assert.equal(timers.length, 0);
 api.actions().undo();
 assert(context.board.can());
 
+// După mutarea elevului e rândul calculatorului; mesajul nu i se mai adresează elevului.
+api.go('joaca');
+play('e2e4');
+assert.equal(text(), 'Calculatorul se gândește...');
+
 assert.equal(defend(new Chess('8/8/8/3k4/3Q4/8/8/K7 b - - 0 1')).to, 'd4');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate and undo passed');

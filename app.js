@@ -769,7 +769,7 @@
       } else
         m.textContent =
           tip ||
-          (think
+          (think || G.turn() != me
             ? 'Calculatorul se gândește...'
             : G.in_check()
               ? 'Ești în șah! Apără-ți regele.'

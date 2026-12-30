@@ -1399,6 +1399,11 @@ test('a menu left open shows the work of another tab and keeps the focus and the
   app.storage.sahT1 = json({});
   app.storageEvent('sahT1');
   assert.equal(document.activeElement.textContent, 'Scara');
+  // Primul buton din pagină își păstrează focusul ca oricare altul.
+  document.querySelectorAll('button')[0].focus();
+  app.storage.sahLog = json({ [TODAY]: 2 });
+  app.storageEvent('sahLog');
+  assert.match(document.activeElement.html ?? '', /data-go="acasa"/, 'the first button keeps the focus');
 });
 
 test('an open exercise, lesson, game or parent page is not drawn again', () => {

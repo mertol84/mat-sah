@@ -51,7 +51,7 @@ const RESULTS = {
     activity: 'sahLog',
     lessons: 'sahLec',
   },
-  KEYS = { ...RESULTS, options: 'sahOpt' },
+  KEYS = { ...RESULTS, options: 'sahOpt', game: 'sahJoc' },
   save = (name) => store(KEYS[name], state[name]);
 const readResults = () => {
   for (const name in RESULTS) state[name] = load(KEYS[name], {});
@@ -62,7 +62,7 @@ const readResults = () => {
 const readAll = () => {
   readResults();
   state.options = { sound: 1, board: 0, ...load(KEYS.options, {}) };
-  const game = (state.game = load('sahJoc', null));
+  const game = (state.game = load(KEYS.game, null));
   if (!game || game.over) return;
   // Drop a saved game that the Play screen cannot continue.
   const g = new Chess();

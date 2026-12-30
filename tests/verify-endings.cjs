@@ -230,7 +230,7 @@ const state = { lessons: {}, results: {} };
 const lessons = context.createLessons({
   $: (id) => (page[id] ??= { style: {} }),
   state,
-  store() {},
+  save() {},
   ago: () => '2025-01-01',
   log() {},
   snd: { mv() {}, ok() {}, no() {} },

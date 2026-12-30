@@ -269,7 +269,7 @@
     lectii() {
       view(
         'lectii',
-        `<h1>Lecții</h1><p class="dim">Alege o lecție. Apoi fă exerciții, câte 5.</p><div class="rows">${LS.map((x) => lessonRow('les:' + x.id, pc(x.pc), x, `${x.sub}<br>${x.ex.filter((q) => state.results[q]?.s).length} din ${x.ex.length} făcute`)).join('')}</div>
+        `<h1>Lecții</h1><p class="dim">Alege o lecție. Apoi fă exerciții, câte ${SERIES}.</p><div class="rows">${LS.map((x) => lessonRow('les:' + x.id, pc(x.pc), x, `${x.sub}<br>${x.ex.filter((q) => state.results[q]?.s).length} din ${x.ex.length} făcute`)).join('')}</div>
  <h2 style="margin-top:26px">Rege și pion</h2><p class="dim">Pătratul și opoziția.</p><div class="rows">${PAWNS.map((x) => lessonRow('pion:' + x.id, pc(x.pc, x.me), x, x.sub)).join('')}</div>
  <h2 style="margin-top:26px">Mat regelui singur</h2><p class="dim">Joacă până dai mat.</p><div class="rows">${ENDINGS.map((x) => lessonRow('mat:' + x.id, pc(x.pc), x, x.sub, '✓ făcut')).join('')}</div>`,
       );
@@ -381,7 +381,7 @@
   const { practiceSets, lesson, ending } = createLessons({
     $,
     state,
-    store,
+    save,
     ago,
     log,
     snd,
@@ -403,7 +403,7 @@
   const play = createPlay({
     $,
     state,
-    store,
+    save,
     log,
     view,
     wait,
@@ -419,7 +419,7 @@
   });
   addEventListener('storage', ({ key }) => {
     theme();
-    if (key === 'sahJoc' || key === null) play.sync();
+    if (key === KEYS.game || key === null) play.sync();
     refresh();
   });
   addEventListener('pagehide', play.release);

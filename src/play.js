@@ -85,15 +85,17 @@ class PlayScreen {
 
   // Elevul pleacă înainte de răspuns: poate muta robotul din altă filă.
   release() {
-    if (this.game.robotTurn && !this.elsewhere)
-      this.app.store('sahJoc', { ...this.app.state.game, tab: undefined });
+    const { state, save } = this.app;
+    if (!this.game.robotTurn || this.elsewhere) return;
+    state.game = { ...state.game, tab: undefined };
+    save('game');
   }
 
   save() {
-    const { state, store, log, tab } = this.app;
+    const { state, save, log, tab } = this.app;
     if (this.game.countOnce()) log();
-    state.game = this.game.save();
-    store('sahJoc', { ...state.game, tab });
+    state.game = { ...this.game.save(), tab };
+    save('game');
   }
 
   later(f, ms) {

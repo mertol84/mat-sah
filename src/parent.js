@@ -99,7 +99,7 @@ class ParentScreen {
 
   // Șterge abia la a doua apăsare, în cel mult 4 secunde.
   wipe(button) {
-    const { $, state, wait } = this.app;
+    const { $, state, save, wait } = this.app;
     const arm = (sure) => {
       this.sure = sure;
       button.textContent = sure ? 'Sigur? Apasă din nou' : 'Șterge rezultatele';
@@ -109,8 +109,11 @@ class ParentScreen {
       wait(() => arm(false), 4000);
       return;
     }
+    for (const name in RESULTS) {
+      state[name] = {};
+      save(name);
+    }
     try {
-      for (const name in RESULTS) localStorage.setItem(KEYS[name], '{}');
       localStorage.removeItem(OLD_RESULTS);
     } catch (e) {
       // Mesajul de mai jos spune ce a rămas.

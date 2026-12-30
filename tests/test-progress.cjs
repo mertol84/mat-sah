@@ -64,6 +64,9 @@ const boot = ({
       if (!/^<button[^>]* disabled/.test(this.html)) context.document.focused = [this, options];
     },
     closest() {},
+    remove() {
+      added.splice(added.indexOf(this), 1);
+    },
     blur() {
       context.document.focused = undefined;
     },
@@ -556,6 +559,25 @@ test('a mistake with a corrupt date still comes back', () => {
   }
 });
 
+test('a saved count that is not a whole number is dropped, and a time may have a fraction', async () => {
+  const today = day(at(2026, 5, 10, 12)),
+    [ex] = vm.runInContext('TACTICS[0].ex', base.context),
+    broken = { errors: 1.5, hints: 1.5, reveals: 1.5, solves: 1.5 },
+    app = boot({
+      storage: {
+        sahT1: json({ [ex]: { s: 2, d: today, t: 2.5, seconds: 2.5, ...broken } }),
+        sahPending: json({ [id]: { errors: 0.5, hints: 1 } }),
+        sahLog: json({ [today]: 1.5 }),
+      },
+    });
+  app.session([id], { rev: 1 });
+  assert(app.elements['#pips'].textContent.endsWith(' 2 șanse'), app.elements['#pips'].textContent);
+  assert(app.screen('progres').includes('Azi: 0 lucruri făcute'));
+  const report = await app.report();
+  assert(report.includes('Greșeli 0 · Indicii 0 · Soluții cerute 0\nTimp mediu pe rezolvare 3 s'));
+  assert(report.includes('(în curs: greșeli 0 · indicii 1)'));
+});
+
 test('unknown ids give no points and stay saved', () => {
   const app = boot({
     storage: {
@@ -572,8 +594,13 @@ test('unknown ids give no points and stay saved', () => {
 });
 
 test('a broken board colour falls back to the first one', () => {
-  const app = boot({ storage: { sahOpt: '{"board":7}' } });
-  assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'));
+  for (const board of [7, -1, 1.5, 'x', 'length', '__proto__', [1], null]) {
+    const app = boot({ storage: { sahOpt: json({ board }) } }),
+      where = json(board);
+    assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'), where);
+    assert.equal(app.colours['--lt'], '#f4f5f6', where);
+    assert.equal(app.colours['--dk'], '#b3bac1', where);
+  }
 });
 
 test('the home screen offers only a game that can continue', () => {
@@ -876,6 +903,39 @@ test('a failed save is announced once and does not stop play', () => {
   app.session([id], { rev: 1 });
   app.play(m1[0].m);
   assert.equal(app.added.length, 0);
+});
+
+test('the notice of a failed save goes away only when everything is saved', () => {
+  const storage = {};
+  let refused = ['sahT1'];
+  const localStorage = {
+    getItem: (k) => storage[k] ?? null,
+    setItem(k, v) {
+      if (refused.includes(k)) throw new Error('QuotaExceededError');
+      storage[k] = v;
+    },
+    removeItem: (k) => delete storage[k],
+  };
+  const app = boot({ localStorage }),
+    notices = () => (app.flush(), app.added.map((notice) => notice.textContent)),
+    shown = ['Nu pot salva progresul, spune unui părinte.'];
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  assert(storage.sahLog, 'a smaller value is saved');
+  assert.deepEqual(notices(), shown, 'the result is not saved yet');
+  // Orice salvare o încearcă iar și pe cea care nu a mers.
+  refused = [];
+  app.session([m1[1].id], { rev: 1 });
+  app.do('hint');
+  assert.deepEqual(notices(), []);
+  assert(boot({ localStorage }).screen('acasa').includes('>10 din 150 '));
+  refused = ['sahPending'];
+  app.do('hint');
+  assert.deepEqual(notices(), shown, 'a later failure shows it again');
+  refused = [];
+  app.wipe();
+  assert.deepEqual(notices(), [], 'after deleting there is nothing left to save');
+  assert(boot({ localStorage }).screen('acasa').includes('>0 din 150 '));
 });
 
 // Anunțul e lipit de sus cât ține body. Cu body cât ecranul, el dispare pe un ecran lung derulat.

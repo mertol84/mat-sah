@@ -21,8 +21,8 @@ class RobotGame {
     if (saved.me === 'b') this.me = 'b';
     if (RobotGame.LEVELS[saved.lv]) this.level = +saved.lv;
     // A damaged save starts a new game. An empty one is a game with all its moves taken back.
-    if (this.G.load_pgn(saved.pgn) || this.G.history().length || !saved.pgn)
-      this.logged = !!(saved.logged || saved.over);
+    this.loaded = !!(this.G.load_pgn(saved.pgn) || this.G.history().length || !saved.pgn);
+    if (this.loaded) this.logged = !!(saved.logged || saved.over);
     else this.G = new Chess();
     const last = this.G.history({ verbose: true }).pop();
     if (last) this.last = [last.from, last.to];

@@ -417,7 +417,15 @@
     },
     setActions,
   });
+  // RobotGame replaces a damaged save. It replays the game here once, because a long one takes time.
+  const readGame = () => {
+    if (!state.game || state.game.over) return;
+    const game = new RobotGame(state.game);
+    Object.assign(state.game, game.loaded ? { over: game.over } : game.save());
+  };
+  readGame();
   addEventListener('storage', ({ key }) => {
+    readGame();
     theme();
     if (key === KEYS.game || key === null) play.sync();
     refresh();

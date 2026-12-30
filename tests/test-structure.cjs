@@ -66,8 +66,8 @@ test(`no function in src/ has more than ${LIMIT} lines`, () => {
   assert.deepEqual(long, []);
 });
 
-test('each result rule has one home: a new value there changes the app and its texts', () => {
-  const rules = { LESSON_POINTS: '20', POINTS: '[0, 7, 30]', REVIEW_DAYS: '5', CHANCES: '4' };
+// The whole app without a browser, with other values for the result rules.
+function boot(rules, storage = {}) {
   const elements = {};
   const element = () => ({
     style: { setProperty() {} },
@@ -89,7 +89,7 @@ test('each result rule has one home: a new value there changes the app and its t
     },
     history: { replaceState() {} },
     location: { hash: '#acasa' },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: (key) => storage[key] ?? null, setItem() {} },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
     queueMicrotask,
@@ -108,6 +108,32 @@ test('each result rule has one home: a new value there changes the app and its t
       code = code.replace(/}\s*$/, ';globalThis.api={go,session,ago,actions:()=>act};}');
     vm.runInContext(code, context, { filename: file });
   }
+  return { elements, context };
+}
+
+test('a damaged saved game has one rule: a new game starts, and it counts', () => {
+  const counts = (pgn, logged) => {
+    const sahJoc = JSON.stringify({ pgn, me: 'w', lv: 0, over: false, logged });
+    return vm.runInContext(
+      `const game = new RobotGame(state.game);
+      ['f3', 'e5', 'g4', 'Qh4#'].forEach((m) => game.move(m));
+      game.over && game.countOnce()`,
+      boot({}, { sahJoc }).context,
+    );
+  };
+  for (const pgn of ['1. zz9', '1. e5', 5, null]) assert.equal(counts(pgn, true), true, String(pgn));
+  // With all its moves taken back, a game that already counted is not damaged.
+  assert.equal(counts('', true), false);
+  assert.equal(counts('', false), true);
+});
+
+test('each result rule has one home: a new value there changes the app and its texts', () => {
+  const { elements, context } = boot({
+    LESSON_POINTS: '20',
+    POINTS: '[0, 7, 30]',
+    REVIEW_DAYS: '5',
+    CHANCES: '4',
+  });
   const { go, session, ago, actions } = context.api,
     { results, lessons } = vm.runInContext('state', context),
     html = (s) => elements[s].innerHTML,

@@ -62,12 +62,7 @@ const readResults = () => {
 const readAll = () => {
   readResults();
   state.options = { sound: 1, board: 0, ...load(KEYS.options, {}) };
-  const game = (state.game = load(KEYS.game, null));
-  if (!game || game.over) return;
-  // Drop a saved game that the Play screen cannot continue.
-  const g = new Chess();
-  const loads = typeof game.pgn == 'string' && (g.load_pgn(game.pgn) || g.history().length);
-  Object.assign(game, { pgn: loads ? game.pgn : '', over: g.game_over() });
+  state.game = load(KEYS.game, null);
 };
 readAll();
 // Another tab saved or deleted. Each save writes a whole object, so this tab must not keep an old one.

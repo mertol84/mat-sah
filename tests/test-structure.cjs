@@ -193,7 +193,7 @@ test('each result rule has one home: a new value there changes the app and its t
   has(screen('acasa'), '>57 din 150 de puncte');
 });
 
-test('the README map names every file, and only files that exist', () => {
+test('the README map names every file once, and only files that exist', () => {
   const [, map] = /## Unde se află codul([^]*?)\n## /.exec(fs.readFileSync('README.md', 'utf8'));
   const mapped = [...map.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]);
   const files = ['src', 'data', 'vendor', 'tools'].flatMap((folder) =>
@@ -203,4 +203,6 @@ test('the README map names every file, and only files that exist', () => {
   assert.deepEqual(unmapped, [], 'Add a row to "Unde se află codul" in README.md for: ' + unmapped);
   const gone = mapped.filter((file) => !fs.existsSync(file));
   assert.deepEqual(gone, [], 'README.md maps files that do not exist: ' + gone);
+  const repeated = mapped.filter((file, i) => mapped.indexOf(file) !== i);
+  assert.deepEqual(repeated, [], 'README.md has more than one row for: ' + repeated);
 });

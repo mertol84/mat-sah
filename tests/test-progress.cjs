@@ -1056,6 +1056,19 @@ test('the report does not count a failed exercise as solved', async () => {
   assert(report.includes(`${lesson.n} — 1/${lesson.ex.length} rezolvate\nDin prima 1/2 (50%)`));
 });
 
+test('the report and a new solution read a damaged save in the same way', async () => {
+  const a = TACTICS.flatMap((l) => l.ex).find((x) => base.P[x].k === 'm1');
+  // The first solution took 50 seconds. The broken field is lost.
+  for (const damage of [{ seconds: 'x' }, { solves: 'x' }]) {
+    const app = open({ sahT1: { [a]: { ...saved(2), t: 50, solves: 1, seconds: 50, ...damage } } });
+    assert((await app.report()).includes('Timp mediu pe rezolvare 50 s'), JSON.stringify(damage));
+    app.session([a], { rev: 1 });
+    app.clock.now += 10e3;
+    app.play(base.P[a].m);
+    assert((await app.report()).includes('Timp mediu pe rezolvare 30 s'), JSON.stringify(damage));
+  }
+});
+
 test('a finished game counts once in its day', () => {
   const before = '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6',
     today = (app) => text(app.screen('progres')).match(/Azi: (.*? făcute?)/)[1];
@@ -1290,8 +1303,37 @@ test('the parent screen explains the points and the review as they are', () => {
     'Reluările nu schimbă punctajul inițial.',
     '10 pentru fiecare lecție nouă.',
     'Greșelile revin după 2 zile.',
+    'Săptămâna 1: câte 7 probleme pe zi, mat în 1 și în 2.',
+    'Săptămâna 2, zilele 1-4: câte 6 probleme, cel mult 25 de minute.',
+    'Săptămâna 2, ziua 5: concurs.',
   ])
     assert(screen.includes(rule), rule);
+});
+
+test('the parent screen takes the days and the number of exercises from the weeks', () => {
+  const app = boot();
+  vm.runInContext('WEEKS[0].d[0].p.pop(); WEEKS[1].d.shift(); WEEKS[1].d[0].p.pop()', app.context);
+  const screen = text(app.screen('parinte'));
+  for (const rule of [
+    'Săptămâna 1: câte 6 probleme pe zi',
+    'Săptămâna 2, zilele 1-3: câte 5 probleme',
+    'Săptămâna 2, ziua 4: concurs.',
+  ])
+    assert(screen.includes(rule), rule);
+});
+
+test('the titles of a lesson cover equal parts of its series', () => {
+  const app = boot(),
+    lesson = vm.runInContext('TACTICS[0]', app.context);
+  const titles = () => {
+    app.go('lectii');
+    app.do('les', lesson.id);
+    return [...app.elements['#m'].innerHTML.matchAll(/Seria \d+ · ([^<]*)/g)].map((m) => m[1]);
+  };
+  const all = [...lesson.series];
+  assert.deepEqual(titles(), all.flatMap((title) => [title, title]));
+  lesson.series.length = 2;
+  assert.deepEqual(titles(), [...Array(5).fill(all[0]), ...Array(5).fill(all[1])]);
 });
 
 test('the home screen left open shows the new day', () => {

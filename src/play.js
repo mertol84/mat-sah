@@ -248,7 +248,7 @@ class PlayScreen {
       this.tip = `${this.app.ro(hint.san)} · ${game.explain(hint)}`;
       board.set(game.G, [hint.from, hint.to]);
     } else
-      this.ask(2, (m) => {
+      this.ask(RobotGame.LEVELS.length - 1, (m) => {
         this.hint = m;
         this.tip = `Vezi ${Pieces.the[m.piece]} de pe ${m.from}. Unde poate merge?`;
         board.mark = m.from;

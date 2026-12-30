@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
@@ -62,6 +63,19 @@ test('the generator takes the king and pawn results from the robot', (t) => {
   );
   run(dir, 'generate.cjs');
   assert.equal(withPawnOnD(), 0);
+});
+
+test('the generator makes one kind of positions for each title of a lesson', (t) => {
+  const dir = copyApp(t);
+  // With 10 titles, each one covers 5 exercises. Only the first 5 have no black rook.
+  fs.appendFileSync(path.join(dir, 'data/tactics.js'), '\nTACTICS[4].series.length = 10;');
+  run(dir, 'generate.cjs');
+  const { groups, bank } = vm.runInNewContext(
+    fs.readFileSync(path.join(dir, 'data/practice.js'), 'utf8') + ';PRACTICE',
+  );
+  const rook = groups[4].map((id) => bank.find((p) => p.id === id).f.includes('r'));
+  assert.equal(rook.indexOf(true), 5);
+  assert.equal(rook.lastIndexOf(false), 4);
 });
 
 test('self-play uses the level names of the app', (t) => {

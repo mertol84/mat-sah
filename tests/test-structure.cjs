@@ -127,6 +127,16 @@ test('a damaged saved game has one rule: a new game starts, and it counts', () =
   assert.equal(counts('', false), true);
 });
 
+test('a saved level that does not exist becomes the first level', () => {
+  const level = (lv) =>
+    vm.runInContext(
+      'new RobotGame(state.game).level',
+      boot({}, { sahJoc: JSON.stringify({ pgn: '', me: 'w', lv }) }).context,
+    );
+  assert.equal(level(2), 2);
+  for (const lv of [3, -1, 'x', 'length', null]) assert.equal(level(lv), 0, String(lv));
+});
+
 test('each result rule has one home: a new value there changes the app and its texts', () => {
   const { elements, context } = boot({
     LESSON_POINTS: '20',

@@ -11,7 +11,7 @@ const TACTICS = [
     series: [
       'Calul atacă două piese',
       'Șah cu calul',
-      'Șah cu alte piese',
+      'Ce piesă dă șah?',
       'Alege piesa',
       'Atac dublu',
     ],
@@ -45,7 +45,7 @@ const TACTICS = [
     series: [
       'Calul face loc',
       'Șah și atac',
-      'Alte piese dau șah',
+      'Ce piesă dă șah?',
       'Cine face loc?',
       'Fă loc și atacă',
     ],
@@ -108,7 +108,7 @@ const TACTICS = [
     pc: 'r',
     sub: 'Regele închis de pionii lui',
     idea: 'După rocadă, regele stă după pioni. Dacă ei nu au mutat, un turn pe linia 8 dă mat.',
-    series: ['Mat în 1', 'Două atacuri la rând', 'Turnul și dama', 'Iei cu șah', 'Mat în 2'],
+    series: ['Mat în 1', 'Două atacuri la rând', 'Turnuri și dame', 'Iei cu șah', 'Mat în 2'],
     f: '3r2k1/5ppp/8/8/8/8/4RPPP/4R1K1',
     l: ['e2e8', 'd8e8', 'e1e8'],
     cap: [

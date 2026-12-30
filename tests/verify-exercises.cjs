@@ -1018,7 +1018,82 @@ const lesson = lessons.find((L) => L.id === 'opozitia');
 load(lesson.f);
 if (!sameFile(to(lesson.l[2]), find('P')[0]))
   assert(!/(în|din) fața/.test([lesson.sub, ...lesson.cap, lesson.end]), lesson.id);
-// Theme names, shown after the answer. The hints above prove the others.
+// Series titles: each one stands above ten exercises and must be true for all of them.
+// A black piece between a white line piece and the king.
+const pinned = (s) =>
+  [...find('B'), ...find('R'), ...find('Q')].some(
+    (a) => !sees(a, find('k')[0]) && sees(a, s) && sees(a, find('k')[0], [s]),
+  );
+const skewer = (u, target) =>
+  after(u, () => inCheck() && !sees(to(u), target) && sees(to(u), target, find('k')));
+const checks = () => names().filter(check);
+const mateBy = (u, pieces) => every(u, () => mating(1).every((m) => pieces.includes(by(m))));
+const pawnRank = (rank) => () => find('P')[0][1] === rank;
+const TITLES = {
+  furculita: {
+    'Calul atacă două piese': (u, p) => fork(u, 'N', to(p.l[2])),
+    'Șah cu calul': (u) => by(u) === 'N' && check(u),
+    'Ce piesă dă șah?': (u) => check(u),
+    'Alege piesa': () => new Set(names().map(by)).size > 2,
+    'Atac dublu': (u, p) => fork(u, by(u), to(p.l[2])),
+  },
+  legare: {
+    'Calul legat': (u, p) => on(to(p.l[2])) === 'n' && pinned(to(p.l[2])),
+    'Vezi linia': (u, p) => pinned(to(p.l[2])),
+    'Ce piesă e legată?': (u, p) => pinned(to(p.l[2])),
+    'Alege pionul': (u) => by(u) === 'P' && find('P').length > 1,
+    'Ia piesa legată': (u, p) => pinned(to(p.l[2])),
+  },
+  descoperit: {
+    'Calul face loc': (u, p) => by(u) === 'N' && opens(u, to(p.l[2])),
+    'Șah și atac': (u, p) => opens(u, to(p.l[2])),
+    'Ce piesă dă șah?': (u) => check(u),
+    'Cine face loc?': (u, p) => opens(u, to(p.l[2])),
+    'Fă loc și atacă': (u, p) => opens(u, to(p.l[2])),
+  },
+  frigare: {
+    'Șah prin rege': (u, p) => skewer(u, to(p.l[2])),
+    'Ce e după rege?': (u, p) => skewer(u, to(p.l[2])),
+    'Linii și diagonale': (u, p) => skewer(u, to(p.l[2])),
+    'Alege linia': (u, p) => skewer(u, to(p.l[2])),
+    'Ia piesa din spate': (u, p) => skewer(u, to(p.l[2])),
+  },
+  aparator: {
+    'Cine apără câmpul?': (u, p) => sees(p.l[1].slice(0, 2), to(p.l[2])),
+    'Atrage calul': (u) => every(u, (r) => by(r) === ' ' && to(r) === to(u)),
+    'Dai o piesă cu șah': (u) => check(u) && attacked(index(to(u)), -1),
+    'Caută și alte șahuri': () => checks().length > 1,
+    'Scapă de paznic': (u, p) => on(p.l[1].slice(0, 2)) === 'n' && sees(p.l[1].slice(0, 2), to(p.l[2])),
+  },
+  ultima: {
+    'Mat în 1': (u) => mating(1).includes(u),
+    'Două atacuri la rând': (u) => check(u) && every(u, () => mating(1).length > 0),
+    'Turnuri și dame': (u) => 'QR'.includes(by(u)) && mateBy(u, 'QR'),
+    'Iei cu șah': (u) => takes(u) !== ' ' && check(u),
+    'Mat în 2': (u) => !mating(1).length && every(u, () => mating(1).length > 0),
+  },
+  sufocat: {
+    'Mat cu calul': (u) => by(u) === 'N' && mating(1).includes(u),
+    'Dai dama': (u) => by(u) === 'Q' && every(u, (r) => to(r) === to(u)),
+    'Capcana de la margine': () => /[ah]|[18]$/.test(find('k')[0]),
+    'Caută săritura': (u) => ends(u, 'N'),
+    'Închide regele': (u) => mateBy(u, 'N'),
+  },
+  opozitia: Object.fromEntries([6, 5, 4, 3, 2].map((n) => ['Pion pe linia ' + n, pawnRank('' + n)])),
+};
+const falseTitles = [];
+lessons.forEach((L, i) =>
+  groups[i].forEach((id, n) => {
+    const title = L.series[Math.floor(n / 10)],
+      p = practice.find((q) => q.id === id);
+    const test = TITLES[L.id][title];
+    assert(test, `${L.id}: no check for the title "${title}"`);
+    start(p);
+    if (!test(p.m, p)) falseTitles.push(`${id}: ${title}`);
+  }),
+);
+assert.deepEqual(falseTitles, []);
+// Theme names, shown after the answer.
 const THEMES = {
   furculiță: (u, p) => fork(u, by(u), to(p.l[2])),
   'atac dublu': (u, p) => fork(u, by(u), to(p.l[2])),

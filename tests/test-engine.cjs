@@ -336,4 +336,17 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
   s.settle();
   assert.equal(sent.length, 2);
 }
-console.log('Silent worker passed');
+
+// The copy of the game can finish after the pupil left the screen.
+{
+  let copied;
+  const s = screen({ clipboard: { writeText: () => new Promise((done) => (copied = done)) } });
+  const copy = s.act('pgn');
+  s.leave();
+  copied();
+  copy.catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}
+console.log('Silent worker and late copy passed');

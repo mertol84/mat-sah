@@ -65,7 +65,11 @@ function createPlay({
       }
       think = 0;
     };
-    onLeave(stop);
+    let left = false;
+    onLeave(() => {
+      left = true;
+      stop();
+    });
     function repertoire() {
       const played = G.history();
       return OPENINGS.filter(
@@ -365,7 +369,7 @@ function createPlay({
         } catch (e) {
           tip = t;
         }
-        ui();
+        if (!left) ui();
       },
     };
     setActions(actions);

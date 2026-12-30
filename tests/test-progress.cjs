@@ -304,19 +304,21 @@ test('the app follows the rules over random days, reloads and clock changes', ()
         }
         const finished = r() < 0.75,
           ok = r() < 0.8;
+        let lost = false;
         if (r() < 0.35) {
           app.play(wrongMove(p));
           open.errors++;
-          app.do('retry');
+          // A doua greșeală încheie exercițiul, chiar dacă prima e dinainte de întrerupere.
+          lost = open.errors > 1;
+          if (!lost) app.do('retry');
         }
         // Exercițiul se poate termina după miezul nopții.
-        clock.now += int(3) * 1000;
-        if (finished) {
-          if (ok) app.play(p.m);
-          else app.do('give');
+        if (!lost) clock.now += int(3) * 1000;
+        if (finished || lost) {
+          if (!lost) ok ? app.play(p.m) : app.do('give');
           delete model.open[p.id];
           const today = serial(day(clock.now));
-          (model.attempts[p.id] ??= []).push({ ...open, ok, day: today });
+          (model.attempts[p.id] ??= []).push({ ...open, ok: ok && !lost, day: today });
           log();
         } else {
           app.do('quit');

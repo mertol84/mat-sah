@@ -121,17 +121,21 @@ const minute = 60000;
 
 // A day of 7 problems, interrupted twice: the end screen counts the whole day.
 {
-  const storage = {};
-  let page = load(storage);
+  const storage = {},
+    clock = { now: new Date(2026, 5, 10, 12).getTime() };
+  let page = load(storage, clock);
   const day = page.D[0].d[0].p;
   assert.equal(day.length, 7);
   page.go('acasa');
   page.act('start');
+  clock.now += 5 * minute;
   solve(page, day[0]);
   page.act('next');
   page.move(wrong(day[1]));
 
-  page = load(storage);
+  // The break itself does not count as training time.
+  clock.now += 60 * minute;
+  page = load(storage, clock);
   page.go('acasa');
   page.act('start');
   assert.equal(page.position(), '2 din 7');
@@ -142,15 +146,16 @@ const minute = 60000;
     solve(page, p);
   }
 
-  page = load(storage);
+  page = load(storage, clock);
   page.go('acasa');
   page.act('start');
+  clock.now += 2 * minute;
   assert.equal(page.position(), '5 din 7');
   for (const p of day.slice(4)) {
     solve(page, p);
     page.act('next');
   }
-  assert.deepEqual(stats(page), ['6/7 din prima', '+65 de puncte', '1 minut']);
+  assert.deepEqual(stats(page), ['6/7 din prima', '+65 de puncte', '7 minute']);
 
   // Doing the finished day again gives no points and counts only the new attempt.
   page.session(

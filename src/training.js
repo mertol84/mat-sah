@@ -38,7 +38,7 @@ function createTrainer({
     if (k < 0 && info.lesson) k = list.findIndex((i) => !R[i].s);
     if (k < 0) k = 0;
     const x0 = xp() - Object.values(res).reduce((a, s) => a + 5 * s, 0),
-      t0 = Date.now();
+      t0 = Date.now() - 1000 * Object.keys(res).reduce((a, i) => a + (R[i].t || 0), 0);
     let S, cur, G;
     const contest = () => info.w == 1 && info.d == 4;
     view(

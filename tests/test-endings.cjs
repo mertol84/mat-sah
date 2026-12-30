@@ -22,6 +22,7 @@ const boot = (Worker, saved = {}) => {
       style: { setProperty() {} },
       classList: { toggle() {}, add() {} },
       setAttribute() {},
+      focus() {},
       addEventListener() {},
       get textContent() {
         return this.innerHTML;
@@ -369,9 +370,9 @@ const screen = (saved, id = 'acasa') => {
 };
 assert.equal(all.length, 35);
 let html = screen({ sahLec: lessons(14) });
-assert(html.includes('<b>Pion</b>') && html.includes('140 din 150 puncte'));
+assert(html.includes('<b>Pion</b>') && html.includes('140 din 150 de puncte'));
 html = screen({ sahLec: lessons(15) });
-assert(html.includes('<b>Cal</b>') && html.includes('150 din 500 puncte'));
+assert(html.includes('<b>Cal</b>') && html.includes('150 din 500 de puncte'));
 assert(screen({ sahLec: lessons(34) }, 'progres').includes('Toate lecțiile</b><br>Încă nu'));
 assert(screen({ sahLec: lessons(35) }, 'progres').includes('Toate lecțiile</b><br>O ai'));
 for (const [days, streak] of [
@@ -393,10 +394,10 @@ for (const [days, badge] of [
 
 const bank = vm.runInContext('PRACTICE.bank.map((p) => p.id)', context);
 const solved = (n, s) => Object.fromEntries(bank.slice(0, n).map((id) => [id, { s }]));
-assert(screen({ sahT1: solved(1, 2) }).includes('>10 din 150 puncte'));
-assert(screen({ sahT1: solved(1, 1) }).includes('>5 din 150 puncte'));
-assert(screen({ sahT1: solved(119, 2) }).includes('<b>Nebun</b><span>1190 din 1200 puncte'));
-assert(screen({ sahT1: solved(120, 2) }).includes('<b>Turn</b><span>1200 din 2200 puncte'));
+assert(screen({ sahT1: solved(1, 2) }).includes('>10 din 150 de puncte'));
+assert(screen({ sahT1: solved(1, 1) }).includes('>5 din 150 de puncte'));
+assert(screen({ sahT1: solved(119, 2) }).includes('<b>Nebun</b><span>1190 din 1200 de puncte'));
+assert(screen({ sahT1: solved(120, 2) }).includes('<b>Turn</b><span>1200 din 2200 de puncte'));
 
 // O greșeală se reface la două zile după ce a fost făcută.
 const other = bank[1];
@@ -410,16 +411,18 @@ for (const [dates, when] of [
   const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
   assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
 }
-// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă îl ia de azi.
+// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă sau un indiciu îl ia de azi.
 for (const [d, act, saved, when] of [
   [1, 'solve', 1, 'Mai bine mâine'],
-  [1, 'give', 1, 'Mai bine mâine'],
+  [1, 'hint', 0, 'Mai bine poimâine'],
+  [1, 'give', 0, 'Mai bine poimâine'],
   [2, 'solve', 0, 'Nimic de refăcut'],
   [2, 'give', 0, 'Mai bine poimâine'],
 ]) {
   const s = boot(undefined, { sahT1: { [problem]: { s: 0, d: ago(d) } } });
   s.api.go('acasa');
   s.api.actions().rev();
+  if (act === 'hint') s.api.actions().hint();
   if (act === 'give') s.api.actions().give();
   else
     for (const u of vm.runInContext('PRACTICE.bank[0].l', s.context).filter((_, i) => i % 2 === 0)) {
@@ -438,7 +441,7 @@ for (const [d, act, saved, when] of [
       sahT1: { [problem]: good, [other]: { t: 3 }, [bank[2]]: null, [bank[3]]: { s: 'x' } },
     });
   s.api.go('acasa');
-  assert(s.elements['#m'].innerHTML.includes('>10 din 150 puncte'));
+  assert(s.elements['#m'].innerHTML.includes('>10 din 150 de puncte'));
   s.api.actions().start();
   s.api.actions().give();
   assert.deepEqual(s.stored('sahT1')[problem], good);
@@ -513,7 +516,7 @@ for (const [entry, errors, hints] of [
   for (const k of ['sahT1', 'sahLec', 'sahLog']) assert.deepEqual(s.stored(k), {}, k);
   s.api.go('acasa');
   assert(s.elements['#m'].innerHTML.includes('Nimic de refăcut'));
-  assert(s.elements['#m'].innerHTML.includes('0 din 150 puncte'));
+  assert(s.elements['#m'].innerHTML.includes('0 din 150 de puncte'));
 }
 
 // Date stricate în localStorage: aplicația pornește și partida rămâne jucabilă.

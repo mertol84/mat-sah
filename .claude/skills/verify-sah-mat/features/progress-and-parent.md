@@ -25,7 +25,7 @@ Preconditions: new run. Solve one problem first: `drive click Începe`, `drive m
 - **Board colour:** `drive click Lemn`. After `drive click Acasă` and `drive click "Mai departe"`, `drive shot wood` shows a brown board. Return with `drive click Închide` and `drive click Părinte`.
 - **Wipe, not confirmed:** `drive click "Șterge rezultatele"` changes the button to "Sigur? Apasă din nou". Then `drive wait "Șterge rezultatele" 6` shows the first label again, and `drive storage sahT1` still has the result.
 - **Wipe, confirmed:** `drive click "Șterge rezultatele"` and, within 4 seconds, `drive click "Sigur? Apasă din nou"`. The text says "Rezultatele au fost șterse."
-- **Proof:** `drive storage sahT1` prints `{}` after the wipe, and `drive click Acasă` shows "0 din 150 puncte". `drive storage sahOpt` prints `{"sound":0,"board":1}`, so the settings stay. Repeat the check after `drive reload`.
+- **Proof:** `drive storage sahT1` prints `{}` after the wipe, and `drive click Acasă` shows "0 din 150 de puncte". `drive storage sahOpt` prints `{"sound":0,"board":1}`, so the settings stay. Repeat the check after `drive reload`.
 
 ## Gotchas
 

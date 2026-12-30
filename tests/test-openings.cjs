@@ -497,6 +497,7 @@ function start() {
       style: { setProperty() {} },
       classList: { toggle() {}, add() {} },
       setAttribute() {},
+      focus() {},
       setPointerCapture() {},
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 360 }),
       addEventListener(name, fn) {

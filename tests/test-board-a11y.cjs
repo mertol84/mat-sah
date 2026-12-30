@@ -22,6 +22,7 @@ function start(hash, saved = {}) {
       style: { setProperty: (k, v) => (theme[k] = v) },
       classList: { toggle() {}, add() {} },
       setAttribute() {},
+      focus() {},
       setPointerCapture() {},
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 360 }),
       matches: () => keyboard,

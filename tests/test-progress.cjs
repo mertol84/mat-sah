@@ -1303,6 +1303,21 @@ test('the parent screen explains the points and the review as they are', () => {
     'Reluările nu schimbă punctajul inițial.',
     '10 pentru fiecare lecție nouă.',
     'Greșelile revin după 2 zile.',
+    'Săptămâna 1: câte 7 probleme pe zi, mat în 1 și în 2.',
+    'Săptămâna 2, zilele 1-4: câte 6 probleme, cel mult 25 de minute.',
+    'Săptămâna 2, ziua 5: concurs.',
+  ])
+    assert(screen.includes(rule), rule);
+});
+
+test('the parent screen takes the days and the number of exercises from the weeks', () => {
+  const app = boot();
+  vm.runInContext('WEEKS[0].d[0].p.pop(); WEEKS[1].d.shift(); WEEKS[1].d[0].p.pop()', app.context);
+  const screen = text(app.screen('parinte'));
+  for (const rule of [
+    'Săptămâna 1: câte 6 probleme pe zi',
+    'Săptămâna 2, zilele 1-3: câte 5 probleme',
+    'Săptămâna 2, ziua 4: concurs.',
   ])
     assert(screen.includes(rule), rule);
 });

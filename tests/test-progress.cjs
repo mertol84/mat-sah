@@ -470,6 +470,21 @@ test('a mistake with a corrupt date still comes back', () => {
   }
 });
 
+test('unknown ids give no points and stay saved', () => {
+  const app = boot({
+    storage: {
+      sahT1: '{"gone":{"s":2,"t":1,"d":"2026-01-01"}}',
+      sahLec: '{"gone":"2026-01-01"}',
+      sahPending: '{"gone":{"errors":1,"hints":0}}',
+    },
+  });
+  assert(app.screen('acasa').includes('>0 din 150 '));
+  assert(app.screen('acasa').includes('Nimic de refăcut'));
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  assert.equal(app.saved('sahT1').gone.s, 2);
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

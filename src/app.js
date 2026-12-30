@@ -45,12 +45,13 @@
   const ids = Object.keys(P),
     pc = (n, c = 'w') =>
       `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${c + n}"/></svg>`;
+  const lessons = [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS];
   const xp = () =>
     ids.reduce(
       (a, i) => a + (state.results[i] ? [0, 5, 10][Progress.first(state.results[i])] : 0),
       0,
     ) +
-    Object.keys(state.lessons).length * 10;
+    lessons.filter((x) => state.lessons[x.id]).length * 10;
   const LV = [
     ['Pion', 'p', 0],
     ['Cal', 'n', 150],
@@ -285,7 +286,7 @@
           [
             'q',
             'Toate lecțiile',
-            [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS].every((x) => state.lessons[x.id]),
+            lessons.every((x) => state.lessons[x.id]),
           ],
           [
             'k',

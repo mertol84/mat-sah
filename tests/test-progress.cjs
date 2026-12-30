@@ -536,6 +536,32 @@ test('two open tabs keep the results of both', () => {
   assert(boot({ storage }).screen('acasa').includes('>20 din 150 '));
 });
 
+test('a failed save is announced once and does not stop play', () => {
+  const full = () => {
+    throw new Error('QuotaExceededError');
+  };
+  for (const getItem of [() => null, full]) {
+    const app = boot({ localStorage: { getItem, setItem: full, removeItem: full } });
+    assert.equal(app.added.length, 0);
+    app.session([id], { rev: 1 });
+    app.do('hint');
+    assert.equal(app.added.length, 1);
+    const [notice] = app.added;
+    assert.equal(notice.attributes.role, 'status');
+    assert.equal(notice.textContent, '', 'the live region exists before its text');
+    app.flush();
+    assert.equal(notice.textContent, 'Nu pot salva progresul, spune unui părinte.');
+    app.play(m1[0].m);
+    assert(app.elements['#msg'].textContent.startsWith('Bravo!'));
+    assert.equal(app.added.length, 1);
+    assert(app.screen('acasa').includes('>5 din 150 '));
+  }
+  const app = boot();
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  assert.equal(app.added.length, 0);
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

@@ -1,3 +1,4 @@
+let warned;
 const load = (k, d) => {
     try {
       const v = JSON.parse(localStorage.getItem(k));
@@ -9,7 +10,15 @@ const load = (k, d) => {
   store = (k, v) => {
     try {
       localStorage.setItem(k, JSON.stringify(v));
-    } catch (e) {}
+    } catch (e) {
+      if (warned) return;
+      warned = document.createElement('p');
+      warned.className = 'nosave';
+      warned.setAttribute('role', 'status');
+      document.body.prepend(warned);
+      // A screen reader announces only text that changes in a region it already knows.
+      setTimeout(() => (warned.textContent = 'Nu pot salva progresul, spune unui părinte.'), 200);
+    }
   };
 const state = {
   results: load('sahT1', {}),

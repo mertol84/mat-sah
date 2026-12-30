@@ -135,6 +135,34 @@ const minute = 60000;
   const { s, errors } = JSON.parse(storage.sahT1)[p.id];
   assert.deepEqual([s, errors], [0, 2]);
 }
+// Romanian says "20 de puncte" and "21 de minute", but "110 puncte" and "19 minute".
+// Points come in fives, so 1, 19, 21, 101 and 119 are possible only for minutes.
+for (const [solved, minutes, expected] of [
+  [1, 1, ['+10 puncte', '1 minut']],
+  [1, 19, ['+10 puncte', '19 minute']],
+  [2, 20, ['+20 de puncte', '20 de minute']],
+  [3, 21, ['+30 de puncte', '21 de minute']],
+  [10, 100, ['+100 de puncte', '100 de minute']],
+  [11, 101, ['+110 puncte', '101 minute']],
+  [11, 119, ['+110 puncte', '119 minute']],
+  [12, 120, ['+120 de puncte', '120 de minute']],
+]) {
+  const clock = { now: new Date(2026, 5, 10, 12).getTime() };
+  const page = load({}, clock);
+  const list = Object.values(page.P)
+    .filter((p) => p.k === 'm1')
+    .slice(0, solved);
+  page.session(
+    list.map((p) => p.id),
+    {},
+  );
+  clock.now += minutes * minute;
+  for (const p of list) {
+    solve(page, p);
+    page.act('next');
+  }
+  assert.deepEqual(stats(page).slice(1), expected);
+}
 // Buttons are replaced after each press. The keyboard focus goes to the same button,
 // to the main button, or to the board when it is time to move.
 {

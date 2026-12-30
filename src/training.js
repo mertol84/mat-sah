@@ -13,6 +13,7 @@ function createTrainer({
   mv,
   ro,
   nt,
+  nr,
   snd,
   wait,
   pc,
@@ -272,11 +273,13 @@ function createTrainer({
     const end = () => {
       const v = Object.values(res),
         a = v.filter((x) => x == 2).length,
-        g = xp() - x0,
-        min = Math.max(1, Math.round((Date.now() - t0) / 60000));
+        [points, minutes] = [
+          nr(xp() - x0, 'punct', 'puncte'),
+          nr(Math.max(1, Math.round((Date.now() - t0) / 60000)), 'minut', 'minute'),
+        ].map((t) => t.replace(' ', '</b>'));
       view(
         'antrenor',
-        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${g}</b>puncte</p><p><b>${min}</b>${min == 1 ? 'minut' : 'minute'}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
+        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${points}</p><p><b>${minutes}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
         1,
       );
       if (info.lesson) setActions({ sets: () => practiceSets(info.lesson) });

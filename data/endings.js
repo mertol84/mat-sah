@@ -23,7 +23,8 @@ const ENDINGS = [
     f: '8/8/8/4k3/8/8/8/R2QK3',
     st: [
       'O piesă păzește o linie. Cealaltă dă șah pe linia de alături.',
-      'Ține piesele departe de rege. Să nu le ia!',
+      'Regele atacă o piesă? Mută piesa departe, pe aceeași linie.',
+      'Ține-le pe coloane diferite. Altfel se încurcă.',
       'Muți fără șah? Vezi întâi: regele mai are un câmp liber?',
     ],
   },
@@ -36,9 +37,9 @@ const ENDINGS = [
     f: '8/8/8/4k3/8/8/8/3QK3',
     st: [
       'Pune dama la o săritură de cal de regele negru.',
-      'Regele mută? Mută dama la fel, până ajunge el la margine.',
-      'E în colț? Lasă-i un câmp liber. Altfel e pat!',
-      'Adu regele tău aproape. Dă mat cu dama apărată.',
+      'Regele mută? Mută dama la fel. Nu e loc? Pune-o iar la o săritură de cal.',
+      'Regele e la margine? Pune dama pe linia sau coloana de alături. Lasă-i un câmp liber. Altfel e pat!',
+      'Adu regele tău aproape, dar nu în drumul damei. Apoi dă mat.',
     ],
   },
   {
@@ -46,26 +47,28 @@ const ENDINGS = [
     n: 'Turnul',
     pc: 'r',
     sub: 'Cutia tot mai mică',
-    idea: 'Turnul închide regele într-o cutie. Regele tău o face mai mică.',
+    idea: 'Turnul închide regele într-o cutie. Cu regele tău, cutia se face tot mai mică.',
     f: '8/8/8/3k4/8/8/8/R3K3',
     st: [
-      'Taie tabla cu turnul. Regele negru rămâne închis.',
-      'Adu regele tău lângă turn, să îl apere.',
-      'Regii stau față în față, cu un câmp între ei? Dă șah cu turnul. Regele negru dă înapoi.',
-      'Nu stau față în față? Mută turnul un pas și așteaptă.',
+      'Pune turnul pe linia de lângă regele negru, departe de el. Regele negru rămâne închis.',
+      'Adu regele tău aproape, dar rămâi sub linia turnului.',
+      'Regii stau față în față, cu un câmp între ei? Dă șah cu turnul, de departe. Regele negru dă înapoi.',
+      'Regii stau la o săritură de cal? Mută turnul pe linia lui, departe de rege, și așteaptă.',
+      'Regele atacă turnul? Mută turnul departe, pe aceeași linie.',
     ],
   },
   {
     id: 'mat-2n',
     n: 'Doi nebuni',
     pc: 'b',
-    sub: 'Împingi regele în colț',
+    sub: 'Închizi regele în colț',
     idea: 'Doi nebuni alături fac un zid. Regele nu trece de el.',
-    f: '8/8/8/3k4/8/8/8/2B1KB2',
+    f: '1k6/8/B7/8/8/4B3/8/4K3',
     st: [
-      'Pune nebunii unul lângă altul, spre centru.',
-      'Adu regele tău. Fără el nu poți da mat.',
-      'Împinge regele negru la margine, apoi în colț.',
+      'Pune nebunii unul lângă altul, pe a6 și b6. Regele negru rămâne în colț.',
+      'Adu regele tău pe c6. Fără el nu poți da mat.',
+      'Mută nebunul de pe b6 înapoi, spre g1. Regele tău îi ia locul.',
+      'Dă șah cu un nebun, apoi mat cu celălalt.',
       'Muți fără șah? Vezi întâi să nu fie pat.',
     ],
   },
@@ -74,12 +77,15 @@ const ENDINGS = [
     n: 'Nebun și cal',
     pc: 'n',
     sub: 'Cel mai greu. Lasă-l la urmă',
-    idea: 'Împinge regele spre un colț de culoarea nebunului tău. Acolo poți forța matul. Aici e a8, un colț alb.',
-    f: '2k5/8/1K6/2N5/8/3B4/8/8',
+    idea: 'Închide regele într-un colț de culoarea nebunului tău. Acolo poți forța matul. Aici e a8, un colț alb.',
+    f: '1k6/8/B7/8/8/2N5/8/4K3',
     st: [
-      'Ține regele tău aproape. Regele negru să nu fugă din colț.',
+      'Pune calul pe b5. Nebunul și calul închid regele în colț.',
+      'Adu regele tău pe b6. Nebunul și calul stau pe loc.',
       'Nebunul păzește numai câmpuri albe. Pe cele negre le închid regele și calul.',
-      'Regele negru vrea să iasă? Închide-i drumul, apoi dă șah.',
+      'Mută calul pe d4. De acolo ajunge pe c6.',
+      'Dă șah cu o piesă, apoi mat cu cealaltă.',
+      'Muți fără șah? Vezi întâi să nu fie pat.',
     ],
   },
 ];
@@ -125,7 +131,7 @@ const PAWNS = [
     pc: 'k',
     n: 'Opoziția: ia-o și ține-o',
     sub: 'Regii față în față',
-    idea: 'Regii stau față în față, cu un câmp între ei. Cine mută pierde opoziția și lasă drum liber.',
+    idea: 'Regii stau față în față, cu un câmp între ei. Cine mută pierde opoziția: merge la o parte sau înapoi.',
     f: '8/8/2k5/8/8/2K1P3/8/8',
     m: 'Kc4 Kd6 Kd4 Ke6 Ke4',
     t: [
@@ -133,7 +139,7 @@ const PAWNS = [
       'Regele negru s-a dat la o parte. Ia iar opoziția.',
       'Încă o dată. Regele tău stă în fața pionului.',
     ],
-    end: 'Ai opoziția și negrul mută. El se dă la o parte sau înapoi. Regele tău merge în față. Pionul vine după el.',
+    end: 'Ai opoziția și negrul mută. El se dă la o parte sau înapoi. Regele tău merge în față. La sfârșit pionul se face damă.',
   },
   {
     id: 'opozitie-dama',
@@ -169,16 +175,18 @@ const PAWNS = [
     end: 'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat. Dacă pleacă, iei pionul. Remiză!',
   },
 ];
-// Regele singur ia ce poate, se ferește de matul imediat și fuge spre centru.
-// Nu e apărarea cea mai lungă. În 100 de partide cu albul perfect, o mutare a scurtat matul
-// cu cel mult 4 mutări. tests/verify-endings.cjs compară cele două apărări.
+// Regele singur ia ce poate, întâi dama, se ferește de matul imediat și fuge spre centru.
+// Nu e apărarea cea mai lungă. Cea mai slabă mutare a lui scurtează matul cu atâtea mutări:
+// Două turnuri: 7. Damă și turn: 4. Dama: 4. Turnul: 7. Doi nebuni: 11. Nebun și cal: 26.
+// Numai la ultimele două poate rata și o remiză. tests/verify-endings.cjs caută în toate pozițiile.
 const defend = (G) => {
   const edge = (q) => Math.abs('abcdefgh'.indexOf(q[0]) - 3.5) + Math.abs(q[1] - 4.5);
   const score = (m) => {
     G.move(m);
     const mated = G.moves().some((s) => s.endsWith('#'));
     G.undo();
-    return (m.captured ? 100 : 0) - (mated ? 50 : 0) - edge(m.to) + Math.random() / 2;
+    const taken = m.captured ? (m.captured === 'q' ? 200 : 100) : 0;
+    return taken - (mated ? 50 : 0) - edge(m.to) + Math.random() / 2;
   };
   return G.moves({ verbose: true })
     .map((m) => [score(m), m])

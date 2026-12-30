@@ -339,13 +339,6 @@ const wall = (b1, b2, from) => {
       } else if (!hits('b', b1, z, b2, NONE) && !hits('b', b2, z, b1, NONE)) seen.add(z);
   return seen;
 };
-const mirror = (b, q) => {
-  // The queen copies each king step until the king is on the rim.
-  const file = b & 7,
-    rank = b >> 3;
-  if (!(file % 7) || !(rank % 7)) return true;
-  return steps(b, (z) => hits('q', q, z, NONE, NONE)).every((z) => mirror(z, q + z - b));
-};
 const oppositionCheck = lone('r', (t, b, w, p) => {
   const file = Math.abs(b - w) === 16 && p >> 3 === b >> 3,
     rank = Math.abs(b - w) === 2 && b >> 3 === w >> 3 && (p & 7) === (b & 7);
@@ -367,224 +360,520 @@ const seventh = (files, close) => {
   );
   return seen.filter((s) => pawnBlack[key(...s)]).length / seen.length;
 };
+// A step of a mate is a rule: it gives every move that fits the sentence, or none when it is not its
+// turn. `follow` plays the rules and gives the walk: each position with its moves and what comes next.
+const rule = (moves, proof = () => true) => ({ moves, proof });
+const rank = (s) => s >> 3;
+const file = (s) => s & 7;
+const knight = (a, b) => sees.n[a * 65 + b] === 1;
+const closest = (list, f) => {
+  const best = Math.min(...list.map(f));
+  return list.filter((x) => f(x) === best);
+};
+const far = (m) => dist(m.to, m.b) > 2;
+// Two pieces on the stairs: one keeps the rank below the king, the other checks.
+const keeper = ({ b, units }) => units.find((u) => rank(u.s) === rank(b) - 1);
+const guard = (fits) =>
+  rule((g) => (keeper(g) ? [] : g.men.filter((m) => rank(m.to) === rank(g.b) - 1 && fits(m))));
+const stairs = (fits) =>
+  rule((g) =>
+    g.men.filter((m) => keeper(g) && m.from !== keeper(g).s && rank(m.to) === rank(g.b) && fits(m)),
+  );
+const flee = (fits) =>
+  rule((g) =>
+    g.men.filter(
+      (m) => dist(m.from, g.b) === 1 && rank(m.to) === rank(m.from) && far(m) && fits(m),
+    ),
+  );
+const apart = ({ units: [p, q] }) => file(p.s) !== file(q.s);
+const climbs = ({ walk }) =>
+  walk.every(
+    ({ b, next, mates }) =>
+      next.every(({ node }) => rank(node.b) >= rank(b)) && (!mates.length || rank(b) === 7),
+  );
+// After a check the king goes up, so the piece that checked keeps the new rank and the other moves.
+const inTurn = ({ walk }) =>
+  walk.every(({ b, next }) =>
+    next.every(({ move, node }) => rank(move.to) !== rank(b) || rank(node.b) === rank(b) + 1),
+  );
+const stalemates = ({ walk }) =>
+  walk.some((g) => whiteMoves(g).some((m) => !replies(m).length && !watched(m, m.b)));
+const cornered = ({ walk }) => walk.every((g) => ['a8', 'b8'].includes(name(g.b)));
+const kingTo = ({ w, king }, s) => king.filter((m) => dist(m.w, at(s)) < dist(w, at(s)));
+const checkAndMate = (ready) =>
+  rule(
+    (g) => (!ready(g) ? [] : g.mates.length ? g.mates : g.men.filter((m) => watched(m, m.b))),
+    ({ walk }) =>
+      walk.every(({ next }) =>
+        next.every(({ move, node }) => node.mates.every((m) => m.from !== move.to)),
+      ),
+  );
+// The squares that the black king can reach while the pieces stand still, without the white king.
+const room = (g) => {
+  const seen = new Set([g.b]);
+  for (const s of seen) for (const z of near[s]) if (!watched({ ...g, w: NONE }, z)) seen.add(z);
+  return seen.size;
+};
+// Queen: the lines beside the rim where the black king stands.
+const beside = (b, s) =>
+  [[rank, 0, 1], [rank, 7, 6], [file, 0, 1], [file, 7, 6]] // prettier-ignore
+    .some(([f, rim, next]) => f(b) === rim && f(s) === next);
+const jumpAway = () => rule(({ b, men }) => men.filter((m) => knight(b, m.to)));
+// Rook: it keeps the rank below the king.
+const boxed = ({ b, units }) => rank(units[0].s) === rank(b) - 1;
+const slide = (ready) =>
+  rule((g) =>
+    boxed(g) && ready(g) ? g.men.filter((m) => rank(m.to) === rank(m.from) && far(m)) : [],
+  );
+const below = (g, turn) => boxed(g) && rank(g.w) === rank(g.b) - 2 && turn;
+const shrinks = ({ walk }) =>
+  walk.every(({ units, next }, i) =>
+    next.every(({ node }) => boxed(node) && rank(node.units[0].s) >= (i && rank(units[0].s))),
+  );
+const has = (g, square) => g.units.some((u) => u.s === at(square));
+// The square rule, with the double step counted from rank 3.
+const squareRule = (b, w, p) => {
+  const free = !((w & 7) === (p & 7) && w > p),
+    moves = blackSteps(b, w, p);
+  return (
+    !free || !moves.length || pawnBlack[key(b, w, p)] || moves.some((z) => z === p || inside(z, p))
+  );
+};
+// FACTS and ADVICE: lesson, place, sentence. The places are n, sub, idea, end and the number of the
+// caption. Each check gets the position on the board, the one after the pupil's move, and all.
 const FACTS = {
   'patrat-alb': {
-    'Regele negru nu intră în el? Pionul scapă.': () =>
-      pawnStates.every(([b, w, p]) => {
-        const free = !((w & 7) === (p & 7) && w > p),
-          moves = blackSteps(b, w, p);
-        return (
-          !free ||
-          !moves.length ||
-          pawnBlack[key(b, w, p)] ||
-          moves.some((z) => z === p || inside(z, p))
-        );
-      }),
-    'Pătratul pionului are colțurile h4, d4, d8 și h8.': (s) => corner(s[0].p) === 'h4,d4,d8,h8',
-    'Regele negru e pe c4, lângă el.': ([{ b, p }]) =>
-      name(b) === 'c4' && !inside(b, p) && near[b].some((z) => inside(z, p)),
-    'Pătratul e mai mic: începe la coloana e.': (s) => corner(s[2].p) === 'h5,e5,e8,h8',
-    'Regele e tot afară.': (s) => !inside(s[2].b, s[2].p),
-    'Dar și pătratul se face mai mic.': (s) => corner(s[4].p) === 'h6,f6,f8,h8',
-    'Încă un pas!': (s) => s[6].p + 8 === at('h8'),
-    'Regele negru nu a intrat în pătrat.': (s) => s.every(({ b, p }) => !inside(b, p)),
-    'Nu a prins pionul.': (s) => dist(s.at(-1).b, s.at(-1).p) > 1,
-    'Atenție: pionul de pe linia 2 sare două câmpuri.': () =>
-      whiteSteps(at('a8'), at('a1'), at('e2')).some(([, z]) => z === at('e4')),
+    n: {
+      'Pătratul: fugi': (now, next, s) =>
+        s.every(({ w }) => w === now.w) && s.at(-1).p === at('h8') && !inside(now.b, now.p),
+    },
+    sub: { 'Ajunge pionul singur la capăt?': (now, next, s) => s.at(-1).p === at('h8') },
+    idea: {
+      'Regele negru nu intră în el? Pionul scapă.': () => pawnStates.every((s) => squareRule(...s)),
+    },
+    1: {
+      'Pătratul pionului are colțurile h4, d4, d8 și h8.': ({ p }) => corner(p) === 'h4,d4,d8,h8',
+      'Regele negru e pe c4, lângă el.': ({ b, p }) =>
+        name(b) === 'c4' && !inside(b, p) && near[b].some((z) => inside(z, p)),
+    },
+    2: {
+      'Pătratul e mai mic: începe la coloana e.': ({ p }) => corner(p) === 'h5,e5,e8,h8',
+      'Regele e tot afară.': ({ b, p }) => !inside(b, p),
+    },
+    3: {
+      'Regele fuge.': ({ b }, next, s) => dist(b, at('h8')) < dist(s[2].b, at('h8')),
+      'Dar și pătratul se face mai mic.': ({ p }) => corner(p) === 'h6,f6,f8,h8',
+    },
+    4: { 'Încă un pas!': (now, next) => now.p + 8 === next.p && next.p === at('h8') },
+    end: {
+      'Regele negru nu a intrat în pătrat.': (now, next, s) => s.every(({ b, p }) => !inside(b, p)),
+      'Nu a prins pionul.': ({ b, p }) => dist(b, p) > 1,
+      'Atenție: pionul de pe linia 2 sare două câmpuri.': () =>
+        whiteSteps(at('a8'), at('a1'), at('e2')).some(([, z]) => z === at('e4')),
+      'Fă pătratul de pe linia 3.': () =>
+        pawnStates.filter(([, , p]) => p < 16).every((s) => squareRule(...s)),
+    },
   },
   'patrat-negru': {
-    'Regele alb e departe.': (s) => s.every(({ w, p }) => dist(w, p) > 5),
-    'Regele tău intră în pătratul pionului? Îl prinde.': ([{ w }]) =>
-      pawnStates.every(
-        (s) =>
-          s[1] !== w ||
-          s[2] % 8 < 7 ||
-          pawnBlack[key(...s)] === 0 ||
-          !blackSteps(...s).some((z) => inside(z, s[2])),
-      ),
-    'Mergi pe diagonală, e drumul scurt.': (s) =>
-      (at('h8') - s[0].b) % 9 === 0 && dist(s[0].b, at('h8')) === 4,
-    'Pătratul pionului de pe h5 începe la coloana e.': (s) => corner(s[1].p) === 'h5,e5,e8,h8',
-    'Intră în el!': (s) => !inside(s[1].b, s[1].p) && inside(s[2].b, s[2].p),
-    'Pionul a mers și pătratul e mai mic.': (s) => corner(s[3].p) === 'h6,f6,f8,h8',
-    'Intră iar în el.': (s) => !inside(s[3].b, s[3].p) && inside(s[4].b, s[4].p),
-    'Pionul mai are un pas.': (s) => s[5].p + 8 === at('h8'),
-    'Păzește h8!': (s) => dist(s[6].b, at('h8')) === 1,
-    'E damă acum, dar ești lângă ea.': (s) => s[7].p === at('h8') && dist(s[7].b, s[7].p) === 1,
-    'După fiecare mutare, regele era în pătrat.': (s) =>
-      [2, 4, 6].every((i) => inside(s[i].b, s[i].p)),
-    'Așa a prins pionul.': (s) => s.at(-1).b === s.at(-1).p,
-    'Acum a pornit cu un câmp mai aproape.': ([s]) =>
-      s.b === story['patrat-alb'][0].b + 1 && s.p === story['patrat-alb'][0].p,
+    n: { 'Pătratul: prinde': (now, next, s) => s.at(-1).b === s.at(-1).p },
+    sub: { 'Acum tu ești regele': (now, next, s, o) => o.me === 'b' },
+    idea: {
+      'Regele alb e departe.': (now, next, s) => s.every(({ w, p }) => dist(w, p) > 5),
+      'Regele tău intră în pătratul pionului? Îl prinde.': ({ w }) =>
+        pawnStates.every(
+          (s) =>
+            s[1] !== w ||
+            s[2] % 8 < 7 ||
+            pawnBlack[key(...s)] === 0 ||
+            !blackSteps(...s).some((z) => inside(z, s[2])),
+        ),
+      'Mergi pe diagonală, e drumul scurt.': ({ b }, next, s) =>
+        [2, 4, 6, 8].every((i) => s[i].b === b + 9 * (i / 2)) && dist(b, at('h8')) === 4,
+    },
+    1: {
+      'Pătratul pionului de pe h5 începe la coloana e.': ({ p }) => corner(p) === 'h5,e5,e8,h8',
+      'Intră în el!': (now, next) => !inside(now.b, now.p) && inside(next.b, next.p),
+    },
+    2: {
+      'Pionul a mers și pătratul e mai mic.': ({ p }) => corner(p) === 'h6,f6,f8,h8',
+      'Intră iar în el.': (now, next) => !inside(now.b, now.p) && inside(next.b, next.p),
+    },
+    3: {
+      'Pionul mai are un pas.': ({ p }) => p + 8 === at('h8'),
+      'Păzește h8!': (now, next) => dist(next.b, at('h8')) === 1,
+    },
+    4: {
+      'E damă acum, dar ești lângă ea.': ({ b, p }) => p === at('h8') && dist(b, p) === 1,
+    },
+    end: {
+      'După fiecare mutare, regele era în pătrat.': (now, next, s) =>
+        [2, 4, 6].every((i) => inside(s[i].b, s[i].p)),
+      'Așa a prins pionul.': ({ b, p }) => b === p,
+      'Acum a pornit cu un câmp mai aproape.': (now, next, [s]) =>
+        s.b === story['patrat-alb'][0].b + 1 && s.p === story['patrat-alb'][0].p,
+    },
   },
   'opozitie-ia': {
-    'Regele negru e pe c6.': ([{ b }]) => name(b) === 'c6',
-    'Stai în fața lui, cu un câmp între voi.': (s) => opposed(s[1]),
-    'Regele negru s-a dat la o parte.': (s) => s[2].b === s[1].b + 1,
-    'Ia iar opoziția.': (s) => opposed(s[3]),
-    'Regele tău stă în fața pionului.': (s) => s[5].w === s[5].p + 8,
-    'Ai opoziția și negrul mută.': (s) => opposed(s[5]) && s.length % 2 === 0,
-    'El se dă la o parte sau înapoi.': (s) =>
-      blackSteps(s[5].b, s[5].w, s[5].p).every((z) => z >> 3 >= s[5].b >> 3),
-    'Regele tău merge în față.': ([, , , , , { b, w, p }]) =>
-      blackSteps(b, w, p).every((z) =>
-        whiteSteps(z, w, p).some((m) => m[0] === w && m[1] > w + 6 && wins(z, w, p, m)),
-      ),
+    n: {
+      'Opoziția: ia-o și ține-o': (now, next, s) =>
+        !opposed(now) && [1, 3, 5].every((i) => opposed(s[i])),
+    },
+    sub: { 'Regii față în față': (now, next) => opposed(next) },
+    idea: {
+      'Regii stau față în față, cu un câmp între ei.': (now, next) => opposed(next),
+      'Cine mută pierde opoziția: merge la o parte sau înapoi.': () =>
+        all
+          .slice(16)
+          .every((b) =>
+            near[b].every(
+              (z) => dist(z, b - 16) < 2 || (z >> 3 >= b >> 3 && !opposed({ b: z, w: b - 16 })),
+            ),
+          ),
+    },
+    1: {
+      'Regele negru e pe c6.': ({ b }) => name(b) === 'c6',
+      'Stai în fața lui, cu un câmp între voi.': (now, next) => opposed(next),
+    },
+    2: {
+      'Regele negru s-a dat la o parte.': ({ b }, next, s) => b === s[1].b + 1,
+      'Ia iar opoziția.': (now, next) => !opposed(now) && opposed(next),
+    },
+    3: {
+      'Încă o dată.': (now, next) => !opposed(now) && opposed(next),
+      'Regele tău stă în fața pionului.': (now, next) => next.w === next.p + 8,
+    },
+    end: {
+      'Ai opoziția și negrul mută.': (now, next, s) => opposed(now) && s.length % 2 === 0,
+      'El se dă la o parte sau înapoi.': ({ b, w, p }) =>
+        blackSteps(b, w, p).every((z) => z >> 3 >= b >> 3),
+      'Regele tău merge în față.': ({ b, w, p }) =>
+        blackSteps(b, w, p).every((z) =>
+          whiteSteps(z, w, p).some((m) => m[0] === w && m[1] > w + 6 && wins(z, w, p, m)),
+        ),
+      'La sfârșit pionul se face damă.': ({ b, w, p }) => pawnBlack[key(b, w, p)] === 1,
+    },
   },
   'opozitie-dama': {
-    'Pionul e aproape de capăt': ([{ p }]) => p >> 3 === 5,
-    'Ia opoziția!': (s) => opposed(s[1]),
-    'Regele negru a dat înapoi pe ultima linie.': (s) => s[2].b >> 3 === 7 && s[1].b >> 3 === 6,
-    'Ia iar opoziția.': (s) => opposed(s[3]),
-    'Acum merge pionul.': (s) => s[5].p === s[4].p + 8,
-    'Dă șah? Nu, și de aceea câștigi.': ([, , , , , { b, w, p }]) =>
-      !guards(p, b) && pawnBlack[key(b, w, p)] === 1,
-    'Regele negru a plecat.': (s) => s[5].b === s[5].p + 8 && s[6].b !== s[5].b,
-    'Păzește e8.': (s) => dist(s[7].w, at('e8')) === 1,
-    'Regele tău păzește e8 și pionul se face damă.': ([, , , , , , , { b, w, p }]) =>
-      dist(w, p + 8) === 1 &&
-      blackSteps(b, w, p).every((z) => z !== p && z !== p + 8 && table('q').black(z, w, p + 8)),
-    'Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu.': () =>
-      seventh('bcdefg', 7) > 0.99,
-    'La pionii a și h regula nu merge.': () => seventh('ah', 1) === 0,
+    n: {
+      'Opoziția: fă drum pionului': (now, next, s) =>
+        s[4].b === at('e8') &&
+        !blackSteps(s.at(-1).b, s.at(-1).w, s.at(-1).p).includes(s.at(-1).p + 8),
+    },
+    sub: { 'Pionul e aproape de capăt': ({ p }) => p >> 3 === 5 },
+    idea: {
+      'Cu opoziția scoți regele negru din drumul pionului.': (now, next, s) =>
+        opposed(s[3]) &&
+        s[4].b === at('e8') &&
+        blackSteps(s[5].b, s[5].w, s[5].p).every((z) => z % 8 !== s[5].p % 8),
+    },
+    1: { 'Ia opoziția!': (now, next) => !opposed(now) && opposed(next) },
+    2: {
+      'Regele negru a dat înapoi pe ultima linie.': ({ b }, next, s) =>
+        b >> 3 === 7 && s[1].b >> 3 === 6,
+      'Ia iar opoziția.': (now, next) => !opposed(now) && opposed(next),
+    },
+    3: {
+      'Acum merge pionul.': (now, next) => next.p === now.p + 8,
+      'Dă șah? Nu, și de aceea câștigi.': (now, { b, w, p }) =>
+        !guards(p, b) && pawnBlack[key(b, w, p)] === 1,
+    },
+    4: {
+      'Regele negru a plecat.': ({ b, p }, next, s) => s[5].b === p + 8 && b !== p + 8,
+      'Păzește e8.': (now, next) => dist(now.w, at('e8')) > 1 && dist(next.w, at('e8')) === 1,
+    },
+    end: {
+      'Regele tău păzește e8 și pionul se face damă.': ({ b, w, p }) =>
+        dist(w, p + 8) === 1 &&
+        blackSteps(b, w, p).every((z) => z !== p && z !== p + 8 && table('q').black(z, w, p + 8)),
+      'Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu.': () =>
+        seventh('bcdefg', 7) > 0.99,
+      'La pionii a și h regula nu merge.': () => seventh('ah', 1) === 0,
+    },
   },
   'opozitie-remiza': {
-    'Dai înapoi? Mergi drept, în fața pionului.': (s) =>
-      s[2].b === s[1].b + 8 && s[2].b % 8 === s[2].p % 8,
-    'Așa poți lua opoziția.': (s) => opposed(s[4]),
-    'Trebuie să dai înapoi.': ([, { b, w, p }]) =>
-      blackSteps(b, w, p).every((z) => z >> 3 > b >> 3 || !escapes(b, w, p, z)),
-    'Regele alb a venit pe d6.': (s) => name(s[3].w) === 'd6',
-    'Stai în fața lui!': (s) => opposed(s[4]),
-    'Pionul dă șah.': (s) => guards(s[5].p, s[5].b),
-    'Stai în drumul lui!': (s) => s[6].b === s[6].p + 8,
-    'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat.': (s) =>
-      name(s[6].p) === 'e7' &&
-      !blackSteps(s[6].b, at('e6'), s[6].p).length &&
-      !guards(s[6].p, s[6].b),
-    'Dacă pleacă, iei pionul.': ([, , , , , , { b, w, p }]) =>
-      whiteSteps(b, w, p).every(([, z]) => name(z) === 'e6' || blackSteps(b, z, p).includes(p)),
-    'Remiză!': ([, , , , , , { b, w, p }]) => !pawnWhite[key(b, w, p)],
+    n: {
+      'Opoziția: scapă cu remiză': ({ b, w, p }, next, s) =>
+        !pawnWhite[key(b, w, p)] && !pawnWhite[key(s.at(-1).b, s.at(-1).w, s.at(-1).p)],
+    },
+    sub: { 'Te aperi doar cu regele': (now, next, s, o) => o.me === 'b' && !/[a-jl-z]/.test(o.f) },
+    idea: {
+      'Dai înapoi? Mergi drept, în fața pionului.': (now, next, s) =>
+        s[2].b === s[1].b + 8 && s[2].b % 8 === s[2].p % 8,
+      'Așa poți lua opoziția.': (now, next, s) => opposed(s[4]),
+    },
+    1: {
+      'Trebuie să dai înapoi.': ({ b, w, p }) =>
+        blackSteps(b, w, p).every((z) => z >> 3 > b >> 3 || !escapes(b, w, p, z)),
+      'Ce câmp îți lasă opoziția?': ({ b, w, p }, next) =>
+        blackSteps(b, w, p).every((z) => z === next.b || pawnWhite[key(z, w, p)]),
+    },
+    2: {
+      'Regele alb a venit pe d6.': ({ w }) => name(w) === 'd6',
+      'Stai în fața lui!': (now, next) => opposed(next),
+    },
+    3: {
+      'Pionul dă șah.': ({ b, p }) => guards(p, b),
+      'Stai în drumul lui!': (now, next) => next.b === next.p + 8,
+    },
+    end: {
+      'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat.': ({ b, p }) =>
+        name(p) === 'e7' && !blackSteps(b, at('e6'), p).length && !guards(p, b),
+      'Dacă pleacă, iei pionul.': ({ b, w, p }) =>
+        whiteSteps(b, w, p).every(([, z]) => name(z) === 'e6' || blackSteps(b, z, p).includes(p)),
+      'Remiză!': ({ b, w, p }) => !pawnWhite[key(b, w, p)],
+    },
   },
   'mat-2t': {
-    'Regele nu trece de ea.': () => ladder('rr'),
-    'Regele dă înapoi.': () => ladder('rr'),
+    n: { 'Două turnuri': ({ types }) => types === 'rr' },
+    sub: { 'Matul în scară': climbs },
+    idea: { 'Turnurile împing regele la margine, linie cu linie.': climbs },
+    1: {
+      'Un turn păzește o linie.': guard(() => true),
+      'Regele nu trece de ea.': () => ladder('rr'),
+    },
+    2: {
+      'Celălalt turn dă șah pe linia de alături.': stairs(() => true),
+      'Regele dă înapoi.': () => ladder('rr'),
+    },
+    3: { 'Turnurile mută pe rând, până la margine.': (v) => inTurn(v) && climbs(v) },
+    4: { 'Regele atacă un turn? Mută turnul departe, pe aceeași linie.': flee(() => true) },
   },
-  'mat-dt': { 'Cealaltă dă șah pe linia de alături.': () => ladder('qr') },
+  'mat-dt': {
+    n: { 'Damă și turn': ({ types }) => types === 'qr' },
+    sub: { 'Tot o scară.': climbs, 'Atenție la pat!': stalemates },
+    idea: { 'Dama și turnul urcă scara pe rând.': (v) => inTurn(v) && climbs(v) },
+    1: {
+      'O piesă păzește o linie.': guard(apart),
+      'Cealaltă dă șah pe linia de alături.': stairs(apart),
+    },
+    2: { 'Regele atacă o piesă? Mută piesa departe, pe aceeași linie.': flee(apart) },
+    3: {
+      'Ține-le pe coloane diferite.': ({ walk }) => walk.every(apart),
+      'Altfel se încurcă.': ({ e }) =>
+        follow(
+          e,
+          [flee, guard, stairs].map((f) => f(() => true)),
+          appReplies,
+        ).longest > 50,
+    },
+    4: { 'Muți fără șah? Vezi întâi: regele mai are un câmp liber?': stalemates },
+  },
   'mat-d': {
-    'Dama nu dă mat singură.': () => needsKing('q'),
-    'Regele mută? Mută dama la fel, până ajunge el la margine.': () => mirror(at('e5'), at('d3')),
-    'Altfel e pat!': () =>
-      rays.n[0]
-        .flat()
-        .every(
-          (q) => !hits('q', q, 0, 63, NONE) && !steps(0, (z) => hits('q', q, z, 63, NONE)).length,
+    n: { Dama: ({ types }) => types === 'q' },
+    sub: {
+      'Dama închide, regele ajută': ({ walk }) =>
+        needsKing('q') &&
+        walk.every(({ next }) =>
+          next.every(({ move, node }) =>
+            node.moves.every((m) => !replies(m).length || room(m) <= room(move)),
+          ),
         ),
+    },
+    idea: {
+      'Dama nu dă mat singură.': () => needsKing('q'),
+      'Regele tău o ajută.': ({ walk }) =>
+        walk.every(({ mates }) =>
+          mates.every((m) => steps(m.b, (z) => watched({ ...m, w: NONE }, z)).length),
+        ),
+    },
+    1: { 'Pune dama la o săritură de cal de regele negru.': jumpAway() },
+    2: {
+      'Regele mută? Mută dama la fel.': rule(({ b, prev, units: [q], men }) =>
+        men.filter((m) => prev !== undefined && knight(prev, q.s) && m.to - q.s === b - prev),
+      ),
+      'Nu e loc? Pune-o iar la o săritură de cal.': rule((g) =>
+        g.prev === undefined ? [] : jumpAway().moves(g),
+      ),
+    },
+    3: {
+      'Regele e la margine? Pune dama pe linia sau coloana de alături.': rule(({ b, men }) =>
+        men.filter((m) => beside(b, m.to)),
+      ),
+      'Lasă-i un câmp liber.': ({ walk }) =>
+        walk.every(
+          ({ b, units: [q], men }) =>
+            all.every((s) => !beside(b, s)) ||
+            beside(b, q.s) ||
+            men.some((m) => beside(b, m.to) && replies(m).length),
+        ),
+      'Altfel e pat!': ({ walk }) => stalemates({ walk: walk.filter((g) => rank(g.b) % 7 === 0) }),
+    },
+    4: {
+      'Adu regele tău aproape, dar nu în drumul damei.': rule(({ b, units: [q], king, mates }) =>
+        beside(b, q.s) && !mates.length
+          ? closest(
+              king.filter((m) => !beside(b, m.w)),
+              (m) => dist(m.w, b),
+            )
+          : [],
+      ),
+      'Apoi dă mat.': rule(({ mates }) => mates),
+    },
   },
   'mat-t': {
-    'Regele negru rămâne închis.': () =>
-      // Rook on a4, king above: every step stays above, unless it takes the rook.
-      all
-        .slice(32)
-        .every((b) =>
-          steps(b, (z) => hits('r', 24, z, NONE, NONE)).every((z) => z > 31 || z === 24),
-        ),
-    'Regele negru dă înapoi.': () => oppositionCheck,
+    n: { Turnul: ({ types }) => types === 'r' },
+    sub: { 'Cutia tot mai mică': shrinks },
+    idea: {
+      'Turnul închide regele într-o cutie.': shrinks,
+      'Cu regele tău, cutia se face tot mai mică.': shrinks,
+    },
+    1: {
+      'Pune turnul pe linia de lângă regele negru, departe de el.': rule((g) =>
+        boxed(g) ? [] : g.men.filter((m) => boxed(m) && far(m)),
+      ),
+      'Regele negru rămâne închis.': () =>
+        // Rook on a4, king above: every step stays above, unless it takes the rook.
+        all
+          .slice(32)
+          .every((b) =>
+            steps(b, (z) => hits('r', 24, z, NONE, NONE)).every((z) => z > 31 || z === 24),
+          ),
+    },
+    2: {
+      'Adu regele tău aproape, dar rămâi sub linia turnului.': rule((g) =>
+        boxed(g)
+          ? closest(
+              g.king.filter((m) => rank(m.w) < rank(g.b) - 1),
+              (m) => dist(m.w, g.b),
+            )
+          : [],
+      ),
+    },
+    3: {
+      'Regii stau față în față, cu un câmp între ei? Dă șah cu turnul, de departe.': rule((g) =>
+        below(g, opposed(g)) ? g.men.filter((m) => watched(m, m.b) && dist(m.to, m.b) > 1) : [],
+      ),
+      'Regele negru dă înapoi.': () => oppositionCheck,
+    },
+    4: {
+      'Regii stau la o săritură de cal? Mută turnul pe linia lui, departe de rege, și așteaptă.':
+        slide((g) => below(g, knight(g.w, g.b))),
+    },
+    5: {
+      'Regele atacă turnul? Mută turnul departe, pe aceeași linie.': slide(
+        (g) => dist(g.units[0].s, g.b) === 1,
+      ),
+    },
   },
   'mat-2n': {
-    'Regele nu trece de el.': () =>
-      [...wall(at('d4'), at('e4'), at('d5') + 16)].every((z) => z >> 3 > 4),
-    'Fără el nu poți da mat.': () => needsKing('bb'),
+    n: { 'Doi nebuni': ({ types }) => types === 'bb' },
+    sub: { 'Închizi regele în colț': cornered },
+    idea: {
+      'Doi nebuni alături fac un zid.': ({ start }) => wall(at('a6'), at('b6'), start.b),
+      'Regele nu trece de el.': () =>
+        [...wall(at('d4'), at('e4'), at('d5') + 16)].every((z) => z >> 3 > 4),
+    },
+    1: {
+      'Pune nebunii unul lângă altul, pe a6 și b6.': rule((g) =>
+        [at('b6'), at('c6')].includes(g.w) ? [] : g.men.filter((m) => has(m, 'a6') && has(m, 'b6')),
+      ),
+      'Regele negru rămâne în colț.': cornered,
+    },
+    2: {
+      'Adu regele tău pe c6.': rule((g) => (has(g, 'b6') ? kingTo(g, 'c6') : [])),
+      'Fără el nu poți da mat.': () => needsKing('bb'),
+    },
+    3: {
+      'Mută nebunul de pe b6 înapoi, spre g1.': rule(({ w, men }) =>
+        w === at('c6') ? men.filter((m) => m.from === at('b6') && dist(m.to, at('g1')) < 5) : [],
+      ),
+      'Regele tău îi ia locul.': rule((g) => (g.w === at('c6') ? kingTo(g, 'b6') : [])),
+    },
+    4: { 'Dă șah cu un nebun, apoi mat cu celălalt.': checkAndMate((g) => g.w === at('b6')) },
+    5: { 'Muți fără șah? Vezi întâi să nu fie pat.': stalemates },
   },
   'mat-nc': {
-    'Cel mai greu.': () => ['q', 'r', 'rr', 'qr', 'bb'].every((t) => table(...t).longest < 33),
-    'Aici e a8, un colț alb.': () => {
-      const { k, B } = parse(ENDINGS.find((e) => e.id === 'mat-nc').f);
-      return shade(at('a8')) === 1 && shade(B[0]) === 1 && dist(k[0], at('a8')) < 3;
+    n: { 'Nebun și cal': ({ types }) => types === 'bn' },
+    sub: {
+      'Cel mai greu.': () =>
+        ['q', 'r', 'rr', 'qr', 'bb'].every((t) => table(...t).longest < table('b', 'n').longest),
+      'Lasă-l la urmă': ({ e }) => ENDINGS.at(-1) === e,
     },
-    'Nebunul păzește numai câmpuri albe.': () => {
-      const [s] = parse(ENDINGS.find((e) => e.id === 'mat-nc').f).B;
-      return rays.b[s].flat().every(shade);
+    idea: {
+      'Închide regele într-un colț de culoarea nebunului tău.': (v) =>
+        cornered(v) && v.walk.every(({ units: [b] }) => shade(b.s) === shade(at('a8'))),
+      // Against any reply, not only against the replies of the app.
+      'Acolo poți forța matul.': ({ longest }) => longest <= 50,
+      'Aici e a8, un colț alb.': (v) => cornered(v) && shade(at('a8')) === 1,
     },
+    1: {
+      'Pune calul pe b5.': rule((g) =>
+        g.w === at('b6') ? [] : g.men.filter((m) => has(m, 'a6') && has(m, 'b5')),
+      ),
+      'Nebunul și calul închid regele în colț.': cornered,
+    },
+    2: {
+      'Adu regele tău pe b6.': rule((g) => (has(g, 'b5') ? kingTo(g, 'b6') : [])),
+      'Nebunul și calul stau pe loc.': ({ walk }) =>
+        walk.every(({ w, moves }) =>
+          moves.every((m) => m.w === w || (has(m, 'a6') && has(m, 'b5'))),
+        ),
+    },
+    3: {
+      'Nebunul păzește numai câmpuri albe.': ({ walk }) =>
+        walk.every(({ units: [b] }) => rays.b[b.s].flat().every(shade)),
+      'Pe cele negre le închid regele și calul.': ({ walk }) =>
+        walk.every(({ mates }) =>
+          mates.every(({ b, w, units: [, n] }) =>
+            [b, ...near[b]].every((z) => shade(z) || dist(z, w) === 1 || knight(n.s, z)),
+          ),
+        ),
+    },
+    4: {
+      'Mută calul pe d4.': rule(({ w, men }) =>
+        w === at('b6') ? men.filter((m) => m.from === at('b5') && m.to === at('d4')) : [],
+      ),
+      'De acolo ajunge pe c6.': () => knight(at('d4'), at('c6')),
+    },
+    5: {
+      'Dă șah cu o piesă, apoi mat cu cealaltă.': checkAndMate(
+        (g) => g.w === at('b6') && !has(g, 'b5'),
+      ),
+    },
+    6: { 'Muți fără șah? Vezi întâi să nu fie pat.': stalemates },
   },
 };
-const ADVICE = [
-  'Fă în gând un pătrat de la pion până la capăt.',
-  'Regele fuge.',
-  'Fă pătratul de pe linia 3.',
-  'Acum tu ești regele',
-  'Regii față în față',
-  'Regii stau față în față, cu un câmp între ei.',
-  'Cine mută pierde opoziția și lasă drum liber.',
-  'Încă o dată.',
-  'Pionul vine după el.',
-  'Cu opoziția scoți regele negru din drumul pionului.',
-  'Te aperi doar cu regele',
-  'Matul în scară',
-  'Turnurile împing regele la margine, linie cu linie.',
-  'Un turn păzește o linie.',
-  'Celălalt turn dă șah pe linia de alături.',
-  'Turnurile mută pe rând, până la margine.',
-  'Regele atacă un turn? Mută turnul departe, pe aceeași linie.',
-  'Tot o scară.',
-  'Atenție la pat!',
-  'Dama și turnul urcă scara pe rând.',
-  'O piesă păzește o linie.',
-  'Ține piesele departe de rege.',
-  'Să nu le ia!',
-  'Dama închide, regele ajută',
-  'Regele tău o ajută.',
-  'Pune dama la o săritură de cal de regele negru.',
-  'E în colț? Lasă-i un câmp liber.',
-  'Adu regele tău aproape.',
-  'Dă mat cu dama apărată.',
-  'Cutia tot mai mică',
-  'Turnul închide regele într-o cutie.',
-  'Regele tău o face mai mică.',
-  'Taie tabla cu turnul.',
-  'Adu regele tău lângă turn, să îl apere.',
-  'Regii stau față în față, cu un câmp între ei? Dă șah cu turnul.',
-  'Nu stau față în față? Mută turnul un pas și așteaptă.',
-  'Împingi regele în colț',
-  'Doi nebuni alături fac un zid.',
-  'Pune nebunii unul lângă altul, spre centru.',
-  'Adu regele tău.',
-  'Împinge regele negru la margine, apoi în colț.',
-  'Muți fără șah? Vezi întâi să nu fie pat.',
-  'Lasă-l la urmă',
-  'Împinge regele spre un colț de culoarea nebunului tău.',
-  'Acolo poți forța matul.',
-  'Ține regele tău aproape.',
-  'Regele negru să nu fugă din colț.',
-  'Pe cele negre le închid regele și calul.',
-  'Regele negru vrea să iasă? Închide-i drumul, apoi dă șah.',
-];
+// Questions and thinking habits. There is nothing in them to prove.
+const ADVICE = {
+  'patrat-alb': {
+    idea: ['Fă în gând un pătrat de la pion până la capăt.'],
+    1: ['Cine mută?'],
+    2: ['Ce faci?'],
+  },
+};
 let facts = 0;
-const advice = new Set(ADVICE),
-  used = new Set();
-for (const o of [...PAWNS, ...ENDINGS]) {
-  const checks = { ...FACTS[o.id] };
-  for (const text of [o.sub, o.idea, ...(o.t || o.st), o.end || ''])
+// Every sentence needs a source in its own place, and every source needs its sentence.
+function captions(o, holds) {
+  const places = { n: o.n, sub: o.sub, idea: o.idea, ...['', ...(o.t || o.st)], end: o.end };
+  const left = { ...FACTS[o.id] };
+  for (const place in places) {
+    const checks = { ...left[place] },
+      advice = new Set(ADVICE[o.id]?.[place]);
+    delete left[place];
     // A question belongs to the sentence that answers it.
-    for (const [part] of text.matchAll(/(?:[^.!?]*\?)*[^.!?]*[.!]?/g)) {
-      const sentence = part.trim();
-      if (!sentence || sentence.endsWith('?')) continue;
-      if (checks[sentence]) {
-        assert(checks[sentence](story[o.id]), `${o.id} is false: ${sentence}`);
-        used.add(checks[sentence]);
-      } else
-        assert(
-          advice.has(sentence),
-          `${o.id} needs a check in FACTS or a place in ADVICE: ${sentence}`,
-        );
+    for (const [part] of (places[place] || '').matchAll(/(?:[^.!?]*\?)*[^.!?]*[.!]?/g)) {
+      const sentence = part.trim(),
+        where = `${o.id}, ${place}: ${sentence}`;
+      if (!sentence || advice.delete(sentence)) continue;
+      assert(checks[sentence], 'Needs a check in FACTS or a place in ADVICE: ' + where);
+      assert(holds(checks[sentence], place), 'False: ' + where);
+      delete checks[sentence];
+      facts++;
     }
-  for (const sentence in checks) assert(used.has(checks[sentence]), 'Stale check: ' + sentence);
-  facts += Object.keys(checks).length;
+    assert.deepEqual([...Object.keys(checks), ...advice], [], `Stale check: ${o.id}, ${place}`);
+  }
+  assert.deepEqual(left, {}, 'Stale checks: ' + o.id);
 }
-
+for (const o of PAWNS) {
+  const s = story[o.id];
+  captions(o, (check, place) => {
+    const ply = place === 'end' ? s.length - 1 : place > 0 ? 2 * (place - 1) + (o.me === 'b') : 0;
+    return check(s[ply], s[ply + 1], s, o);
+  });
+}
 // The six mates, played through the lesson code.
-const value = ({ b, w, units }, side) =>
-  units.length ? table(...units.map((u) => u.type))[side](b, w, ...units.map((u) => u.s)) : 0;
+const value = ({ b, w, units: [p, q] }, side) =>
+  p ? table(p.type, q?.type)[side](b, w, p.s, q?.s) : 0;
 const watched = ({ w, units }, z) =>
   units.some(({ type, s }, i) => s !== z && hits(type, s, z, w, units[1 - i]?.s ?? NONE));
 const replies = (g) => near[g.b].filter((z) => dist(z, g.w) > 1 && !watched(g, z));
@@ -684,6 +973,108 @@ function* positions(types) {
           if (placed(b, w, p, q))
             yield { b, w, units: [...types].map((type, i) => ({ type, s: [p, q][i] })) };
 }
+
+// The model of the lesson defender. Each reply has a score and the plies to mate that it leaves.
+const centre = (z) => Math.abs((z & 7) - 3.5) + Math.abs((z >> 3) - 3.5);
+const scored = (g) =>
+  replies(g).map((z) => {
+    const taken = g.units.find((u) => u.s === z)?.type,
+      plies = value(reply(g, z), 'white') || Infinity,
+      prize = taken ? (taken === 'q' ? 200 : 100) : 0;
+    return { z, plies, score: prize - (plies === 2 ? 50 : 0) - centre(z) };
+  });
+// Chance only decides between equals.
+const picks = (list) => {
+  const best = Math.max(...list.map((r) => r.score));
+  return list.filter((r) => r.score === best);
+};
+const modelled = (g) => {
+  const { to } = defend(new Chess(place(g) + ' b - - 0 1'));
+  assert(
+    picks(scored(g)).some((r) => name(r.z) === to),
+    'The model of defend: ' + place(g),
+  );
+};
+// A pupil who only follows the steps, and does not leave a piece or stalemate. A later step goes
+// before an earlier one. All moves that the step allows are tried, against all the given answers.
+function follow(e, rules, answers) {
+  const seen = new Map();
+  const visit = ({ b, w, units }, prev) => {
+    const id = place({ b, w, units }) + prev;
+    if (seen.has(id)) return seen.get(id);
+    const node = { b, w, units, prev, next: [], length: Infinity };
+    seen.set(id, node);
+    const safe = whiteMoves(node).filter((m) =>
+      replies(m).length ? !replies(m).some((z) => m.units.some((u) => u.s === z)) : watched(m, m.b),
+    );
+    node.king = safe.filter((m) => m.from === w);
+    node.men = safe.filter((m) => m.from !== w);
+    node.mates = safe.filter((m) => !replies(m).length);
+    node.moves = [];
+    for (const r of rules) if (!node.moves.length) node.moves = (node.by = r).moves(node);
+    for (const move of node.moves)
+      for (const z of answers(move)) node.next.push({ move, node: visit(reply(move, z), b) });
+    // A position that comes back is still Infinity, and so is a step without a move.
+    if (node.moves.length) node.length = 1 + Math.max(0, ...node.next.map((n) => n.node.length));
+    return node;
+  };
+  return { longest: visit(setup(e)).length, walk: [...seen.values()] };
+}
+const appReplies = (g) => picks(scored(g)).map((r) => r.z);
+const followed = [];
+for (const e of ENDINGS) {
+  const rules = [6, 5, 4, 3, 2, 1].flatMap((i) =>
+      Object.values(FACTS[e.id][i] ?? {}).filter((c) => c.moves),
+    ),
+    start = setup(e),
+    types = start.units.map((u) => u.type).join(''),
+    any = follow(e, rules, replies),
+    // The steps of the two hard mates win against every defence, not only against the app.
+    v = { e, start, types, ...(types[0] === 'b' ? any : follow(e, rules, appReplies)) };
+  assert(v.longest <= 50, `${e.id}: the steps take ${v.longest} moves`);
+  assert(types.includes(e.pc), e.id + ': the icon');
+  for (const move of v.walk.flatMap((g) => g.moves).filter((m) => replies(m).length))
+    modelled(move);
+  captions(e, (check) =>
+    check.moves ? any.walk.some((g) => g.by === check) && check.proof(v) : check(v),
+  );
+  followed.push(`${e.id} ${v.longest}`);
+}
+
+// The comment on the defender gives its worst move for each mate. Every position is tried.
+const source = fs.readFileSync('data/endings.js', 'utf8');
+for (const e of ENDINGS) {
+  const types = setup(e)
+    .units.map((u) => u.type)
+    .join('');
+  let worst = 0,
+    draws = 0,
+    seen = 0,
+    example;
+  for (const g of positions(types)) {
+    // Two equal pieces need one order only, and two bishops stand on squares of both colours.
+    if (types[0] === types[1] && g.units[0].s > g.units[1].s) continue;
+    if (types === 'bb' && shade(g.units[0].s) === shade(g.units[1].s)) continue;
+    const list = scored(g);
+    if (!list.length) continue;
+    const longest = Math.max(...list.map((r) => r.plies)),
+      shortest = Math.min(...picks(list).map((r) => r.plies));
+    if (++seen % 9973 === 0) modelled(g);
+    if (longest === Infinity) draws += shortest < Infinity;
+    else if (longest - shortest > 2 * worst) {
+      worst = (longest - shortest) / 2;
+      example = g;
+    }
+  }
+  modelled(example);
+  assert.equal(
+    +source.match(new RegExp(`^//.* ${e.n}: (\\d+)\\.`, 'm'))?.[1],
+    worst,
+    `${e.id}: the worst move of the defender, for example in ${place(example)}`,
+  );
+  assert.equal(draws > 0, ['mat-2n', 'mat-nc'].includes(e.id), e.id + ': missed draws');
+}
+
 const report = [],
   played = { captures: 0, stalemates: 0 };
 for (const e of ENDINGS) {
@@ -730,6 +1121,8 @@ for (const e of ENDINGS) {
   }
 }
 assert(played.stalemates === 6 && played.captures > 100, JSON.stringify(played));
-console.log(`${facts} caption facts hold; ${ADVICE.length} sentences are advice, not checked`);
+console.log(
+  `${facts} sentences hold. A pupil who only follows the steps mates within: ${followed.join(', ')}`,
+);
 console.log(report.join('\n'));
 console.log(`The lone king took ${played.captures} loose pieces; 6 stalemates were reported`);

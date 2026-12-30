@@ -165,7 +165,7 @@ class EndingScreen {
     view(
       'lectie',
       shell(
-        `<h2>${L.n}</h2><p style="margin-top:6px">${nt(L.idea)}</p><ol style="margin:10px 0 0;padding-left:26px">${L.st.map((x) => `<li>${x}</li>`).join('')}</ol><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
+        `<h2>${L.n}</h2><p style="margin-top:6px">${nt(L.idea)}</p><ol style="margin:10px 0 0;padding-left:26px">${L.st.map((x) => `<li>${nt(x)}</li>`).join('')}</ol><p class="msg" id="msg" aria-live="polite"></p><div class="r" id="act"></div>`,
         'les',
       ),
       1,

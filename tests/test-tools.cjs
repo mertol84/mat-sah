@@ -43,6 +43,15 @@ test('the generator still writes the exercises in data/practice.js', (t) => {
   assert(text(file) === text(path.join(ROOT, 'data/practice.js')), 'run npm run generate');
 });
 
+test('self-play uses the level names of the app', (t) => {
+  const dir = copyApp(t);
+  fs.writeFileSync(path.join(dir, 'src/ai.js'), FAST_ROBOT);
+  fs.appendFileSync(path.join(dir, 'src/game.js'), "\nRobotGame.LEVELS = ['Unu', 'Doi', 'Trei'];");
+  const out = run(dir, 'self-play.cjs', '2', '1', 'nodes', '1');
+  assert.match(out, /^Trei - Doi: 2 games/m);
+  assert.match(out, /^Doi - Unu: 2 games/m);
+});
+
 test('the benchmark takes the opening book from the robot game of the app', (t) => {
   const dir = copyApp(t);
   fs.writeFileSync(path.join(dir, 'src/ai.js'), FAST_ROBOT);

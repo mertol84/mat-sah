@@ -631,6 +631,36 @@ for (const [id, list] of Object.entries({
   bank.find((p) => p.id === id).x = Object.fromEntries(
     list.split(' ').map((m) => [m, ['', 3]]),
   );
+// The generated hint leads to one move. These exercises accept others too, so the hint
+// must hold for each of them (tests/verify-exercises.cjs plays them all).
+for (const [n, text] of [
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17].map((n) => [n, 'Fă-l să plece de acolo!']),
+  ...[11, 15, 18, 22, 26, 35, 36, 40, 44, 46, 47, 48, 49].map((n) => [n, 'Caută toate șahurile!']),
+]) {
+  const p = bank.find((q) => q.id === 'aparator-v2-' + n);
+  p.h = p.h.replace(/Atrage-l.*/, text);
+}
+for (const id of [
+  'furculita-v2-3',
+  'furculita-v2-5',
+  'furculita-v2-41',
+  'furculita-v2-42',
+  'descoperit-v2-6',
+  'descoperit-v2-29',
+  'descoperit-v2-37',
+  'frigare-v2-37',
+]) {
+  const p = bank.find((q) => q.id === id),
+    target = p.l[2].slice(2);
+  p.h =
+    'Caută toate șahurile. După care câștigi ' +
+    name(game(p.f).get(target).type) +
+    ' de pe ' +
+    target +
+    '?';
+}
+bank.find((p) => p.id === 'sufocat-v2-30').h = 'Dă un șah cu dama. Cum răspunde negrul?';
+bank.find((p) => p.id === 'sufocat-v2-43').h = 'Ia o piesă cu dama. Ce poate face apoi negrul?';
 // Shuffle only the display order after generation, keeping IDs and the
 // positions attached to saved results stable across regeneration.
 for (const group of groups) {

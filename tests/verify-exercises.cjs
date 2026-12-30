@@ -877,18 +877,18 @@ const HINTS = {
     by(u) === 'Q' && takes(u) === 'p' && secondBy(p, u, (a) => by(a) === 'N'),
   'Pionul e în pericol. Pe unde vine regele tău?': (u) =>
     by(u) === 'K' && after(u, () => !attacked(index(find('P')[0]), -1)),
+  'Dă un șah cu dama. Cum răspunde negrul?': (u) => by(u) === 'Q' && check(u),
+  'Ia o piesă cu dama. Ce poate face apoi negrul?': (u) => by(u) === 'Q' && takes(u) !== ' ',
 };
 // The practice hints share a few texts, with other squares and pieces.
-// A hint that leads to one move is checked on the answer `p.m`; other accepted moves need no hint.
 const LETTER = { calul: 'N', nebunul: 'B', turnul: 'R', dama: 'Q', turn: 'R', damă: 'Q' };
 const TEMPLATES = [
   [
     /^De unde atacă (\S+) de pe (..) și regele, și (\S+)\?$/,
     ([, piece, from, other]) =>
       (u, p) =>
-        on(from) === LETTER[piece] &&
-        p.m.slice(0, 2) === from &&
-        fork(p.m, LETTER[piece], to(p.l[2])) &&
+        u.slice(0, 2) === from &&
+        fork(u, LETTER[piece], to(p.l[2])) &&
         on(to(p.l[2])) === LETTER[other].toLowerCase(),
   ],
   [
@@ -905,10 +905,18 @@ const TEMPLATES = [
     /^Dă șah cu (\S+) de pe (..)\. Ce poate lua (\S+) acum\?$/,
     ([, piece, from, other]) =>
       (u, p) =>
-        on(from) === LETTER[piece] &&
-        p.m.slice(0, 2) === from &&
-        check(p.m) &&
-        by(p.l[2]) === LETTER[other],
+        u.slice(0, 2) === from &&
+        by(u) === LETTER[piece] &&
+        check(u) &&
+        (p.alt?.[u] || p.d).every(([r, answers]) =>
+          after(u, () => after(r, () => answers.some((a) => by(a) === LETTER[other]))),
+        ),
+  ],
+  [
+    /^Caută toate șahurile\. După care câștigi (\S+) de pe (..)\?$/,
+    ([, piece, target]) =>
+      (u, p) =>
+        check(u) && target === to(p.l[2]) && on(target) === LETTER[piece].toLowerCase(),
   ],
   [
     /^Vezi linia de la (..) la (..)\. Dă șah cu (\S+) din partea cealaltă\.$/,
@@ -916,20 +924,34 @@ const TEMPLATES = [
       (u, p) =>
         on(king) === 'k' &&
         behind === to(p.l[2]) &&
-        by(p.m) === LETTER[piece] &&
-        check(p.m) &&
-        after(p.m, () => !sees(to(p.m), behind) && sees(to(p.m), behind, [king])),
+        by(u) === LETTER[piece] &&
+        check(u) &&
+        after(u, () => !sees(to(u), behind) && sees(to(u), behind, [king])),
   ],
   [
     /^Calul de pe (..) apără (..)\. Atrage-l cu un șah de (\S+)!$/,
     ([, knight, guarded, piece]) =>
-      (u, p) =>
+      (u) =>
         on(knight) === 'n' &&
         sees(knight, guarded) &&
-        by(p.m) === LETTER[piece] &&
-        check(p.m) &&
-        sees(knight, to(p.m)) &&
-        mateOn(p.m, guarded),
+        by(u) === LETTER[piece] &&
+        check(u) &&
+        sees(knight, to(u)) &&
+        mateOn(u, guarded),
+  ],
+  [
+    /^Calul de pe (..) apără (..)\. Fă-l să plece de acolo!$/,
+    ([, knight, guarded]) =>
+      (u) =>
+        on(knight) === 'n' &&
+        sees(knight, guarded) &&
+        every(u, (r) => on(knight) === ' ' && !sees(to(r), guarded)),
+  ],
+  [
+    /^Calul de pe (..) apără (..)\. Caută toate șahurile!$/,
+    ([, knight, guarded]) =>
+      (u) =>
+        on(knight) === 'n' && sees(knight, guarded) && check(u),
   ],
   [
     /^Pionii închid regele\. Cum ajunge (\S+) pe ultima linie\?$/,
@@ -943,7 +965,9 @@ const TEMPLATES = [
     /^Vezi coloana piesei de pe (..)\. Cine dă al doilea șah\?$/,
     ([, from]) =>
       (u) =>
-        by(from) !== ' ' && check(u) && every(u, () => mating(1).length > 0),
+        u.slice(0, 2) === from &&
+        check(u) &&
+        every(u, () => mating(1).some((m) => sameFile(m, from))),
   ],
   [
     /^Regele de pe (..) e închis\. Cum dai șah cu calul\?$/,
@@ -954,8 +978,8 @@ const TEMPLATES = [
   [
     /^Dă șah cu dama pe un câmp apărat de calul de pe (..)\.$/,
     ([, knight]) =>
-      (u, p) =>
-        on(knight) === 'N' && by(p.m) === 'Q' && check(p.m) && sees(knight, to(p.m)),
+      (u) =>
+        on(knight) === 'N' && by(u) === 'Q' && check(u) && sees(knight, to(u)),
   ],
   [
     /^Fă un pas într-o parte\. Pe unde trece pionul de pe (..)\?$/,

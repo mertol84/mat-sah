@@ -938,6 +938,56 @@ test('the notice of a failed save goes away only when everything is saved', () =
   assert(boot({ localStorage }).screen('acasa').includes('>0 din 150 '));
 });
 
+test('progress that could not be saved survives a save in another tab', () => {
+  const old = m1[2].id;
+  for (const wiped of [false, true]) {
+    const storage = { sahT1: json({ [old]: { s: 1, first: 2, d: TODAY } }) },
+      tabs = [];
+    let full = true;
+    const tab = (refuses) =>
+      boot({
+        tabs,
+        localStorage: {
+          getItem: (k) => storage[k] ?? null,
+          setItem(k, v) {
+            if (refuses && full) throw new Error('QuotaExceededError');
+            storage[k] = v;
+            for (const other of tabs) if (other !== tabs[+!refuses]) other.storageEvent(k);
+          },
+          removeItem: (k) => delete storage[k],
+        },
+      });
+    const first = tab(true),
+      second = tab(false),
+      solve = (app, { id, m }) => (app.session([id], { rev: 1 }), app.play(m));
+    solve(first, m1[0]);
+    if (wiped) second.wipe();
+    solve(second, m1[1]);
+    assert.equal(first.added.length, 1, 'the notice stays while something is not saved');
+    full = false;
+    first.session([m1[3].id], { rev: 1 });
+    first.do('hint');
+    assert.equal(first.added.length, 0);
+    // Ce a șters cealaltă filă rămâne șters.
+    const all = [m1[0].id, m1[1].id, ...(wiped ? [] : [old])].sort();
+    assert.deepEqual(Object.keys(JSON.parse(storage.sahT1)).sort(), all);
+    assert.deepEqual(Object.keys(second.context.api.state.results).sort(), all);
+  }
+});
+
+test('a game that could not be saved survives a save of something else in another tab', () => {
+  const full = () => {
+    throw new Error('QuotaExceededError');
+  };
+  const app = boot({ localStorage: { getItem: () => null, setItem: full, removeItem: full } });
+  app.go('joaca');
+  assert(app.context.board.move('e2', 'e4'));
+  app.storageEvent('sahLog');
+  app.go('acasa');
+  app.go('joaca');
+  assert.match(app.elements['#mv'].textContent, /e4/);
+});
+
 // Anunțul e lipit de sus cât ține body. Cu body cât ecranul, el dispare pe un ecran lung derulat.
 test('the notice of a failed save stays on screen in a long page', () => {
   const css = fs.readFileSync('styles.css', 'utf8');

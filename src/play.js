@@ -28,8 +28,10 @@ function createPlay({
     if (typeof saved?.pgn === 'string') {
       if (saved.me === 'b') me = 'b';
       if (LN[saved.lv]) lv = +saved.lv;
-      G.load_pgn(saved.pgn);
-      logged = !!(saved.logged || saved.over);
+      // A damaged save starts a new game. An empty one is a game with all its moves taken back.
+      if (G.load_pgn(saved.pgn) || G.history().length || !saved.pgn)
+        logged = !!(saved.logged || saved.over);
+      else G = new Chess();
       const h = G.history({ verbose: true }).pop();
       if (h) hi = [h.from, h.to];
     }

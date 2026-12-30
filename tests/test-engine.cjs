@@ -214,7 +214,8 @@ console.log('Cooperative scheduling and complete lone-king mating games passed')
 function screen({ Worker, saved = null, clipboard } = {}) {
   const elements = {},
     timers = [],
-    document = {};
+    document = {},
+    state = { game: saved };
   let leave = () => {},
     actions,
     board,
@@ -256,7 +257,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     document,
   )({
     $: (id) => (shown ? element(id) : null),
-    state: { game: saved },
+    state,
     store() {},
     log() {},
     view: () => leave(),
@@ -297,6 +298,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     can: () => board.can(),
     text: () => elements['#msg'].textContent ?? elements['#msg'].innerHTML,
     moves: () => elements['#mv'].innerHTML,
+    saved: () => state.game,
   };
 }
 const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me, lv: 0 });
@@ -351,6 +353,18 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
     console.error(e);
     process.exitCode = 1;
   });
+}
+
+// A damaged save starts a new game, which counts in the journal when it ends.
+// A finished game with all its moves taken back is not damaged, so it does not count again.
+for (const [saved, logged] of [
+  [{ pgn: 'stricat', over: true }, false],
+  [{ pgn: '[SetUp "1"]\n[FEN "x"]\n\n1. e4', over: true }, false],
+  [{ pgn: '', over: false, logged: true }, true],
+]) {
+  const s = screen({ saved });
+  s.move('a2a3');
+  assert.deepEqual(s.saved(), { pgn: '1. a3', me: 'w', lv: 0, over: false, logged });
 }
 
 // Each draw has its own message. Mate comes first, then stalemate, then missing material.

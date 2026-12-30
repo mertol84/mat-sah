@@ -1307,6 +1307,20 @@ test('the parent screen explains the points and the review as they are', () => {
     assert(screen.includes(rule), rule);
 });
 
+test('the titles of a lesson cover equal parts of its series', () => {
+  const app = boot(),
+    lesson = vm.runInContext('TACTICS[0]', app.context);
+  const titles = () => {
+    app.go('lectii');
+    app.do('les', lesson.id);
+    return [...app.elements['#m'].innerHTML.matchAll(/Seria \d+ · ([^<]*)/g)].map((m) => m[1]);
+  };
+  const all = [...lesson.series];
+  assert.deepEqual(titles(), all.flatMap((title) => [title, title]));
+  lesson.series.length = 2;
+  assert.deepEqual(titles(), [...Array(5).fill(all[0]), ...Array(5).fill(all[1])]);
+});
+
 test('the home screen left open shows the new day', () => {
   for (const event of ['visibilitychange', 'focus', 'interval']) {
     const app = open({ sahT1: { [id]: saved(0) }, sahLog: { [TODAY]: 1 } }),

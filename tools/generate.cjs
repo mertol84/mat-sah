@@ -50,14 +50,17 @@ function add(i, f, l, h, d, x = {}) {
   groups[i].push(id);
   seen.add(f);
 }
+const COUNT = 50; // exercises in each lesson
 function generate(i, fn) {
-  for (let j = 0; groups[i].length < 50; j++) {
+  for (let j = 0; groups[i].length < COUNT; j++) {
     if (j > 1000000) throw Error('stuck ' + i + ' ' + groups[i].length);
     fn(j);
   }
   console.log(i, groups[i].length);
 }
-const stage = (i) => Math.floor(groups[i].length / 10);
+// Each title of a lesson covers one stage, with its own kind of positions.
+const stageSize = (i) => COUNT / lessons[i].series.length;
+const stage = (i) => Math.floor(groups[i].length / stageSize(i));
 const name = (c) => Pieces.the[c.toLowerCase()];
 const rays = [
   [1, 0],
@@ -603,9 +606,10 @@ bank.find((p) => p.id === 'sufocat-v2-30').h = 'Dă un șah cu dama. Cum răspun
 bank.find((p) => p.id === 'sufocat-v2-43').h = 'Ia o piesă cu dama. Ce poate face apoi negrul?';
 // Shuffle only the display order after generation, keeping IDs and the
 // positions attached to saved results stable across regeneration.
-for (const group of groups) {
-  for (let start = 0; start < group.length; start += 10) {
-    for (let i = start + 9; i > start; i--) {
+for (const [lesson, group] of groups.entries()) {
+  const size = stageSize(lesson);
+  for (let start = 0; start < group.length; start += size) {
+    for (let i = start + size - 1; i > start; i--) {
       const j = start + rand(i - start + 1);
       [group[i], group[j]] = [group[j], group[i]];
     }

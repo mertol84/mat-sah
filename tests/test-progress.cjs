@@ -1,6 +1,7 @@
 // Regulile progresului, din README.md, ecranul „Pentru părinte” și textele aplicației:
 // 1. Puncte: 10 din prima, fără indiciu; 5 din a doua încercare sau cu indiciu; 0 dacă nu a reușit;
 //    10 pentru fiecare lecție nouă. Reluările nu schimbă punctajul inițial.
+//    Un exercițiu are două șanse: a treia încercare, după o întrerupere, nu mai aduce puncte.
 // 2. Niveluri: Pion 0, Cal 150, Nebun 500, Turn 1200, Damă 2200, Rege 3600.
 // 3. Zile la rând: zilele consecutive cu activitate, până azi sau până ieri. Insigna rămâne câștigată.
 // 4. O greșeală revine la 2 zile după ultima greșeală sau ultimul indiciu. O rezolvare curată
@@ -167,7 +168,7 @@ const expected = (attempts) => {
   const sum = (f) => attempts.reduce((n, a) => n + Number(f(a)), 0);
   const [a] = attempts;
   return {
-    first: !a.ok ? 0 : a.errors || a.hints ? 1 : 2,
+    first: !a.ok || a.errors > 1 ? 0 : a.errors || a.hints ? 1 : 2,
     solved: attempts.some((x) => x.ok),
     mistake,
     errors: sum((x) => x.errors),
@@ -342,6 +343,28 @@ test('the app follows the rules over random days, reloads and clock changes', ()
       }
       check(app, model, where);
     }
+  }
+});
+
+test('leaving before the answer to the second mistake does not buy a paid third attempt', () => {
+  // Aici negrul răspunde după o pauză: atunci poate pleca elevul.
+  const p = m1.find((x) => Object.values(x.x).some(([reply, value]) => reply && value < 1)),
+    [u] = Object.entries(p.x).find(([, [reply, value]]) => reply && value < 1);
+  for (const leave of ['the close button', 'a reload']) {
+    let app = boot();
+    app.session([p.id], { rev: 1 });
+    app.play(u);
+    app.do('retry');
+    // Fără flush: negrul încă nu a răspuns.
+    assert(app.context.board.move(u.slice(0, 2), u.slice(2, 4)));
+    if (leave === 'a reload') app = boot({ storage: app.storage });
+    else app.do('quit');
+    app.session([p.id], { rev: 1 });
+    app.play(p.m);
+    assert(app.elements['#msg'].textContent.startsWith('Bravo!'), leave);
+    assert(app.screen('acasa').includes('>0 din 150 '), leave);
+    assert(app.screen('acasa').includes('Mai bine poimâine'), leave);
+    assert(app.screen('progres').includes('<b>1</b>greșite'), leave);
   }
 });
 

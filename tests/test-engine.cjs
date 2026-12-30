@@ -224,7 +224,8 @@ function screen({ Worker, saved = null, clipboard } = {}) {
   let leave = () => {},
     actions,
     board,
-    shown = true;
+    shown = true,
+    still;
   const element = (id) => {
     // A button of the page by its data-a, if the page has it now and it can take the focus.
     const name = id.match(/^\[data-a="(.*)"\]/)?.[1];
@@ -234,8 +235,9 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     if (row && !elements[row].innerHTML.includes(`"${name}"`)) return null;
     return (elements[id] ??= {
       dataset: { a: name },
-      focus() {
+      focus(options) {
         document.activeElement = this;
+        still = options?.preventScroll;
       },
     });
   };
@@ -286,8 +288,8 @@ function screen({ Worker, saved = null, clipboard } = {}) {
       shown = false;
     },
     // Runs the short timers. The 3 second limit runs only when the test asks for it.
-    settle() {
-      for (let i; (i = timers.findIndex((t) => t.ms < 3000)) >= 0; ) timers.splice(i, 1)[0].f();
+    settle(between = () => {}) {
+      for (let i; (i = timers.findIndex((t) => t.ms < 3000)) >= 0; between()) timers.splice(i, 1)[0].f();
     },
     expire() {
       const i = timers.findIndex((t) => t.ms >= 3000);
@@ -302,6 +304,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
       actions[action](value);
     },
     focus: () => document.activeElement.dataset.a ?? 'board',
+    still: () => still,
     move: (u) => assert(board.move(u.slice(0, 2), u.slice(2, 4)), u),
     can: () => board.can(),
     text: () => elements['#msg'].textContent ?? elements['#msg'].innerHTML,
@@ -348,6 +351,30 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
   s.move('c2c3');
   s.settle();
   assert.equal(sent.length, 2);
+}
+
+// The silent worker breaks while the page computes. The page goes on, it does not start again.
+{
+  let broken,
+    errors = 0;
+  const s = screen({
+    Worker: class {
+      constructor() {
+        broken = this;
+      }
+      postMessage() {}
+      terminate() {}
+    },
+  });
+  s.move('a2a3');
+  s.settle();
+  assert(s.expire());
+  s.settle(() => {
+    broken.onerror();
+    assert(++errors < 1000, 'the page never answers');
+  });
+  assert(errors > 1);
+  assert(s.can());
 }
 
 // The copy of the game can finish after the pupil left the screen.
@@ -412,6 +439,7 @@ for (const [fen, me, move] of [
   const s = screen({ saved: position('8/P6k/8/8/8/8/8/K7 w - - 0 1') });
   s.press('lv:1');
   assert.equal(s.focus(), 'lv:1');
+  assert(s.still(), 'the page does not scroll');
   s.press('tip');
   assert.equal(s.focus(), 'tip');
   s.settle();

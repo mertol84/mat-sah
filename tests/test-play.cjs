@@ -1448,6 +1448,7 @@ const SCREENS = ['acasa', 'lectii', 'deschideri', 'joaca', 'progres', 'parinte']
       assert(b.textContent.includes('Ziua ' + (d.j + 1)));
       assert(b.textContent.endsWith(`${m < k ? d.p.length : m === k ? 1 : 0} din ${d.p.length}`), b.textContent);
       assert.equal(b.textContent.startsWith('✓'), m < k);
+      if (m > k) assert(b.textContent.startsWith(d.j + 1 + 'Ziua'), 'a day to come shows its number');
       assert.equal(b.here, m === k);
       assert.equal(b.html.includes('<svg'), m === k);
     });
@@ -1701,5 +1702,30 @@ for (const [n, text] of [
   s.press('pgn');
   await settle();
   assert.match(s.message(), /1\. e4 e5$/);
+
+  // The saves without a page. The good values of a save stay as they are, and zero is a good value.
+  const kept = { s: 2, first: 2, t: 0, review: false, d: date(), errors: 0, hints: 0, reveals: 0, solves: 1, seconds: 0 };
+  const notices = [];
+  const { state, store } = new Function(
+    'localStorage',
+    'addEventListener',
+    'document',
+    'setTimeout',
+    fs.readFileSync('src/state.js', 'utf8') + ';return { state, store }',
+  )(
+    {
+      getItem: (k) => (k === 'sahT1' ? JSON.stringify({ a: kept, b: { ...kept, first: 1, t: 'x' } }) : null),
+      setItem() {
+        throw Error('full');
+      },
+    },
+    () => {},
+    { createElement: () => ({ setAttribute() {} }), body: { prepend: (notice) => notices.push(notice) } },
+    () => {},
+  );
+  const { t, ...rest } = { ...kept, first: 1 };
+  assert.deepEqual(state.results, { a: kept, b: rest });
+  store('sahT1', {});
+  assert(fs.readFileSync('styles.css', 'utf8').includes(`.${notices[0].className}{`), 'the warning has a style');
   console.log('Robot game, exercises, lessons, screens, report and reset passed');
 })();

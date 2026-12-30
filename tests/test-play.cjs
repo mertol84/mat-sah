@@ -50,6 +50,9 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 360 }),
       setPointerCapture() {},
       focus() {},
+      insertAdjacentHTML() {
+        this.nextElementSibling = { nextElementSibling: {} };
+      },
       querySelector: (s) => ({ animate: () => slides.push(s), setAttribute() {} }),
     }) && Object.defineProperties(own, {
       innerHTML: {
@@ -105,6 +108,7 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
         },
       },
     },
+    queueMicrotask,
     scrollTo: (x, y) => (scrolled = [x, y]),
     matchMedia: () => ({ matches: !motion }),
     now: () => clock,

@@ -2,9 +2,11 @@ const fs = require('node:fs'),
   assert = require('node:assert/strict');
 const { Chess } = require('../vendor/chess.js');
 let calm = false;
-const Board = new Function('matchMedia', fs.readFileSync('src/board.js', 'utf8') + ';return Board')(
-  () => ({ matches: calm }),
-);
+const Board = new Function(
+  'matchMedia',
+  'document',
+  fs.readFileSync('src/board.js', 'utf8') + ';return Board',
+)(() => ({ matches: calm }), { querySelector: () => ({ textContent: '' }) });
 const FILES = 'abcdefgh';
 const SQUARES = new Chess().SQUARES;
 // The place of a square in the 360 x 360 drawing, worked out from its name.
@@ -40,6 +42,9 @@ function table(fen, { flip = false, bad = true } = {}) {
     },
     classList: { add() {} },
     focus() {},
+    insertAdjacentHTML() {
+      this.nextElementSibling = { nextElementSibling: {} };
+    },
     setAttribute: (k, v) => (attributes[k] = v),
     addEventListener: (name, f) => (on[name] = f),
     getBoundingClientRect: () => ({ left: 100, top: 50, width: 720, height: 720 }),

@@ -75,7 +75,7 @@ const OPENINGS = [
       'Nebunul dă înapoi. Dacă negrul îl ia, iei cu pionul h.',
       'Nebunul vede rocada neagră.',
     ],
-    end: 'Caii și nebunii au ieșit. Acum fă rocada mică.',
+    end: 'Caii și nebunii au ieșit. Apoi faci rocada mică.',
   },
   {
     id: 'scotiana',
@@ -91,7 +91,7 @@ const OPENINGS = [
       'Lovești centrul pe loc.',
       'Iei pionul înapoi. Calul stă tare în centru.',
       'Calul apără pionul e4.',
-      'Schimbi caii. Negrul are doi pioni pe coloana c.',
+      'Schimbi caii. Negrul va avea doi pioni pe coloana c.',
       'Calul c3 e legat de rege. Acum nebunul apără pionul e4.',
     ],
     end: 'Centrul e deschis. Ești gata de rocadă.',

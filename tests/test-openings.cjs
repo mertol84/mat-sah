@@ -182,7 +182,7 @@ const FACTS = {
       play(now, 'Bxg3', 'hxg3') && play(end, 'Bxg3', 'hxg3'),
     'Nebunul vede rocada neagră.': ({ now }) => castled(now, 'b') && attacks(now, 'd3', 'h7'),
     'Caii și nebunii au ieșit.': ({ end }) => out(end, 'wn') === 2 && out(end, 'wb') === 2,
-    'Acum fă rocada mică.': ({ end }) => plan(end, 'w', 'O-O'),
+    'Apoi faci rocada mică.': ({ end }) => plan(end, 'w', 'O-O'),
   },
   scotiana: {
     'Schimbi pionii din centru.': ({ end }) =>
@@ -196,7 +196,7 @@ const FACTS = {
     'Calul stă tare în centru.': ({ now }) =>
       has(now, 'wn', 'd4') && !guards(now, 'd4', 'b').some((q) => has(now, 'bp', q)),
     'Schimbi caii.': ({ m, now }) => m.captured === 'n' && plan(now, 'b', 'bxc6'),
-    'Negrul are doi pioni pe coloana c.': ({ now, end }) =>
+    'Negrul va avea doi pioni pe coloana c.': ({ now, end }) =>
       has(end, 'bp', 'c6', 'c7') && has(play(now, 'dxc6'), 'bp', 'c6', 'c7'),
     'Calul c3 e legat de rege.': ({ now }) =>
       pin(now, 'b4', 'c3', 'e1') && !turn(now, 'w').moves({ square: 'c3' }).length,
@@ -209,8 +209,8 @@ const FACTS = {
     'Ataci centrul dintr-o parte': ({ at }) => attacks(at(2), 'c5', 'd4'),
     'Faci loc nebunului c8.': (c) => opens(c, 'c8'),
     'Păzești e5.': ({ now, m }) => attacks(now, m.to, 'e5'),
-    'Dai pionul c pentru pionul din centru.': ({ m, at }) =>
-      m.from === 'c5' && m.to === 'd4' && m.captured === 'p' && has(at(7), 'wn', 'd4'),
+    'Dai pionul c pentru pionul din centru.': ({ m, now }) =>
+      m.from === 'c5' && m.to === 'd4' && m.captured === 'p' && plan(now, 'w', 'Nxd4'),
     'Dacă vine un cal sau un nebun, îl iei.': ({ end }) =>
       ['Ndb5', 'Ncb5', 'Bb5+'].every((san) => play(end, san, 'axb5')),
   },
@@ -240,7 +240,7 @@ const FACTS = {
     'Vrei să joci d5.': ({ line }) => line[3] === 'd5',
     'Dacă albul ia, iei cu pionul.': ({ at }) => !!play(at(4), 'exd5', 'cxd5'),
     'Ataci pionul e4.': ({ now, m }) => has(now, 'wp', 'e4') && attacks(now, m.to, 'e4'),
-    'Schimbi pionul din centru.': ({ m, at }) => m.captured === 'p' && has(at(7), 'wn', 'e4'),
+    'Schimbi pionul din centru.': ({ m, now }) => m.captured === 'p' && plan(now, 'w', 'Nxe4'),
     'Nebunul iese și atacă calul.': ({ was, now }) =>
       has(was, 'bb', 'c8') && has(now, 'wn', 'e4') && attacks(now, 'f5', 'e4'),
     'Rămâne pe diagonală.': ({ now, end }) =>
@@ -469,7 +469,11 @@ for (const o of OPENINGS) {
         );
       const fact = FACTS[o.id]?.[sentence] || FACTS[''][sentence];
       unused.delete(sentence);
-      if (fact) assert(fact({ o, me: o.me, line, ply, at, was, now, m, end }), label + ' is false');
+      const c = { o, me: o.me, line, ply, at, was, now, m, end };
+      if (fact) assert(fact(c), label + ' is false');
+      // A move caption disappears after the move. Unless it speaks of the future, it must be true by then.
+      if (fact && place === 'move' && !/(^| )(apoi|dacă|va|vei|vrei)(?= )/i.test(sentence))
+        assert(fact({ ...c, at: (n) => at(Math.min(n, ply)), end: now }), label + ' is false yet');
       if (fact || seen) claims++;
       else {
         assert(OPINIONS.has(sentence), label + ' needs a check in FACTS or a place in OPINIONS');

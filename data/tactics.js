@@ -11,7 +11,7 @@ const TACTICS = [
     series: [
       'Calul atacă două piese',
       'Șah cu calul',
-      'Șah cu alte piese',
+      'Ce piesă dă șah?',
       'Alege piesa',
       'Atac dublu',
     ],
@@ -45,7 +45,7 @@ const TACTICS = [
     series: [
       'Calul face loc',
       'Șah și atac',
-      'Alte piese dau șah',
+      'Ce piesă dă șah?',
       'Cine face loc?',
       'Fă loc și atacă',
     ],
@@ -108,7 +108,7 @@ const TACTICS = [
     pc: 'r',
     sub: 'Regele închis de pionii lui',
     idea: 'După rocadă, regele stă după pioni. Dacă ei nu au mutat, un turn pe linia 8 dă mat.',
-    series: ['Mat în 1', 'Două atacuri la rând', 'Turnul și dama', 'Iei cu șah', 'Mat în 2'],
+    series: ['Mat în 1', 'Două atacuri la rând', 'Turnuri și dame', 'Iei cu șah', 'Mat în 2'],
     f: '3r2k1/5ppp/8/8/8/8/4RPPP/4R1K1',
     l: ['e2e8', 'd8e8', 'e1e8'],
     cap: [
@@ -143,7 +143,7 @@ const TACTICS = [
     id: 'opozitia',
     n: 'Regele în final',
     pc: 'k',
-    sub: 'Regele merge în fața pionului',
+    sub: 'Regele ajută pionul',
     idea: 'În final, regele e o piesă tare. Întâi merge el, apoi pionul.',
     series: [
       'Pion pe linia 6',
@@ -154,8 +154,8 @@ const TACTICS = [
     ],
     f: '4k3/8/8/2P5/2K5/8/8/8',
     l: ['c4b5', 'e8d7', 'b5b6'],
-    cap: ['Nu muta pionul! Adu regele în fața lui.', 'Mai mergi cu regele. Pe ce câmp intri?'],
-    end: 'Regele din fața pionului îi face drum până la capăt.',
+    cap: ['Nu muta pionul! Întâi mută regele.', 'Mai mergi cu regele. Pe ce câmp intri?'],
+    end: 'Regele de lângă pion îi face drum până la capăt.',
     th: ['opoziție', 'regele merge înainte', 'drumul regelui', 'apără pionul la timp'],
     s: ['Rb5', 'Rd7', 'Rb6'],
   },

@@ -5,8 +5,10 @@ const fs = require('node:fs'),
   assert = require('node:assert/strict');
 const data = (file, name) =>
   vm.runInNewContext(fs.readFileSync('data/' + file, 'utf8') + ';' + name);
-const weekly = data('weeks.js', 'WEEKS').flatMap((w) => w.d.flatMap((d) => d.p));
-const practice = data('practice.js', 'PRACTICE').bank;
+const weeks = data('weeks.js', 'WEEKS');
+const weekly = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
+const { bank: practice, groups } = data('practice.js', 'PRACTICE');
+const lessons = data('tactics.js', 'TACTICS');
 const started = Date.now();
 const done = (text) => console.log(`${text} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
@@ -291,10 +293,22 @@ function mated(n) {
 const mating = (n) => names().filter((u) => after(u, () => mated(n)));
 
 // Material search for the side to move: alpha-beta, then captures until the board is quiet.
+// A draw counts as a loss for White: it is never a won piece.
 const MATE = 1000,
+  DRAW = -500,
   table = new Map();
 const gain = (m) => 10 * (VALUE[Math.abs(B[(m >> 7) & 127])] + (m >> 14)) - Math.abs(B[m & 127]);
+// Two kings with at most one knight or bishop: a draw.
+function bare() {
+  let minor = 0;
+  for (const p of B) {
+    const type = Math.abs(p);
+    if (type === 1 || type === 4 || type === 5 || ((type === 2 || type === 3) && minor++)) return false;
+  }
+  return true;
+}
 function quiet(alpha, beta) {
+  if (Math.abs(balance) <= 3 && bare()) return DRAW * side;
   const check = inCheck();
   let best = -MATE;
   if (!check) {
@@ -316,7 +330,7 @@ function quiet(alpha, beta) {
 function search(depth, alpha, beta) {
   if (!depth) return quiet(alpha, beta);
   const list = legal();
-  if (!list.length) return inCheck() ? -MATE - depth : 0;
+  if (!list.length) return inCheck() ? -MATE - depth : DRAW * side;
   const k = key(),
     known = table.get(k);
   if (known?.depth >= depth) {
@@ -347,8 +361,7 @@ function search(depth, alpha, beta) {
   });
   return best;
 }
-// White's result with Black to move, and whether it is at least `value`.
-const result = (depth) => -search(depth, -Infinity, Infinity);
+// Whether White's result is at least `value`.
 const reaches = (value, depth) =>
   side > 0 ? search(depth, value - 1, value) >= value : -search(depth, -value, 1 - value) >= value;
 
@@ -411,17 +424,6 @@ function pawnWins() {
 }
 done('King and pawn table is ready');
 
-// Safe capture, as the exercises use it: afterwards Black can take no piece and is not stalemated.
-const safeCaptures = (target) =>
-  moves()
-    .filter((m) => square((m >> 7) & 127) === target && B[index(target)] < 0)
-    .map(uci)
-    .filter((u) =>
-      after(
-        u,
-        () => (inCheck() || legal().length > 0) && !legal(true).some((m) => B[(m >> 7) & 127] > 1),
-      ),
-    );
 const stalemate = () => !inCheck() && !legal().length;
 const refutation = (p, [r]) => {
   assert(names().includes(r), p.id + ' illegal reply ' + r);
@@ -434,6 +436,8 @@ const start = (p) => {
 const accepted = (p) => Object.entries({ [p.m]: p.d || [], ...p.alt });
 
 const later = [];
+// Replies that only delay a mate in 5 or 6. The search below does not go that deep.
+const DELAYS = ['b3p3 a6a7 d8e7', 'b3p3 b5b6 d8e7', 'b3p3 a3a4 d8e7', 'b5p3 f5d4 a8a3'];
 const count = { mates: 0, tactics: 0, endings: 0, good: 0, refuted: 0, equal: 0 };
 for (const p of [...weekly, ...practice]) {
   start(p);
@@ -477,6 +481,7 @@ function checkMate(p) {
         });
     });
   let line = 0;
+  assert.equal(p.l.length, 2 * n - 1, p.id + ' answer length');
   const walk = () => {
     if (line === p.l.length)
       return assert(inCheck() && !legal().length, p.id + ' answer is no mate');
@@ -489,9 +494,11 @@ function checkMate(p) {
       // Without an entry the app says "nu e destul", or names the stalemate.
       if (!x) return assert(practice.includes(p) || stalemate(), `${p.id} ${u} has no reply`);
       const at = `${p.id} ${u} code ${x[1]}`;
+      assert(!DELAYS.includes(`${p.id} ${u} ${x[0]}`), at + ': only delays the mate');
       if (x[1] === 0)
         after(refutation(p, x), () => {
-          assert(!mateIn(Math.max(1, n - 1)), at + ': Black does not escape');
+          // Slower than the exercise is still a mate: look one move further, up to three.
+          assert(!mateIn(Math.min(n + 1, 3)), at + ': Black does not escape');
           count.refuted++;
         });
       else if (x[1] === 1) {
@@ -509,47 +516,55 @@ function checkTactic(p) {
     target = p.l[2].slice(2),
     pinned = p.th === 'legare';
   const answers = Object.fromEntries(accepted(p));
-  for (const m of moves()) {
-    const u = uci(m),
-      piece = B[m & 127];
+  const wins = (a) => after(a, () => reaches(base + 2, 3));
+  for (const u of names())
     after(u, () => {
       const replies = names();
-      if (practice.includes(p) && (pinned ? piece === 1 : inCheck())) {
-        const works =
-          replies.length > 0 &&
-          legal().every((r) => !B[(r >> 7) & 127]) &&
-          replies.every((r) => after(r, () => safeCaptures(target).length));
-        assert.equal(u in answers, !!works, `${p.id} ${u} does the task: ${!!works}`);
+      if (practice.includes(p)) {
+        // The task is done by a check, or by a pawn attack on the pinned piece, when every reply
+        // loses the named piece, also after it moves. The app must accept all these captures.
+        const attack = pinned
+          ? B[index(u.slice(2))] === 1 && sees(u.slice(2, 4), target)
+          : inCheck();
+        const works = replies.map((r) => {
+          const at = r.slice(0, 2) === target ? r.slice(2) : target;
+          return [r, after(r, () => names().filter((a) => a.slice(2, 4) === at && wins(a)))];
+        });
+        const does = attack && replies.length > 0 && works.every(([, captures]) => captures.length);
+        assert.equal(u in answers, does, `${p.id} ${u} does the task: ${does}`);
+        const flat = (list = []) => list.map(([r, c]) => r + ' ' + [...c].sort());
+        if (does) same(flat(answers[u]), flat(works), `${p.id} ${u} captures`);
+        return;
       }
       if (!answers[u]) return;
       // The weekly exercises store only the best defences; the others must lose a piece too.
       const stored = answers[u].map(([r]) => r);
-      if (practice.includes(p)) same(stored, replies, `${p.id} ${u} replies`);
       for (const r of replies.filter((r) => !stored.includes(r)))
         after(r, () => assert(reaches(base + 2, 4), `${p.id} ${u} ${r} wins no piece`));
       for (const [r, captures] of answers[u])
         after(r, () => {
-          const at = captures[0].slice(2),
-            wins = (a) => after(a, () => reaches(base + 2, 3));
-          const good = practice.includes(p)
-            ? safeCaptures(at)
-            : names().filter((a) => a.slice(2) === at && wins(a));
+          // A capture of any piece that wins one does the task.
+          const good = names().filter((a) => B[index(a.slice(2))] < -1 && wins(a));
           same(captures, good, `${p.id} ${u} ${r} captures`);
-          for (const a of captures) assert(wins(a), `${p.id} ${u} ${r} ${a} wins no piece`);
         });
     });
-  }
   if (weekly.includes(p)) {
     for (const u of names().filter((u) => !answers[u])) {
       const x = p.x[u];
       after(u, () => {
         if (!x) return assert(stalemate(), `${p.id} ${u} has no reply`);
+        if (x[1] === 1) {
+          // A good move, not the best one: it wins a piece, but the task names the queen.
+          assert(p.task && reaches(base + 2, 4) && !reaches(base + 5, 4), `${p.id} ${u} code 1`);
+          refutation(p, x);
+          count.good++;
+          return;
+        }
         assert.equal(x[1], 0, `${p.id} ${u}`);
-        // Black escapes when White can win no piece. Search deeper only while it looks won.
+        // Black escapes when no search finds a won piece.
         after(refutation(p, x), () => {
-          const depths = [3, 4, 5, 6, 7];
           assert(
-            depths.some((d) => !reaches(base + 3, d)),
+            [2, 3, 4].every((d) => !reaches(base + 2, d)),
             `${p.id} ${u} ${x[0]}: Black does not escape`,
           );
           count.refuted++;
@@ -558,13 +573,9 @@ function checkTactic(p) {
     }
     return;
   }
-  // Code 3: the move forces mate or wins at least as much as the answer, but skips the task.
-  const best = Math.min(
-    after(p.m, () => result(4)),
-    900,
-  );
-  const equal = names().filter((u) => !answers[u] && after(u, () => reaches(best, 4)));
-  same(Object.keys(p.x || {}), equal, p.id + ' equally strong first moves');
+  // Code 3: the move forces mate or wins a piece, but skips the task.
+  const equal = names().filter((u) => !answers[u] && after(u, () => reaches(base + 2, 4)));
+  same(Object.keys(p.x), equal, p.id + ' other strong first moves');
   for (const u of equal) assert.equal(p.x[u][1], 3, p.id + u);
   count.equal += equal.length;
 }
@@ -595,7 +606,7 @@ function checkEnding(p) {
 }
 done(
   `${count.mates} mates, ${count.tactics} tactics and ${count.endings} endings are right; ` +
-    `${count.refuted} replies refute, ${count.good} moves are good, ${count.equal} are as strong`,
+    `${count.refuted} replies refute, ${count.good} moves are good, ${count.equal} win without doing the task`,
 );
 
 // Code 2, "mat, dar mai târziu": find a forced mate that is longer than the exercise.
@@ -809,8 +820,8 @@ const HINTS = {
   'Dama dă șah și atacă o piesă fără paznic.': (u, p) =>
     fork(u, 'Q', to(p.l[2])) && !attacked(index(to(p.l[2])), -1),
   'Ia un pion cu șah. Apoi dai doar șahuri.': (u, p) => takes(u) === 'p' && allChecks(p, u),
-  'Regele merge în fața pionului, față în față cu regele negru.': (u) =>
-    to(u)[1] > find('P')[0][1] && index(find('k')[0]) - index(to(u)) === 32,
+  'Pune regele față în față cu regele negru. Pionul așteaptă.': (u) =>
+    by(u) === 'K' && index(find('k')[0]) - index(to(u)) === 32,
   'Dama dă șah și mai atacă ceva pe coloană.': (u, p) =>
     fork(u, 'Q', to(p.l[2])) && sameFile(to(u), to(p.l[2])),
   'Calul dă șah. Pe ce coloană vine apoi turnul?': (u) =>
@@ -869,18 +880,18 @@ const HINTS = {
     by(u) === 'Q' && takes(u) === 'p' && secondBy(p, u, (a) => by(a) === 'N'),
   'Pionul e în pericol. Pe unde vine regele tău?': (u) =>
     by(u) === 'K' && after(u, () => !attacked(index(find('P')[0]), -1)),
+  'Dă un șah cu dama. Cum răspunde negrul?': (u) => by(u) === 'Q' && check(u),
+  'Ia o piesă cu dama. Ce poate face apoi negrul?': (u) => by(u) === 'Q' && takes(u) !== ' ',
 };
 // The practice hints share a few texts, with other squares and pieces.
-// A hint that leads to one move is checked on the answer `p.m`; other accepted moves need no hint.
 const LETTER = { calul: 'N', nebunul: 'B', turnul: 'R', dama: 'Q', turn: 'R', damă: 'Q' };
 const TEMPLATES = [
   [
     /^De unde atacă (\S+) de pe (..) și regele, și (\S+)\?$/,
     ([, piece, from, other]) =>
       (u, p) =>
-        on(from) === LETTER[piece] &&
-        p.m.slice(0, 2) === from &&
-        fork(p.m, LETTER[piece], to(p.l[2])) &&
+        u.slice(0, 2) === from &&
+        fork(u, LETTER[piece], to(p.l[2])) &&
         on(to(p.l[2])) === LETTER[other].toLowerCase(),
   ],
   [
@@ -897,10 +908,18 @@ const TEMPLATES = [
     /^Dă șah cu (\S+) de pe (..)\. Ce poate lua (\S+) acum\?$/,
     ([, piece, from, other]) =>
       (u, p) =>
-        on(from) === LETTER[piece] &&
-        p.m.slice(0, 2) === from &&
-        check(p.m) &&
-        by(p.l[2]) === LETTER[other],
+        u.slice(0, 2) === from &&
+        by(u) === LETTER[piece] &&
+        check(u) &&
+        (p.alt?.[u] || p.d).every(([r, answers]) =>
+          after(u, () => after(r, () => answers.some((a) => by(a) === LETTER[other]))),
+        ),
+  ],
+  [
+    /^Caută toate șahurile\. După care câștigi (\S+) de pe (..)\?$/,
+    ([, piece, target]) =>
+      (u, p) =>
+        check(u) && target === to(p.l[2]) && on(target) === LETTER[piece].toLowerCase(),
   ],
   [
     /^Vezi linia de la (..) la (..)\. Dă șah cu (\S+) din partea cealaltă\.$/,
@@ -908,20 +927,34 @@ const TEMPLATES = [
       (u, p) =>
         on(king) === 'k' &&
         behind === to(p.l[2]) &&
-        by(p.m) === LETTER[piece] &&
-        check(p.m) &&
-        after(p.m, () => !sees(to(p.m), behind) && sees(to(p.m), behind, [king])),
+        by(u) === LETTER[piece] &&
+        check(u) &&
+        after(u, () => !sees(to(u), behind) && sees(to(u), behind, [king])),
   ],
   [
     /^Calul de pe (..) apără (..)\. Atrage-l cu un șah de (\S+)!$/,
     ([, knight, guarded, piece]) =>
-      (u, p) =>
+      (u) =>
         on(knight) === 'n' &&
         sees(knight, guarded) &&
-        by(p.m) === LETTER[piece] &&
-        check(p.m) &&
-        sees(knight, to(p.m)) &&
-        mateOn(p.m, guarded),
+        by(u) === LETTER[piece] &&
+        check(u) &&
+        sees(knight, to(u)) &&
+        mateOn(u, guarded),
+  ],
+  [
+    /^Calul de pe (..) apără (..)\. Fă-l să plece de acolo!$/,
+    ([, knight, guarded]) =>
+      (u) =>
+        on(knight) === 'n' &&
+        sees(knight, guarded) &&
+        every(u, (r) => on(knight) === ' ' && !sees(to(r), guarded)),
+  ],
+  [
+    /^Calul de pe (..) apără (..)\. Caută toate șahurile!$/,
+    ([, knight, guarded]) =>
+      (u) =>
+        on(knight) === 'n' && sees(knight, guarded) && check(u),
   ],
   [
     /^Pionii închid regele\. Cum ajunge (\S+) pe ultima linie\?$/,
@@ -935,7 +968,9 @@ const TEMPLATES = [
     /^Vezi coloana piesei de pe (..)\. Cine dă al doilea șah\?$/,
     ([, from]) =>
       (u) =>
-        by(from) !== ' ' && check(u) && every(u, () => mating(1).length > 0),
+        u.slice(0, 2) === from &&
+        check(u) &&
+        every(u, () => mating(1).some((m) => sameFile(m, from))),
   ],
   [
     /^Regele de pe (..) e închis\. Cum dai șah cu calul\?$/,
@@ -946,8 +981,8 @@ const TEMPLATES = [
   [
     /^Dă șah cu dama pe un câmp apărat de calul de pe (..)\.$/,
     ([, knight]) =>
-      (u, p) =>
-        on(knight) === 'N' && by(p.m) === 'Q' && check(p.m) && sees(knight, to(p.m)),
+      (u) =>
+        on(knight) === 'N' && by(u) === 'Q' && check(u) && sees(knight, to(u)),
   ],
   [
     /^Fă un pas într-o parte\. Pe unde trece pionul de pe (..)\?$/,
@@ -962,12 +997,11 @@ const TEMPLATES = [
         on(pawn) === 'P' && by(u) === 'K',
   ],
   [
-    // No refused king move may be ahead of the pawn and at least as near its file.
+    // Only one king move may be on the pawn's file, ahead of it.
     /^Treci cu regele în fața pionului de pe (..)\.$/,
     ([, pawn]) =>
       (u) => {
-        const off = (s) => Math.abs(s.charCodeAt(0) - pawn.charCodeAt(0));
-        const ahead = (m) => by(m) === 'K' && to(m)[1] > pawn[1] && off(to(m)) <= off(to(u));
+        const ahead = (m) => by(m) === 'K' && sameFile(to(m), pawn) && to(m)[1] > pawn[1];
         return on(pawn) === 'P' && String(names().filter(ahead)) === u;
       },
   ],
@@ -981,25 +1015,226 @@ for (const p of [...weekly, ...practice]) {
   for (const [u] of accepted(p)) if (!test(u, p)) falseHints.push(`${p.id} ${u}: ${p.h}`);
 }
 assert.deepEqual(falseHints, []);
-// Theme names, shown after the answer. The hints above prove the others.
+// The king lesson ends with the king next to the pawn, so its texts must not say "in front of".
+const lesson = lessons.find((L) => L.id === 'opozitia');
+load(lesson.f);
+if (!sameFile(to(lesson.l[2]), find('P')[0]))
+  assert(!/(în|din) fața/.test([lesson.sub, ...lesson.cap, lesson.end]), lesson.id);
+// Series titles: each one stands above ten exercises and must be true for all of them.
+// A black piece between a white line piece and the king.
+const pinned = (s) =>
+  [...find('B'), ...find('R'), ...find('Q')].some(
+    (a) => !sees(a, find('k')[0]) && sees(a, s) && sees(a, find('k')[0], [s]),
+  );
+const skewer = (u, target) =>
+  after(u, () => inCheck() && !sees(to(u), target) && sees(to(u), target, find('k')));
+const checks = () => names().filter(check);
+const mateBy = (u, pieces) => every(u, () => mating(1).every((m) => pieces.includes(by(m))));
+const pawnRank = (rank) => () => find('P')[0][1] === rank;
+const TITLES = {
+  furculita: {
+    'Calul atacă două piese': (u, p) => fork(u, 'N', to(p.l[2])),
+    'Șah cu calul': (u) => by(u) === 'N' && check(u),
+    'Ce piesă dă șah?': (u) => check(u),
+    'Alege piesa': () => new Set(names().map(by)).size > 2,
+    'Atac dublu': (u, p) => fork(u, by(u), to(p.l[2])),
+  },
+  legare: {
+    'Calul legat': (u, p) => on(to(p.l[2])) === 'n' && pinned(to(p.l[2])),
+    'Vezi linia': (u, p) => pinned(to(p.l[2])),
+    'Ce piesă e legată?': (u, p) => pinned(to(p.l[2])),
+    'Alege pionul': (u) => by(u) === 'P' && find('P').length > 1,
+    'Ia piesa legată': (u, p) => pinned(to(p.l[2])),
+  },
+  descoperit: {
+    'Calul face loc': (u, p) => by(u) === 'N' && opens(u, to(p.l[2])),
+    'Șah și atac': (u, p) => opens(u, to(p.l[2])),
+    'Ce piesă dă șah?': (u) => check(u),
+    'Cine face loc?': (u, p) => opens(u, to(p.l[2])),
+    'Fă loc și atacă': (u, p) => opens(u, to(p.l[2])),
+  },
+  frigare: {
+    'Șah prin rege': (u, p) => skewer(u, to(p.l[2])),
+    'Ce e după rege?': (u, p) => skewer(u, to(p.l[2])),
+    'Linii și diagonale': (u, p) => skewer(u, to(p.l[2])),
+    'Alege linia': (u, p) => skewer(u, to(p.l[2])),
+    'Ia piesa din spate': (u, p) => skewer(u, to(p.l[2])),
+  },
+  aparator: {
+    'Cine apără câmpul?': (u, p) => sees(p.l[1].slice(0, 2), to(p.l[2])),
+    'Atrage calul': (u) => every(u, (r) => by(r) === ' ' && to(r) === to(u)),
+    'Dai o piesă cu șah': (u) => check(u) && attacked(index(to(u)), -1),
+    'Caută și alte șahuri': () => checks().length > 1,
+    'Scapă de paznic': (u, p) => on(p.l[1].slice(0, 2)) === 'n' && sees(p.l[1].slice(0, 2), to(p.l[2])),
+  },
+  ultima: {
+    'Mat în 1': (u) => mating(1).includes(u),
+    'Două atacuri la rând': (u) => check(u) && every(u, () => mating(1).length > 0),
+    'Turnuri și dame': (u) => 'QR'.includes(by(u)) && mateBy(u, 'QR'),
+    'Iei cu șah': (u) => takes(u) !== ' ' && check(u),
+    'Mat în 2': (u) => !mating(1).length && every(u, () => mating(1).length > 0),
+  },
+  sufocat: {
+    'Mat cu calul': (u) => by(u) === 'N' && mating(1).includes(u),
+    'Dai dama': (u) => by(u) === 'Q' && every(u, (r) => to(r) === to(u)),
+    'Capcana de la margine': () => /[ah]|[18]$/.test(find('k')[0]),
+    'Caută săritura': (u) => ends(u, 'N'),
+    'Închide regele': (u) => mateBy(u, 'N'),
+  },
+  opozitia: Object.fromEntries([6, 5, 4, 3, 2].map((n) => ['Pion pe linia ' + n, pawnRank('' + n)])),
+};
+const falseTitles = [];
+lessons.forEach((L, i) =>
+  groups[i].forEach((id, n) => {
+    const title = L.series[Math.floor(n / 10)],
+      p = practice.find((q) => q.id === id);
+    const test = TITLES[L.id][title];
+    assert(test, `${L.id}: no check for the title "${title}"`);
+    start(p);
+    if (!test(p.m, p)) falseTitles.push(`${id}: ${title}`);
+  }),
+);
+assert.deepEqual(falseTitles, []);
+// Theme names, shown after the answer.
 const THEMES = {
   furculiță: (u, p) => fork(u, by(u), to(p.l[2])),
   'atac dublu': (u, p) => fork(u, by(u), to(p.l[2])),
   'atac descoperit': (u, p) => opens(u, to(p.l[2])),
   'atac prin rege': (u, p) =>
     after(u, () => sees(to(u), to(p.l[2]), find('k')) && !sees(to(u), to(p.l[2]))),
-  sacrificiu: (u) => attacked(index(to(u)), -1),
+  sacrificiu: (u) => after(u, () => names().some((r) => to(r) === to(u))),
   'mutare liniștită': (u) => !check(u),
   'mat sufocat': (u, p) => mates(u, p, (m) => by(m) === 'N'),
   'ultima linie': (u, p) =>
     mates(u, p, (m) => 'QR'.includes(by(m)) && to(m)[1] === '8' && find('k')[0][1] === '8'),
+  legare: (u, p) => after(u, () => pinned(p.l[1].slice(0, 2)) || pinned(to(p.l[2]))),
+  opoziție: (u) => by(u) === 'K' && index(find('k')[0]) - index(to(u)) === 32,
+  'regele merge înainte': (u) => by(u) === 'K' && to(u)[1] > u[1],
+  'drumul regelui': (u, p) => by(u) === 'K' && by(p.l[0]) === 'K' && p.l[2].startsWith(to(u)),
+  // The king guards the pawn; after another king move the black king can attack it.
+  'apără pionul la timp': (u) => {
+    const pawn = find('P')[0],
+      lost = () => names().some((r) => after(r, () => sees(find('k')[0], pawn)));
+    return (
+      after(u, () => sees(to(u), pawn)) &&
+      names().some((o) => o !== u && by(o) === 'K' && after(o, lost))
+    );
+  },
+  // Without the rook or without the knight it is no mate.
+  'mat cu turnul și calul': (u) =>
+    every(u, () =>
+      mating(1).every((m) =>
+        after(m, () =>
+          ['R', 'N'].every((letter) => {
+            const i = index(find(letter)[0]),
+              piece = B[i];
+            put(i, 0);
+            const mate = inCheck() && !legal().length;
+            put(i, piece);
+            return !mate;
+          }),
+        ),
+      ),
+    ),
+  // The guard of the mate square leaves it.
+  'îndepărtarea apărătorului': (u, p) => {
+    const [, reply, last] = p.l,
+      guards = (s) => sees(s, to(last));
+    return guards(reply.slice(0, 2)) && after(u, () => after(reply, () => !guards(to(reply))));
+  },
+  'șah și câștig de damă': (u, p) =>
+    check(u) && after(u, () => after(p.l[1], () => takes(p.l[2]) === 'q')),
+  'regele și pionul': (u, p) => p.f.replace(/[^a-z]/gi, '').length === 3 && find('P').length === 1,
 };
 const mates = (u, p, test) =>
   p.k === 'm1' ? test(u) : every(u, () => mating(1).every((m) => test(m)));
 const falseThemes = [];
 for (const p of [...weekly, ...practice]) {
   start(p);
-  if (THEMES[p.th] && !THEMES[p.th](p.m, p)) falseThemes.push(p.id + ' ' + p.th);
+  assert(!p.th || THEMES[p.th], `${p.id}: no check for the theme "${p.th}"`);
+  if (p.th && !THEMES[p.th](p.m, p)) falseThemes.push(p.id + ' ' + p.th);
 }
 assert.deepEqual(falseThemes, []);
-done('Hints and theme names are true');
+// Day titles. The first three exercises of a day in week 1 are a warm-up.
+const DAYS = {
+  Scara: (p) =>
+    p.k === 'm1' ||
+    ('QR'.includes(by(p.m)) &&
+      every(p.m, () => mating(1).some((m) => 'QR'.includes(by(m)) && m.slice(0, 2) !== to(p.m)))),
+  'Ultima linie': (p) => THEMES['ultima linie'](p.m, p),
+  'Dama și ajutorul ei': (p) => mates(p.m, p, (m) => by(m) === 'Q'),
+  Sacrificiul: (p) => p.k === 'm1' || THEMES.sacrificiu(p.m),
+  'De toate': () => true,
+  Concurs: () => true,
+};
+const falseDays = [];
+weeks.forEach((w, i) => {
+  assert.equal(w.n, 'Săptămâna ' + (i + 1));
+  for (const d of w.d) {
+    // Without a title the app shows "Mat, tactică și final".
+    const kinds = new Set(d.p.map((p) => p.k[0]));
+    if (!d.n && kinds.size < 3) falseDays.push(d.p[0].id + ' mate, tactic and ending');
+    assert(!d.n || DAYS[d.n], `no check for the day title "${d.n}"`);
+    for (const p of d.p) {
+      start(p);
+      if (d.n && !DAYS[d.n](p)) falseDays.push(p.id + ' ' + d.n);
+    }
+  }
+});
+assert.deepEqual(falseDays, []);
+done('Hints, titles and theme names are true');
+
+// The task sentence, the answer line and its Romanian text.
+const ROMANIAN = { P: '', N: 'C', B: 'N', R: 'T', Q: 'D', K: 'R' };
+function san(u) {
+  const piece = by(u).toUpperCase(),
+    takes = on(to(u)) !== ' ' || (piece === 'P' && u[0] !== u[2]);
+  let from = piece === 'P' && takes ? u[0] : '';
+  if (piece !== 'P') {
+    const twins = names().filter((o) => o !== u && to(o) === to(u) && by(o) === by(u));
+    if (twins.length)
+      from = twins.every((o) => o[0] !== u[0])
+        ? u[0]
+        : twins.every((o) => o[1] !== u[1])
+          ? u[1]
+          : u.slice(0, 2);
+  }
+  const end = after(u, () => (!inCheck() ? '' : legal().length ? '+' : '#'));
+  return ROMANIAN[piece] + from + (takes ? 'x' : '') + to(u) + (u[4] ? '=D' : '') + end;
+}
+const falseTexts = [];
+for (const p of [...weekly, ...practice, ...lessons]) {
+  start(p);
+  const texts = [],
+    walk = (i) => {
+      if (i === p.l.length) return;
+      texts.push(san(p.l[i]));
+      after(p.l[i], () => walk(i + 1));
+    };
+  walk(0);
+  if (String(texts) !== String(p.s)) falseTexts.push(`${p.id}: ${p.s} is ${texts}`);
+  if (lessons.includes(p)) continue;
+  // The answer starts with the main move and follows the branches the app plays.
+  let branch = p.d;
+  if (p.l[0] !== p.m) falseTexts.push(`${p.id}: the answer starts with ${p.l[0]}`);
+  for (let i = 1; p.k > 'm1' && i < p.l.length; i += 2) {
+    const reply = branch.find(([r]) => r === p.l[i]),
+      next = reply?.[1]?.map((a) => [].concat(a)).filter(([a]) => a === p.l[i + 1]);
+    // The last move of a mate is free: the walk above has shown the mate.
+    if (!reply || next?.length === 0)
+      falseTexts.push(`${p.id}: the app does not play ${p.l[i]} ${p.l[i + 1]}`);
+    branch = next?.map(([, r]) => [r]) || [];
+  }
+  const target = p.k === 't' && to(p.l[2]);
+  const task =
+    p.k !== 't' || (weekly.includes(p) && !p.task)
+      ? undefined
+      : weekly.includes(p)
+        ? on(target) === 'q' && 'Câștigă dama neagră'
+        : p.th === 'legare'
+          ? 'Atacă piesa legată cu un pion și câștig-o'
+          : 'nbrq'.includes(on(target)) && 'Dă șah și câștigă piesa de pe ' + target;
+  if (p.task !== task) falseTexts.push(`${p.id}: the task is "${p.task}", not "${task}"`);
+}
+assert.deepEqual(falseTexts, []);
+done('Tasks and answers are true');

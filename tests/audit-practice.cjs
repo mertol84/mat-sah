@@ -89,7 +89,8 @@ function won(g) {
   );
 }
 // Search from the board, without using the generator or its stored branches.
-// The tactic requires a safe capture on the named square after every reply.
+// A safe capture on the named square after every reply makes a first move right. The data also
+// accepts captures that only win material; tests/verify-exercises.cjs checks the exact list.
 function checkCompleteness(p) {
   const g = game(p.f),
     pins = p.th === 'legare',
@@ -119,18 +120,14 @@ function checkCompleteness(p) {
           ok = !reply.captured && wins.length > 0;
           if (saved[first] && ok) {
             const answers = saved[first].find(([u]) => u === reply.from + reply.to)[1];
-            assert.deepEqual(
-              new Set(answers),
-              new Set(wins.map((m) => m.from + m.to)),
-              p.id + ' ' + first,
-            );
+            for (const m of wins) assert(answers.includes(m.from + m.to), p.id + ' ' + first);
           }
         }
         g.undo();
         return ok;
       });
     g.undo();
-    assert.equal(Boolean(saved[first]), forced, p.id + ' ' + first);
+    if (p.k === 'm2' || forced) assert.equal(Boolean(saved[first]), forced, p.id + ' ' + first);
   }
 }
 let branches = 0,

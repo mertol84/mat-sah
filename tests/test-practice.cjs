@@ -299,7 +299,7 @@ for (const [id, first, quiet, capture] of [
       });
   console.log(walks, 'lines have true hints and messages');
 }
-// A move as strong as the answer that does not do the task is no mistake and takes no chance.
+// A move that wins a piece but does not do the task is no mistake and takes no chance.
 {
   let equal = 0;
   for (const q of Object.values(P))
@@ -318,7 +318,7 @@ for (const [id, first, quiet, capture] of [
       equal++;
     }
   assert(equal > 0);
-  console.log(equal, 'equally strong moves are not counted as mistakes');
+  console.log(equal, 'moves that skip the task are not counted as mistakes');
 }
 // The answer line names the theme only for the lesson move: 1. c5a5 b7a6 2. a5a6 is no smothered mate.
 {

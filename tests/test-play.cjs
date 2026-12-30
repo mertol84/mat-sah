@@ -53,7 +53,14 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
       insertAdjacentHTML() {
         this.nextElementSibling = { nextElementSibling: {} };
       },
-      querySelector: (s) => ({ animate: () => slides.push(s), setAttribute() {} }),
+      // A piece of the board. A dragged piece gets its new place in the drawing.
+      querySelector: (s) => ({
+        animate: () => slides.push(s),
+        setAttribute(k, v) {
+          const place = new RegExp(`(data-p="${s.slice(8, -1)}"[^>]* ${k}=")[^"]*`);
+          html = html.replace(place, (_, start) => start + v);
+        },
+      }),
     }) && Object.defineProperties(own, {
       innerHTML: {
         get: () => html,
@@ -750,6 +757,15 @@ for (const [fen, me, u, before] of [
   s.move('a7b8');
   assert.equal(s.button('promote:q'), null, 'no choice for an illegal move');
 }
+// "Renunță" puts the pawn back on its square, after a drag and after two taps.
+for (const way of ['drag', 'move']) {
+  const s = from('8/P6k/8/8/8/8/8/K7 w - - 0 1'),
+    drawing = s.find('#bd').innerHTML;
+  s[way]('a7a8');
+  assert.notEqual(s.find('#bd').innerHTML, drawing);
+  s.press('promote:cancel');
+  assert.equal(s.find('#bd').innerHTML, drawing, way + ': the board is as before the move');
+}
 // The end of the game.
 for (const [fen, u, text, mood, sound] of [
   ['7k/8/6K1/8/8/8/8/R7 w - - 0 1', 'a1a8', /Ai câștigat!$/, 'good', true],
@@ -1247,8 +1263,7 @@ for (const list of LISTS)
     assert(s.message().startsWith(L.end) || L.end.startsWith(s.message()), L.id);
     if (list !== TACTICS) {
       const played = G.history().map((san, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + roman(san));
-      const checks = (text) => text.replace(/[+#]/g, '');
-      assert(checks(s.message()).endsWith(checks(` Toate mutările: ${played.join(' ')}`)), L.id);
+      assert(s.message().endsWith(` Toate mutările: ${played.join(' ')}`), `${L.id}: ${s.message()}`);
     }
     assert.equal(s.mood(), 'good');
     assert.equal(parseFloat(s.find('#pg').style.width), 100);
@@ -1768,12 +1783,12 @@ for (const [n, text] of [
   // The saves without a page. The good values of a save stay as they are, and zero is a good value.
   const kept = { s: 2, first: 2, t: 0, review: false, d: date(), errors: 0, hints: 0, reveals: 0, solves: 1, seconds: 0 };
   const notices = [];
-  const { state, store } = new Function(
+  const { state, save } = new Function(
     'localStorage',
     'addEventListener',
     'document',
     'setTimeout',
-    fs.readFileSync('src/state.js', 'utf8') + ';return { state, store }',
+    fs.readFileSync('src/state.js', 'utf8') + ';return { state, save }',
   )(
     {
       getItem: (k) => (k === 'sahT1' ? JSON.stringify({ a: kept, b: { ...kept, first: 1, t: 'x' } }) : null),
@@ -1787,7 +1802,7 @@ for (const [n, text] of [
   );
   const { t, ...rest } = { ...kept, first: 1 };
   assert.deepEqual(state.results, { a: kept, b: rest });
-  store('sahT1', {});
+  save('results');
   assert(fs.readFileSync('styles.css', 'utf8').includes(`.${notices[0].className}{`), 'the warning has a style');
   console.log('Robot game, exercises, lessons, screens, report and reset passed');
 })();

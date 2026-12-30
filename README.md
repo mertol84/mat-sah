@@ -31,9 +31,9 @@ Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/ve
 | `src/state.js` | Progresul salvat în browser și verificarea lui |
 | `src/progress.js` | Regulile rezultatelor: puncte, reluări, raportul pentru părinte |
 | `src/board.js` | Numele pieselor și tabla pe care se mută |
-| `src/game.js` | Regulile partidei cu robotul, fără pagină |
+| `src/game.js` | Regulile partidei cu robotul, fără pagină. Remiza și mutările lecțiilor sunt tot aici |
 | `src/training.js` | Rezolvarea exercițiilor |
-| `src/lessons.js` | Lecțiile și maturile de bază |
+| `src/lessons.js` | Lecțiile, seriile de exerciții și maturile de bază |
 | `src/parent.js` | Ecranul pentru părinte |
 | `src/robot.js` | Legătura cu motorul de șah, în Worker sau în pagină |
 | `src/play.js` | Ecranul partidei cu robotul |
@@ -43,7 +43,7 @@ Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/ve
 | `data/tactics.js` | Lecțiile de tactică |
 | `data/practice.js` | Exercițiile generate pentru lecțiile de tactică |
 | `data/openings.js` | Deschiderile |
-| `data/endings.js` | Maturile de bază și finalurile de pioni |
+| `data/endings.js` | Maturile de bază, cu apărarea regelui singur, și finalurile de pioni |
 | `vendor/chess.js` | Biblioteca de reguli de șah |
 | `tools/generate.cjs` | Generatorul de exerciții |
 | `tools/benchmark-elo.cjs` | Măsurarea Elo a robotului, cu Stockfish |

@@ -196,6 +196,15 @@ test('both sides of a robot game are read', async () => {
   assert.deepEqual(await app.click('lv:1'), [], 'nothing moved, nothing is read');
 });
 
+test('a move taken back is read with the move that is now the last', async () => {
+  const app = start('#joaca');
+  await app.play('e2', 'e4');
+  const reply = (await app.reply()).find((t) => / de pe /.test(t));
+  await app.play('a2', 'a3');
+  await app.reply();
+  assert.deepEqual(await app.click('undo'), ['Înapoi. Ultima mutare: ' + reply]);
+});
+
 test('captures, checks, castling and promotion are read', async () => {
   const app = start('#acasa');
   const said = async (fen, ...moves) => {

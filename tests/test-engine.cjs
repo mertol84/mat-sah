@@ -252,6 +252,8 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     'navigator',
     'document',
     'Pieces',
+    'load',
+    'KEYS',
     ['game', 'robot', 'play'].map((name) => read(`src/${name}.js`)).join('\n') +
       ';return createPlay',
   )(
@@ -265,6 +267,8 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     { clipboard },
     document,
     new Function(read('src/board.js') + ';return Pieces')(),
+    () => null,
+    {},
   )({
     $: (id) => (shown ? element(id) : null),
     state,
@@ -351,6 +355,46 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
   s.move('c2c3');
   s.settle();
   assert.equal(sent.length, 2);
+}
+
+// A worker that is always late costs two waits. One that is late now and then stays in use.
+for (const [late, waits, asked] of [
+  ['yyyyyy', 2, 2],
+  ['ynynyn', 3, 6],
+]) {
+  const sent = [];
+  let worker,
+    expired = 0;
+  const s = screen({
+    Worker: class {
+      constructor() {
+        worker = this;
+      }
+      postMessage(q) {
+        sent.push(q);
+      }
+      terminate() {}
+    },
+  });
+  ['a2a3', 'b2b3', 'c2c3', 'd2d3', 'e2e3', 'f2f3'].forEach((m, i) => {
+    const before = sent.length;
+    s.move(m);
+    s.settle();
+    if (sent.length > before) {
+      const { id, fen } = sent.at(-1);
+      const [{ from, to }] = new Chess(fen).moves({ verbose: true });
+      const answer = () => worker.onmessage({ data: { id, from, to, promotion: 'q' } });
+      if (late[i] === 'n') answer();
+      else {
+        assert(s.expire());
+        expired++;
+        s.settle();
+        answer();
+      }
+    }
+    assert(s.can(), m);
+  });
+  assert.deepEqual([expired, sent.length], [waits, asked], late);
 }
 
 // The silent worker breaks while the page computes. The page goes on, it does not start again.

@@ -42,42 +42,44 @@ Nu a apărut nicio mutare ilegală și nicio excepție. Timpul pe mutare vine nu
 | 1 | 231 | 214 | 17 | 92,6% |
 | 2 | 231 | 216 | 15 | 93,5% |
 
-Pragul de 90% este atins, cel suplimentar de 95% nu. Rata include și schimbări care nu modifică purtarea aplicației, deci nu pot fi observate. Cea mai slabă acoperire o are `src/ai.js`: 76,2% și 85,7%. Toate cele 121 de teste trec. Pașii din Chrome adăugați în `.github/workflows/test.yml` trec local, dar nu au rulat încă pe GitHub; publicarea depinde acum de ei.
+Pragul de 90% este atins, cel suplimentar de 95% nu. Rata include și schimbări care nu modifică purtarea aplicației, deci nu pot fi observate. Cea mai slabă acoperire o are `src/ai.js`: 76,2% și 85,7%. Toate cele 121 de teste trec. Pașii din Chrome adăugați în `.github/workflows/test.yml` trec local și pe GitHub; publicarea depinde acum de ei.
+
+### Punctele deschise, închise pe ramura `fix/qa-open-items`
+
+Tabelul de note de mai sus nu s-a schimbat: nimic nu a fost notat din nou după aceste corecturi. Toate cele 127 de teste trec. Un Chrome real a deschis toate cele șase ecrane, a jucat două mutări cu răspuns și a păstrat partida după reîncărcare, fără erori.
+
+| Punct | Remediere |
+|---|---|
+| `sahOpt` cu tabla `"length"` sau `"__proto__"` | O tablă care nu este un număr întreg devine tabla implicită |
+| „1.5 șanse” | Numărătorile fracționare sunt ignorate la pornire |
+| Avertismentul de salvare rămânea până la reîncărcare | Ce nu s-a salvat se încearcă din nou la salvarea următoare. Avertismentul dispare când totul este salvat |
+| Partida cu mutări stricate revenea la „Ușor” | Își păstrează nivelul și culoarea |
+| Un Worker mereu lent întârzia fiecare mutare | După două răspunsuri întârziate la rând, robotul calculează în pagină până la reîncărcare |
+| Robotul putea răspunde de două ori după o filă adormită | Înainte să mute, robotul compară partida cu cea salvată. Dacă diferă, o preia și nu mută |
+| Meniul acoperea ecranul la 568x320 | Pe ecrane joase, late de 560–859 px, meniul are un singur rând și nu mai acoperă tabla. De la 860 px, meniul lateral se derulează; la 896x414, „Părinte” nu putea fi apăsat |
+| „14 zile” în două locuri | Numărul apare numai în `src/app.js` |
+| Mărimea seriei în comentariul din `data/tactics.js` | Comentariul nu mai repetă numărul |
+| Harta din README | Testul respinge și rândurile duble; trei descrieri au fost completate |
+| Cele cinci teste care lipseau | Adăugate. Testele pentru tablă și meniu au fost verificate stricând linia pe care o apără |
+| `h8=Q` în lecția `patrat-negru` | Corectat în `h8=Q+`. Din 1.544 de mutări scrise în texte, era singura greșită |
+
+Răspunsul dublu al robotului a fost reprodus numai în teste. În Chrome real nu a apărut în două încercări, nici înainte de corectură.
+
+`src/ai.js` nu s-a schimbat, dar are teste noi pentru finaluri cu pioni și pentru matul într-o mutare fără timp. Măsurat cu 160 de greșeli puse pe eșantion, rata a crescut de la 79,4% la 83,1% pe eșantionul folosit la scrierea testelor și de la 78,1% la 79,4% pe unul nefolosit. Cifrele nu se compară direct cu cele din tabelul de mai sus, care are alte eșantioane.
+
+### Lăsate așa, cu motiv
+
+- **Două file care salvează în aceeași clipă.** Cealaltă filă află de salvare în cel mult 5 ms. Recitirea înainte de scriere nu ajută, pentru că întoarce tot valoarea veche.
+- **Listele de niveluri din unelte.** Numele vin deja din `RobotGame.LEVELS`; se repetă numai indicii.
+- **Tipurile de exerciții.** Listele au texte diferite pentru același cod, deci nu sunt o copie.
 
 ### Rămase deschise
 
-**Progres** (ambele cer o valoare salvată pe care aplicația nu o scrie)
-
-- `sahOpt` cu tabla `"length"` sau `"__proto__"` desenează toate câmpurile într-o singură culoare, până se alege o tablă.
-- Un număr fracționar de greșeli în `sahPending` afișează „1.5 șanse”.
-
-**Comportamente cunoscute, nenumărate ca probleme**
-
-- Dacă două file termină exerciții diferite aproape în aceeași clipă, un rezultat se poate pierde.
-- Avertismentul că salvarea nu merge rămâne până la reîncărcarea paginii, chiar dacă salvarea merge din nou.
-- O partidă salvată, ale cărei mutări nu sunt text, revine la nivelul „Ușor”.
-- Un Worker care răspunde mereu după 3 secunde produce o așteptare la fiecare mutare.
-- Dacă fila care deține partida este ascunsă mai mult de 10 secunde, robotul poate răspunde de două ori.
-- Pe ecrane de 320x568 și 360x640, butoanele de nivel și de joc nou cer derulare. La 568x320, meniul acoperă o parte din ecran.
-
-**Organizarea codului**
-
-- „14 zile” apare în `src/app.js` și în `styles.css`.
-- Listele de niveluri se repetă în `tools/benchmark-elo.cjs` și `tools/self-play.cjs`, iar tipurile de exerciții în `src/app.js`, `TrainingSession.TASKS` și generator.
-- Mărimea seriei (5) apare în `src/lessons.js` și într-un comentariu din `data/tactics.js`.
-- Testul hărții din README verifică doar numele fișierelor.
-
-**Teste care lipsesc**
-
-- Anularea unei promovări trebuie să redeseneze tabla.
-- Tabla trebuie să aibă clasa `bd`, care îi dă mărimea.
-- Cititorul de ecran trebuie să spună „Înapoi” după o mutare luată înapoi.
-- Fără Worker, căutarea trebuie să își reia porția de timp, altfel robotul joacă mai slab.
-- Un meniu redesenat trebuie să păstreze focalizarea pe primul buton.
-
-**Texte**
-
-- În `data/endings.js`, lecția `patrat-negru`, mutarea `h8=Q` dă șah și ar trebui scrisă `h8=Q+`.
+- Când spațiul de salvare este plin și sunt deschise două file, o salvare din a doua filă poate șterge progresul nesalvat al primei, iar avertismentul poate dispărea. Găsit la citirea codului, nereprodus.
+- Pe ecrane de 320x568 și 360x640, butoanele de nivel și de joc nou cer derulare. Ecranele culcate mai înguste de 560 px păstrează aranjarea veche.
+- Aranjarea pe ecrane joase nu are test automat.
+- Două greșeli puse în `src/ai.js` pot schimba jocul și nu sunt observate de teste: pionul liber de pe coloanele g și h (linia 79) și semnul scorului la 32 de semimutări (linia 476).
+- Testul hărții din README nu verifică dacă descrierile sunt adevărate.
 
 **Neverificat:** Firefox, Safari, telefoane reale, un cititor de ecran real, schimbarea reală a orei, un disc cu adevărat plin, `benchmark-elo.cjs`, nouă din cele 11 lecții de finaluri într-un Chrome real și dacă un copil înțelege textele.
 

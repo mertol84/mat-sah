@@ -21,10 +21,11 @@ const middle = (q, flip) => corner(q, flip).map((v) => v + 22.5);
 function table(fen, { flip = false, bad = true } = {}) {
   const on = {},
     attributes = {},
+    classes = [],
     moves = [],
     slides = [],
     G = fen ? new Chess(fen) : new Chess();
-  const t = { G, moves, slides, attributes, refused: 0, open: true, capture: true, canAnimate: true };
+  const t = { G, moves, slides, attributes, classes, refused: 0, open: true, capture: true, canAnimate: true };
   let pieces = [];
   const el = {
     set innerHTML(html) {
@@ -40,7 +41,7 @@ function table(fen, { flip = false, bad = true } = {}) {
         },
       );
     },
-    classList: { add() {} },
+    classList: { add: (c) => classes.push(c) },
     focus() {},
     insertAdjacentHTML() {
       this.nextElementSibling = { nextElementSibling: {} };
@@ -300,6 +301,10 @@ for (const flip of [false, true]) {
   t.board.set(new Chess('4k3/8/8/8/8/8/8/4K3 w - - 0 1'));
   t.drag('f3');
 }
+
+// The style sheet gives the board its size through the class.
+assert(table().classes.includes('bd'));
+assert.match(fs.readFileSync('styles.css', 'utf8'), /^\.bd\{[^}]*width:100%/m);
 
 // Keyboard: arrows move the cursor on the screen, Enter and Space choose.
 for (const flip of [false, true]) {

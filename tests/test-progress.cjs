@@ -64,6 +64,9 @@ const boot = ({
       if (!/^<button[^>]* disabled/.test(this.html)) context.document.focused = [this, options];
     },
     closest() {},
+    remove() {
+      added.splice(added.indexOf(this), 1);
+    },
     blur() {
       context.document.focused = undefined;
     },
@@ -556,6 +559,25 @@ test('a mistake with a corrupt date still comes back', () => {
   }
 });
 
+test('a saved count that is not a whole number is dropped, and a time may have a fraction', async () => {
+  const today = day(at(2026, 5, 10, 12)),
+    [ex] = vm.runInContext('TACTICS[0].ex', base.context),
+    broken = { errors: 1.5, hints: 1.5, reveals: 1.5, solves: 1.5 },
+    app = boot({
+      storage: {
+        sahT1: json({ [ex]: { s: 2, d: today, t: 2.5, seconds: 2.5, ...broken } }),
+        sahPending: json({ [id]: { errors: 0.5, hints: 1 } }),
+        sahLog: json({ [today]: 1.5 }),
+      },
+    });
+  app.session([id], { rev: 1 });
+  assert(app.elements['#pips'].textContent.endsWith(' 2 șanse'), app.elements['#pips'].textContent);
+  assert(app.screen('progres').includes('Azi: 0 lucruri făcute'));
+  const report = await app.report();
+  assert(report.includes('Greșeli 0 · Indicii 0 · Soluții cerute 0\nTimp mediu pe rezolvare 3 s'));
+  assert(report.includes('(în curs: greșeli 0 · indicii 1)'));
+});
+
 test('unknown ids give no points and stay saved', () => {
   const app = boot({
     storage: {
@@ -572,8 +594,13 @@ test('unknown ids give no points and stay saved', () => {
 });
 
 test('a broken board colour falls back to the first one', () => {
-  const app = boot({ storage: { sahOpt: '{"board":7}' } });
-  assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'));
+  for (const board of [7, -1, 1.5, 'x', 'length', '__proto__', [1], null]) {
+    const app = boot({ storage: { sahOpt: json({ board }) } }),
+      where = json(board);
+    assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'), where);
+    assert.equal(app.colours['--lt'], '#f4f5f6', where);
+    assert.equal(app.colours['--dk'], '#b3bac1', where);
+  }
 });
 
 test('the home screen offers only a game that can continue', () => {
@@ -876,6 +903,39 @@ test('a failed save is announced once and does not stop play', () => {
   app.session([id], { rev: 1 });
   app.play(m1[0].m);
   assert.equal(app.added.length, 0);
+});
+
+test('the notice of a failed save goes away only when everything is saved', () => {
+  const storage = {};
+  let refused = ['sahT1'];
+  const localStorage = {
+    getItem: (k) => storage[k] ?? null,
+    setItem(k, v) {
+      if (refused.includes(k)) throw new Error('QuotaExceededError');
+      storage[k] = v;
+    },
+    removeItem: (k) => delete storage[k],
+  };
+  const app = boot({ localStorage }),
+    notices = () => (app.flush(), app.added.map((notice) => notice.textContent)),
+    shown = ['Nu pot salva progresul, spune unui părinte.'];
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  assert(storage.sahLog, 'a smaller value is saved');
+  assert.deepEqual(notices(), shown, 'the result is not saved yet');
+  // Orice salvare o încearcă iar și pe cea care nu a mers.
+  refused = [];
+  app.session([m1[1].id], { rev: 1 });
+  app.do('hint');
+  assert.deepEqual(notices(), []);
+  assert(boot({ localStorage }).screen('acasa').includes('>10 din 150 '));
+  refused = ['sahPending'];
+  app.do('hint');
+  assert.deepEqual(notices(), shown, 'a later failure shows it again');
+  refused = [];
+  app.wipe();
+  assert.deepEqual(notices(), [], 'after deleting there is nothing left to save');
+  assert(boot({ localStorage }).screen('acasa').includes('>0 din 150 '));
 });
 
 // Anunțul e lipit de sus cât ține body. Cu body cât ecranul, el dispare pe un ecran lung derulat.
@@ -1399,6 +1459,11 @@ test('a menu left open shows the work of another tab and keeps the focus and the
   app.storage.sahT1 = json({});
   app.storageEvent('sahT1');
   assert.equal(document.activeElement.textContent, 'Scara');
+  // Primul buton din pagină își păstrează focusul ca oricare altul.
+  document.querySelectorAll('button')[0].focus();
+  app.storage.sahLog = json({ [TODAY]: 2 });
+  app.storageEvent('sahLog');
+  assert.match(document.activeElement.html ?? '', /data-go="acasa"/, 'the first button keeps the focus');
 });
 
 test('an open exercise, lesson, game or parent page is not drawn again', () => {
@@ -1468,17 +1533,59 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     assert(answer(second));
     once(first, second);
   });
-  await t.test('a tab that stopped for a while and answers late does not count the game again', () => {
+  await t.test('a tab that slept takes the game as the other one played it', () => {
+    // Adoarme fila care a mutat, înainte sau după ce și-a întrebat robotul, ori cealaltă, care așteaptă.
+    for (const [asleep, asked] of [
+      [0, false],
+      [0, true],
+      [1, false],
+    ]) {
+      const tabs = start({ pgn: '1. e4 e5', me: 'w', lv: 0 }),
+        sleeper = tabs[asleep],
+        awake = tabs[1 - asleep];
+      tabs[1].go('joaca');
+      assert(tabs[0].context.board.move('g1', 'f3'));
+      if (asked) sleeper.flush(200);
+      tabs.splice(asleep, 1);
+      awake.flush(10000);
+      answer(awake);
+      assert(awake.context.board.move('a2', 'a3'));
+      answer(awake);
+      const played = awake.storage.sahJoc;
+      assert.match(played, /3\. a3 \S+"/);
+      // Ceasul ei pornește din nou înainte să afle ce s-a salvat.
+      sleeper.flush(10000);
+      answer(sleeper);
+      assert.equal(sleeper.storage.sahJoc, played);
+      const moves = (tab) => tab.elements['#mv'].textContent;
+      assert.equal(moves(sleeper), moves(awake));
+      assert(sleeper.context.board.move('h2', 'h3'), 'the game goes on here too');
+    }
+  });
+  await t.test('a tab that slept does not count the finished game again', () => {
     const tabs = moved(),
       [first, second] = tabs;
     first.flush(200);
     tabs.shift();
     second.flush(10000);
-    second.flush(200);
-    // A doua filă răspunde între cele două salvări ale primei.
-    tabs[0] = { storageEvent: (key) => (second.storageEvent(key), answer(second)) };
+    assert(answer(second));
     assert(answer(first));
     once(first, second);
+  });
+  await t.test('the robot answers when the game of another tab cannot be saved over', () => {
+    const old = json({ ...GAME, tab: 5 }),
+      app = boot({
+        localStorage: {
+          getItem: (k) => (k === 'sahJoc' ? old : null),
+          setItem() {
+            throw new Error('QuotaExceededError');
+          },
+        },
+      });
+    app.go('joaca');
+    assert(app.context.board.move('g2', 'g4'));
+    for (let i = 0; i < 300; i++) app.flush(200);
+    assert.match(app.elements['#msg'].textContent, /Robotul a câștigat/);
   });
   await t.test('the tab that changes the level', () => {
     const [first, second] = moved();

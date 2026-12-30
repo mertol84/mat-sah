@@ -140,6 +140,9 @@ for (const e of ENDINGS) {
 }
 
 for (const o of PAWNS) {
+  // Finalul lecției arată mutările așa cum sunt scrise, cu + și #.
+  const line = new Chess(o.f + ' w - - 0 1');
+  for (const x of o.m.split(' ')) assert.equal(line.move(x)?.san, x, `${o.id}: ${x}`);
   listed(o, 'pion:');
   api.actions().pion(o.id);
   opened(o);

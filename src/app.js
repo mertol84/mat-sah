@@ -308,6 +308,7 @@
         // Rezultatele din versiunea veche nu spun a câta încercare a fost.
         known = ids.filter((i) => R[i] && !R[i].o),
         f = (n) => known.filter((i) => Progress.first(R[i]) == n).length,
+        days = Array.from({ length: 14 }, (_, i) => ago(i)).reverse(),
         B = [
           ['p', 'Prima problemă', ids.some((i) => R[i])],
           ['n', '10 din prima', ids.filter((i) => Progress.atFirst(R[i])).length >= 10],
@@ -327,7 +328,7 @@
      return `<p style="margin:12px 0 4px;display:flex;justify-content:space-between"><b>${n}</b><span>${a.length ? g + ' din ' + a.length : 'încă nimic'}</span></p><div class="bar"><i style="width:${a.length ? (g / a.length) * 100 : 0}%"></i></div>`;
    },
  ).join('')}</section>
- <section><h2>14 zile</h2><div class="days">${[...Array(14)].map((_, i) => `<i class="${state.activity[ago(13 - i)] ? 'on' : ''}" title="${ago(13 - i)}: ${state.activity[ago(13 - i)] || 0}"></i>`).join('')}</div><p class="dim">Azi: ${nr(state.activity[ago(0)] || 0, 'lucru făcut', 'lucruri făcute')}</p><h2 style="margin-top:24px">Insigne</h2><div class="badges">${B.map((b) => `<div class="${b[2] ? '' : 'no'}">${pc(b[0])}<b>${b[1]}</b><br>${b[2] ? 'O ai' : 'Încă nu'}</div>`).join('')}</div></section></div>`,
+ <section><h2>${nr(days.length, 'zi', 'zile')}</h2><div class="days">${days.map((d) => `<i class="${state.activity[d] ? 'on' : ''}" title="${d}: ${state.activity[d] || 0}"></i>`).join('')}</div><p class="dim">Azi: ${nr(state.activity[ago(0)] || 0, 'lucru făcut', 'lucruri făcute')}</p><h2 style="margin-top:24px">Insigne</h2><div class="badges">${B.map((b) => `<div class="${b[2] ? '' : 'no'}">${pc(b[0])}<b>${b[1]}</b><br>${b[2] ? 'O ai' : 'Încă nu'}</div>`).join('')}</div></section></div>`,
       );
     },
     parinte() {

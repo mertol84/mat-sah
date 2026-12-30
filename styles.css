@@ -156,7 +156,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0}
 .end>svg{width:150px;height:150px;background:var(--mint);border-radius:28px;margin-bottom:14px}
 .end .r{justify-content:center;margin-top:22px}
 .end .stats{margin-top:20px}
-.days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;max-width:520px;margin:8px 0 4px}
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;max-width:520px;margin:8px 0 4px}
 .days i{aspect-ratio:1;border-radius:5px;background:var(--rule)}
 .days .on{background:var(--leaf)}
 .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:18px;margin:12px 0 26px}

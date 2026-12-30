@@ -85,7 +85,7 @@ Nu schimba `id`-ul unei lecții existente, pentru că progresul copilului este s
 
 ## Publicare
 
-Orice push sau merge pe `main` ajunge la utilizatori dacă testele trec. Dacă testele eșuează, rămâne publicată versiunea veche.
+Orice push sau merge pe `main` ajunge la utilizatori dacă testele trec. Dacă testele eșuează, rămâne publicată versiunea veche. Se publică numai cel mai nou commit de pe `main`: o rulare mai veche, terminată mai târziu, nu îl înlocuiește.
 
 Browserul păstrează fișierele în cache 10 minute. De aceea, adresele din `index.html` se termină cu `?v=dev`, iar la publicare `dev` este înlocuit cu identificatorul commitului. Nu modifica `?v=dev` manual. Un fișier nou, încărcat din `index.html`, are nevoie de același final.
 

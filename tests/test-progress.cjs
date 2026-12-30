@@ -663,6 +663,9 @@ test('two open tabs continue the same robot game', () => {
   second.go('acasa');
   first.do('new', 'b');
   assert.equal(second.context.document.title, 'Acasă – Antrenament de șah');
+  // Robotul albului mută doar în fila în care partida e deschisă.
+  for (let i = 0; i < 300; i++) second.flush();
+  assert.equal(first.saved('sahJoc').pgn, '');
   second.go('joaca');
   second.do('lv', '2');
   assert.deepEqual([second.saved('sahJoc').me, second.saved('sahJoc').pgn], ['b', '']);
@@ -684,6 +687,18 @@ test('two open tabs count the chances of an exercise together', () => {
   }
 });
 
+test('a mistake made before the results are deleted in another tab still counts', () => {
+  const storage = {},
+    tabs = [],
+    app = boot({ storage, tabs });
+  app.session([id], { rev: 1 });
+  app.play(wrongMove(m1[0]));
+  boot({ storage, tabs }).wipe();
+  app.do('retry');
+  app.play(m1[0].m);
+  assert(app.screen('acasa').includes('>5 din 150 '));
+});
+
 test('storage cleared in another tab clears this one', () => {
   const app = boot();
   app.session([id], { rev: 1 });
@@ -691,6 +706,13 @@ test('storage cleared in another tab clears this one', () => {
   for (const k in app.storage) delete app.storage[k];
   app.storageEvent(null);
   assert(app.screen('acasa').includes('>0 din 150 '));
+  app.storage.sahJoc = json({ pgn: '1. e4 e5', me: 'w', lv: 0 });
+  app.storageEvent('sahJoc');
+  app.go('joaca');
+  assert.match(app.elements['#mv'].textContent, /e4/);
+  delete app.storage.sahJoc;
+  app.storageEvent(null);
+  assert.doesNotMatch(app.elements['#mv'].textContent, /e4/);
 });
 
 test('a failed save is announced once and does not stop play', () => {
@@ -891,6 +913,14 @@ test('a missed exercise counts as done in its day, but not in its lesson', () =>
   assert(home.includes('Ai făcut 1 din 7'));
   assert(home.includes(`Ziua 1 ${first.n} 1 din 7`));
   assert(text(app.screen('lectii')).includes(`1 din ${lesson.ex.length} făcute`));
+});
+
+test('a finished lesson opens again at its first unsolved exercise', () => {
+  const { id: lesson, ex } = TACTICS[0],
+    sahT1 = { ...all(ex, saved(1)), [ex[2]]: saved(0) },
+    app = open({ sahT1 });
+  app.session(ex, { lesson });
+  assert.equal(app.elements['#pn'].textContent, `3 din ${ex.length}`);
 });
 
 test('the review opens only the exercises that are due', () => {

@@ -109,7 +109,7 @@ class ParentScreen {
     }
     try {
       for (const name in RESULTS) localStorage.setItem(KEYS[name], '{}');
-      localStorage.removeItem('mat2s1');
+      localStorage.removeItem(OLD_RESULTS);
     } catch (e) {
       // Mesajul de mai jos spune ce a rămas.
     }

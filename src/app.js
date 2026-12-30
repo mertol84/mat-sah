@@ -23,12 +23,7 @@
   });
   const line = (h) => h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ');
   [...OPENINGS, ...PAWNS].forEach((o) => {
-    const g = new Chess(o.f && fen(o.f));
-    o.s = o.m.split(' ');
-    o.l = o.s.map((x) => {
-      const m = g.move(x);
-      return m.from + m.to;
-    });
+    addMoves(o, o.f && fen(o.f));
     o.cap = o.f ? o.t : o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
     o.end += ` Toate mutările: ${line(o.s.map(ro))}`;
   });
@@ -75,15 +70,19 @@
       .map((d) => Date.parse(d) / 864e5)
       .some((d, i, days) => days[i + 2] === d + 2);
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    reviewDates = () => ({ today: ago(0), cutoff: ago(Progress.REVIEW_DAYS) }),
-    due = () => {
-      const { today, cutoff } = reviewDates();
+    // `ahead`: peste câte zile.
+    reviewDates = (ahead = 0) => ({
+      today: ago(-ahead),
+      cutoff: ago(Progress.REVIEW_DAYS - ahead),
+    }),
+    due = (ahead) => {
+      const { today, cutoff } = reviewDates(ahead);
       return ids.filter((i) => Progress.due(state.results[i], today, cutoff));
     },
     // Ziua în care revine prima greșeală, când nu e niciuna de refăcut azi.
     nextReview = () => {
       let n = 1;
-      while (!todo().some((i) => state.results[i].d <= ago(Progress.REVIEW_DAYS - n))) n++;
+      while (!due(n).length) n++;
       return ['mâine', 'poimâine'][n - 1] ?? 'peste ' + nr(n, 'zi', 'zile');
     };
   const cnt = (day) => day.p.filter((p) => state.results[p.id]).length,
@@ -417,7 +416,15 @@
     },
     setActions,
   });
+  // RobotGame replaces a damaged save. It replays the game here once, because a long one takes time.
+  const readGame = () => {
+    if (!state.game || state.game.over) return;
+    const game = new RobotGame(state.game);
+    Object.assign(state.game, game.loaded ? { over: game.over } : game.save());
+  };
+  readGame();
   addEventListener('storage', ({ key }) => {
+    readGame();
     theme();
     if (key === KEYS.game || key === null) play.sync();
     refresh();

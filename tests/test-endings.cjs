@@ -137,6 +137,12 @@ for (const o of PAWNS) {
   }
   for (let i = +(o.me === 'b'); i < o.l.length; i += 2) {
     assert.equal(text(), o.t[i >> 1], o.id);
+    // Orice altă mutare legală e respinsă, iar piesa se întoarce.
+    for (const m of new Chess(context.shown.G.fen()).moves({ verbose: true })) {
+      if (m.from + m.to === o.l[i].slice(0, 4)) continue;
+      play(m.from + m.to);
+      assert.equal(text(), 'Nu încă. ' + o.t[i >> 1], o.id);
+    }
     play(o.l[i]);
     if (i + 1 < o.l.length)
       assert.equal(text(), `Bravo! ${o.me === 'b' ? 'Albul' : 'Negrul'} mută...`);

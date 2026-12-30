@@ -92,18 +92,21 @@ const Board = (el, o) => {
           X = x * 45,
           Y = y * 45,
           p = G.get(q),
-          d = (x + y) % 2;
+          d = (x + y) % 2,
+          lit = q == S.sel || S.hi.includes(q) || q == S.mark;
         s += `<rect x="${X}" y="${Y}" width="45" height="45" fill="var(--${d ? 'dk' : 'lt'})"/>`;
-        if (q == S.sel || S.hi.includes(q) || q == S.mark)
-          s += `<rect x="${X}" y="${Y}" width="45" height="45" fill="#f0dc94" opacity="${q == S.sel || q == S.mark ? 0.95 : 0.6}"/>`;
+        if (lit)
+          s +=
+            `<rect x="${X}" y="${Y}" width="45" height="45" fill="#f0dc94" opacity="${q == S.sel || q == S.mark ? 0.95 : 0.6}"/>` +
+            `<path d="M${X + 1} ${Y + 11}v-10h10m23 0h10v10m0 23v10h-10m-23 0h-10v-10" fill="none" stroke="#2a2c30" stroke-width="2"/>`;
         if (ck && p && p.type == 'k' && p.color == ck)
-          s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e0877f" opacity=".65"/>`;
+          s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e0877f" fill-opacity=".65" stroke="#7a1010" stroke-width="2"/>`;
         if (x == 0) s += `<text x="${X + 2.5}" y="${Y + 11}">${q[1]}</text>`;
         if (y == 7) s += `<text x="${X + 42.5}" y="${Y + 42.5}" text-anchor="end">${q[0]}</text>`;
         if (L.includes(q))
           s += p
-            ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#2a2c30" stroke-opacity=".45" stroke-width="4"/>`
-            : `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="7" fill="#2a2c30" opacity=".4"/>`;
+            ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#2a2c30" stroke-opacity=".8" stroke-width="4"/>`
+            : `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="7" fill="#2a2c30" opacity=".8"/>`;
         if (S.kb && q == S.cur)
           s += `<rect x="${X + 2}" y="${Y + 2}" width="41" height="41" fill="none" stroke="#2a2c30" stroke-width="3"/>`;
         if (p)

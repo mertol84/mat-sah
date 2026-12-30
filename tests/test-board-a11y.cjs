@@ -293,3 +293,75 @@ test('the cursor shows for keyboard focus and not after a tap', async () => {
   app.blur();
   assert.equal(app.bd().innerHTML, plain, 'leaving the board hides it');
 });
+
+// Contrast WCAG 2.
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const lum = (c) =>
+  c
+    .map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+const over = (top, under, opacity) => top.map((v, i) => v * opacity + under[i] * (1 - opacity));
+
+test('marks reach 3:1 on every board colour', () => {
+  for (const board of [0, 1, 2]) {
+    const app = start('#acasa', { sahOpt: { board } });
+    // Pe fiecare câmp: culoarea lui, semnele desenate deasupra și literele.
+    const squares = (fen, state) => {
+      const el = app.node();
+      const S = app.board(el, { can: () => true });
+      S.set(new Chess(fen));
+      Object.assign(S, state);
+      S.draw();
+      const out = {};
+      let ground, q;
+      for (const [, tag, a] of el.innerHTML.matchAll(/<(rect|circle|path|text)([^>]*)>/g)) {
+        const at = (k) => a.match(new RegExp(`(?:^| )${k}="([^"]*)"`))?.[1];
+        const fill = at('fill');
+        if (fill?.startsWith('var')) {
+          ground = rgb(app.theme[fill.slice(4, -1)]);
+          q = 'abcdefgh'[at('x') / 45] + (8 - at('y') / 45);
+          out[q] = { ground, marks: [], letters: [] };
+          continue;
+        }
+        const paint = (k) =>
+          at(k)?.[0] === '#' &&
+          over(rgb(at(k)), out[q].ground, +(at('opacity') ?? at(k + '-opacity') ?? 1));
+        if (tag === 'text') out[q].letters.push(ratio(rgb(fill ?? '#2a2c30'), ground));
+        else {
+          out[q].marks.push(...['fill', 'stroke'].map(paint).filter(Boolean));
+          if (tag === 'rect' && fill !== 'none') ground = paint('fill');
+        }
+      }
+      return out;
+    };
+    const check = (name, fen, state, on) => {
+      const all = squares(fen, state);
+      for (const [q, { ground, marks }] of Object.entries(all)) {
+        const best = Math.max(0, ...marks.map((c) => ratio(c, ground)));
+        if (on.includes(q))
+          assert(best >= 3, `board ${board}, ${name} on ${q}: ${best.toFixed(2)}`);
+      }
+    };
+    // Câte un câmp alb și unul negru pentru fiecare semn.
+    const quiet = '4k3/8/8/8/8/8/8/4K3 w - - 0 1';
+    check('last move', quiet, { hi: ['d4', 'd5'] }, ['d4', 'd5']);
+    check('marked piece', quiet, { mark: 'd4' }, ['d4']);
+    check('marked piece', quiet, { mark: 'd5' }, ['d5']);
+    check('cursor', quiet, { kb: 1, cur: 'd4' }, ['d4']);
+    check('cursor', quiet, { kb: 1, cur: 'd5' }, ['d5']);
+    // Dama d4: mutări pe d5 și e5, capturi pe d6 și c5; piesa aleasă pe negru, apoi pe alb.
+    check(
+      'targets',
+      '4k3/8/3p4/2p5/3Q4/8/8/4K3 w - - 0 1',
+      { sel: 'd4' },
+      'd4 d5 e5 d6 c5'.split(' '),
+    );
+    check('selection', '4k3/8/8/3Q4/8/8/8/4K3 w - - 0 1', { sel: 'd5' }, ['d5']);
+    check('check', '4k3/8/8/8/8/8/8/r3K3 w - - 0 1', {}, ['e1']);
+    check('check', '4k3/8/8/8/8/8/4K3/4r3 w - - 0 1', {}, ['e2']);
+  }
+});

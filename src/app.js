@@ -191,7 +191,7 @@
       };
       view(
         'acasa',
-        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
+        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ` : ''}${nr(l.next ? l.next[2] : l.x, 'punct', 'puncte')}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
  <section class="hero"><div>${
    n
      ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length}` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Mai departe' : 'Începe'}</button>`
@@ -297,7 +297,7 @@
         ];
       view(
         'progres',
-        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${l.x} puncte${l.next ? `. ${l.next[0]} vine la ${l.next[2]}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
+        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${nr(l.x, 'punct', 'puncte')}${l.next ? `. ${l.next[0]} vine la ${l.next[2]}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
  <div class="stats"><p><b>${f(2)}</b>din prima</p><p><b>${f(1)}</b>din a doua sau cu ajutor</p><p><b>${f(0)}</b>greșite</p></div>
  <div class="cols"><section><h2>Pe feluri</h2><p class="dim">Din prima, din câte ai făcut</p>${K.map(
    ([n, t]) => {

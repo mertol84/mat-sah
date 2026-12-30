@@ -227,7 +227,7 @@ for (const d of D[1].d) for (const p of d.p) R[p.id] = { s: 2 };
 assert.equal(nextDay(), null);
 go('acasa');
 assert(elements['#m'].innerHTML.includes('Toate zilele sunt făcute!'));
-const [, have, goal] = elements['#m'].innerHTML.match(/(\d+) din (\d+) puncte/);
+const [, have, goal] = elements['#m'].innerHTML.match(/(\d+) din (\d+) de puncte/);
 for (const screen of ['acasa', 'progres']) {
   go(screen);
   const [, barWidth] = elements['#m'].innerHTML.match(/class="bar"[^>]*><i style="width:([\d.]+)%/);

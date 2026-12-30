@@ -49,7 +49,7 @@ if (process.argv[2] === '--estimate') {
   console.log(estimate(matches));
   process.exit(0);
 }
-const [file, pairArg = '6', parallelArg = '4', elo = '1320', levels = '012', offset = '0'] =
+const [file, pairArg = '6', parallelArg = '4', elo = '1320', levels = '0123456789', offset = '0'] =
   process.argv.slice(2);
 if (!Number.isInteger(+offset) || +offset < 0 || !Number.isInteger(+pairArg) || +pairArg < 1)
   throw Error('Invalid opening range');
@@ -85,12 +85,12 @@ if (!process.send) {
     !jobs.length ||
     !Number.isInteger(+parallelArg) ||
     +parallelArg < 1 ||
-    !/^[012]+$/.test(levels) ||
+    !/^\d+$/.test(levels) ||
     !Number.isInteger(+elo) ||
     +elo < 1320 ||
     +elo > 3190
   )
-    throw Error('Provide a UCI engine, 1-16 opening pairs, workers, Elo 1320-3190 and levels 012');
+    throw Error('Provide a UCI engine, 1-16 opening pairs, workers, Elo 1320-3190 and levels 0123456789');
   const results = [];
   function next(child) {
     if (jobs.length) child.send(jobs.shift());

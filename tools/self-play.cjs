@@ -1,5 +1,5 @@
 // Usage: node tools/self-play.cjs [games per pairing] [seed] [nodes|wall] [processes]
-// Greu against Mediu and Mediu against Ușor. Each random opening is played twice, with
+// Each level against the one below it. Each random opening is played twice, with
 // the colours swapped. "nodes" replaces the engine's clock with a node counter, so the
 // result depends only on the seed, not on the CPU load. "wall" keeps the real clock:
 // use it to check the time budget.
@@ -9,6 +9,7 @@ const { fork } = require('node:child_process');
 const { Chess } = require('../vendor/chess.js');
 const read = (file) => fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
 const NAMES = new Function(read('game.js') + ';return RobotGame.LEVELS')();
+const STRONGER = [...NAMES.keys()].slice(1).reverse();
 const OPENING_PLIES = 4;
 // The engine reads the clock every 16 nodes. About 128 nodes take 1 ms on a desktop.
 const TICK = 16 / 128;
@@ -53,7 +54,7 @@ function play({ strong, pair, strongColor }) {
     clock === 'nodes' ? { now: () => (ticks += TICK) } : performance,
   );
   const g = opening(pair),
-    out = { strong, times: [[], [], []] };
+    out = { strong, times: NAMES.map(() => []) };
   while (!g.game_over()) {
     const level = g.turn() === strongColor ? strong : strong - 1,
       fen = g.fen(),
@@ -72,7 +73,7 @@ function play({ strong, pair, strongColor }) {
 }
 
 function report(results) {
-  for (const strong of [2, 1]) {
+  for (const strong of STRONGER) {
     const rows = results.filter((r) => r.strong === strong),
       count = (key, v) => rows.filter((r) => r[key] === v).length,
       n = rows.filter((r) => !r.fault).length,
@@ -91,7 +92,7 @@ function report(results) {
       `  illegal ${count('fault', 'illegal')}, exceptions ${count('fault', 'exception')}, null ${count('fault', 'null')}`,
     );
   }
-  for (const level of [0, 1, 2]) {
+  for (const level of NAMES.keys()) {
     const t = results.flatMap((r) => r.times[level]).sort((a, b) => a - b),
       at = (q) => t[Math.ceil(q * t.length) - 1].toFixed(0);
     console.log(`${NAMES[level]}: ${t.length} moves, p50 ${at(0.5)} ms, p99 ${at(0.99)} ms, max ${at(1)} ms`);
@@ -102,7 +103,7 @@ if (process.send) process.on('message', (job) => process.send(play(job)));
 else {
   const jobs = [];
   for (let pair = 0; pair < games / 2; pair++)
-    for (const strong of [2, 1])
+    for (const strong of STRONGER)
       for (const strongColor of ['w', 'b']) jobs.push({ strong, pair, strongColor });
   const total = jobs.length,
     results = [];

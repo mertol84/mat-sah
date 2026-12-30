@@ -17,7 +17,7 @@ const engine = () =>
 const { search } = engine();
 const text = (m) => m.from + m.to + (m.promotion || '');
 // The robot's answer in the worker, with its move as the rules see it.
-function ask(fen, level = 0, options = {}) {
+function ask(fen, level = 4, options = {}) {
   const { value, done } = search({ id: 1, fen, level, ...options }).next();
   assert(done, 'the worker answers without a pause');
   const move = new Chess(fen).move(value);
@@ -94,15 +94,15 @@ for (const start of ['7k/8/8/3p4/8/8/P2QK3/8 w - - 0 1', '4k3/8/8/8/2b5/8/3RK3/3
   for (const [fen] of both(start, [])) {
     const { move } = ask(fen);
     const seen = keyAfter(fen, move);
-    assert.equal(ask(fen, 0, { previous: [seen] }).move, move, fen);
-    assert.notEqual(ask(fen, 0, { previous: [seen, seen] }).move, move, fen);
+    assert.equal(ask(fen, 4, { previous: [seen] }).move, move, fen);
+    assert.notEqual(ask(fen, 4, { previous: [seen, seen] }).move, move, fen);
   }
 }
 for (const start of ['7k/8/8/q7/8/8/P7/1K6 w - - 0 1', '4k3/8/8/8/2r5/8/3NK3/3r4 w - - 0 1']) {
   for (const [fen] of both(start, [])) {
     for (const legal of new Chess(fen).moves({ verbose: true }).filter((m) => !m.captured)) {
       const seen = keyAfter(fen, text(legal));
-      assert.equal(ask(fen, 0, { previous: [seen, seen] }).move, text(legal), fen);
+      assert.equal(ask(fen, 4, { previous: [seen, seen] }).move, text(legal), fen);
     }
   }
 }
@@ -110,7 +110,7 @@ for (const start of ['7k/8/8/q7/8/8/P7/1K6 w - - 0 1', '4k3/8/8/8/2r5/8/3NK3/3r4
 step = 0;
 for (const [fen, [best]] of both('2k2K2/8/P2Q4/3p2q1/1p1P2q1/8/8/8 w - - 0 90', ['d6c6'])) {
   const seen = new Chess(fen).searchPosition().key();
-  assert.equal(ask(fen, 1, { previous: [seen] }).move, best, fen);
+  assert.equal(ask(fen, 7, { previous: [seen] }).move, best, fen);
 }
 step = 0.5;
 
@@ -120,36 +120,42 @@ const tries = Array.from({ length: 20 }, (_, i) => i / 20);
 const choices = (fen, level, options) =>
   new Set(tries.map((r) => ((random = r), ask(fen, level, options).move)));
 const book = ['a2a4', 'c2c4', 'g1f3'];
-for (const level of [0, 1, 2])
+for (let level = 0; level < 10; level++)
   assert.deepEqual([...choices(initial, level, { book: [...book, 'e2e5'] })].sort(), book);
 // The only legal move needs no search.
 random = 0;
-assert.equal(ask('7k/8/8/8/8/7q/8/6K1 w - - 0 1', 2).nodes, 0);
+assert.equal(ask('7k/8/8/8/8/7q/8/6K1 w - - 0 1', 9).nodes, 0);
 
 step = 1;
 // Each level sees further than the one before. All of them play the mate that they see.
 for (const [start, move, first] of [
-  ['4K2k/3p4/8/8/5B2/8/5B2/1R6 w - - 0 1', 'e8f7', 1],
-  ['8/8/4k3/1K6/3q3p/2P3Q1/4r3/8 b - - 0 1', 'e2b2', 1],
-  ['8/p1K5/7B/5R2/5Q2/7k/n7/8 w - - 0 1', 'f5g5', 1],
-  ['3N4/8/7P/5q2/3k4/8/8/K7 b - - 0 1', 'd4c3', 2],
-  ['8/4k3/1Q6/6K1/8/1P6/1pp5/2R5 w - - 0 1', 'c1c2', 2],
+  ['4K2k/3p4/8/8/5B2/8/5B2/1R6 w - - 0 1', 'e8f7', 7],
+  ['8/8/4k3/1K6/3q3p/2P3Q1/4r3/8 b - - 0 1', 'e2b2', 7],
+  ['8/p1K5/7B/5R2/5Q2/7k/n7/8 w - - 0 1', 'f5g5', 7],
+  ['3N4/8/7P/5q2/3k4/8/8/K7 b - - 0 1', 'd4c3', 9],
+  ['8/4k3/1Q6/6K1/8/1P6/1pp5/2R5 w - - 0 1', 'c1c2', 9],
 ])
   for (const [fen, [best]] of both(start, [move]))
-    for (const level of [0, 1, 2])
-      for (random of level < 2 ? [0, 0.99] : [0.99])
+    for (const level of [4, 7, 9])
+      for (random of level < 9 ? [0, 0.99] : [0.99])
         if (level >= first) {
           const { move, depth } = ask(fen, level);
           assert.equal(move, best, `${fen} level ${level}`);
           // A mate in 2 is three half-moves. The search stops there.
-          if (first === 1) assert.equal(depth, 3, `${fen} level ${level}`);
+          if (first === 7) assert.equal(depth, 3, `${fen} level ${level}`);
         } else assert.notEqual(ask(fen, level).move, best, `${fen} level ${level}`);
 
 // Chance changes the moves of the easy level most. The hard level plays only equally good moves.
 step = 8;
 {
-  const [easy, medium, hard] = [0, 1, 2].map((level) => choices(initial, level).size);
+  const [easy, medium, hard] = [4, 7, 9].map((level) => choices(initial, level).size);
   assert(easy > medium && medium > hard, `${easy} ${medium} ${hard}`);
+  // A pawn attacks the rook. The first level can forget it, the levels from the third on cannot.
+  for (const [fen] of both('4k3/ppp5/8/3r4/4P3/8/PPP5/4K3 b - - 0 1', []))
+    for (const level of [0, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      const forgets = [...choices(fen, level)].some((m) => !/^d[45]/.test(m));
+      assert.equal(forgets, level === 0, `level ${level}`);
+    }
 }
 
 // The time limits. The page waits 3 seconds for the worker, and a slice in the page stays short.
@@ -157,19 +163,19 @@ random = 0;
 step = 1;
 const middle = 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7';
 {
-  const used = [0, 1, 2].map((level) => {
+  const used = [4, 7, 9].map((level) => {
     const start = now;
     ask(middle, level);
     return now - start;
   });
-  [250, 750, 2000].forEach((most, level) => assert(used[level] <= most, `level ${level}: ${used}`));
+  [250, 750, 2000].forEach((most, level) => assert(used[level] <= most, `limit ${most}: ${used}`));
   assert(used[0] < used[1] && used[1] < used[2], `${used}`);
   for (const [fen, level, most] of [
-    [middle, 0, 110],
-    [middle, 1, 330],
-    [middle, 2, 700],
+    [middle, 4, 110],
+    [middle, 7, 330],
+    [middle, 9, 700],
     // The table of this ending costs little real time, but it reads the clock often.
-    ['8/8/8/3k4/8/8/3P4/3K4 w - - 0 1', 2, Infinity],
+    ['8/8/8/3k4/8/8/3P4/3K4 w - - 0 1', 9, Infinity],
   ]) {
     const start = now;
     const thinking = engine().search({ id: 1, fen, level }, true);
@@ -185,7 +191,7 @@ const middle = 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - 
 for (const fen of [middle, flip(middle), 'r3k2r/pppq1ppp/2npbn2/4p3/4P3/2NPBN2/PPPQ1PPP/R3K2R w KQkq - 0 9']) {
   const moves = {};
   for (step of [1, 2, 3, 4, 6, 8, 16, 40]) {
-    const { depth, move } = ask(fen, 2);
+    const { depth, move } = ask(fen, 9);
     assert.equal(move, (moves[depth] ??= move), `${fen} depth ${depth}`);
   }
   assert(Object.keys(moves).length > 2);
@@ -280,7 +286,7 @@ for (const [fen, most] of [
   ['rn1qkb1r/1bppn1pp/pp2p3/5p2/2P5/P2P1P2/1P1NP1PP/R1BQKBNR w KQkq - 0 7', 9780],
   ['r1k2b1r/p2qp1pp/1p3p1n/1PpPB3/P2n2bP/2N1PN2/5PP1/R1Q1KB1R w KQ - 0 16', 15000],
 ]) {
-  const { depth, nodes } = ask(fen, 1);
+  const { depth, nodes } = ask(fen, 7);
   assert.equal(depth, 4, fen);
   assert(nodes <= most, `${fen}: ${nodes} nodes`);
 }

@@ -527,6 +527,7 @@ test('corrupt values under every key do not break points, dates or saving', asyn
     sahJoc: BAD.flatMap((v) => [
       { ...game, pgn: v },
       { pgn: game.pgn, me: v, lv: v, over: v, logged: v },
+      { pgn: game.pgn, level: v },
     ]),
     mat2s1: [each(exercises)],
   };
@@ -720,9 +721,9 @@ test('two open tabs continue the same robot game', () => {
   assert.match(second.elements['#mv'].textContent, /Cf3/, 'the other tab shows the move');
   assert(!second.context.board.move('d2', 'd4'), 'the robot is to move there too');
   second.do('lv', '1');
-  const { pgn, lv } = first.saved('sahJoc');
+  const { pgn, level } = first.saved('sahJoc');
   assert.match(pgn, /1\. e4 e5 2\. Nf3$/);
-  assert.equal(lv, 1);
+  assert.equal(level, 1);
   second.go('acasa');
   first.do('new', 'b');
   assert.equal(second.context.document.title, 'Acasă – Antrenament de șah');

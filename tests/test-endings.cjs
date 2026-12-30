@@ -571,7 +571,7 @@ for (const sahOpt of [{ sound: 1 }, { board: 7 }, 5]) boot(undefined, { sahOpt }
   s.settle();
   assert.equal(s.game().length, 2);
   assert(s.context.board.can());
-  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">Ușor'));
+  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">1<'));
 }
 
 // Partida salvată revine cu aceeași culoare și același nivel; sfârșitul se notează o dată.
@@ -582,7 +582,7 @@ const logged = (s) =>
   s.api.go('joaca');
   assert.equal(s.game().length, 3);
   assert.equal(s.context.shown.flip, true);
-  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">Mediu'));
+  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">8<'));
   s.play('d8h4');
   assert.equal(s.text(), 'Șah mat! Ai câștigat!');
   assert.equal(logged(s), 1);
@@ -646,7 +646,7 @@ const from = (fen) => resume(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`);
   assert.equal(s.text(), 'Aceeași poziție de trei ori. E remiză.');
 }
 
-// Sfatul caută adânc și la nivelul „Ușor”: Dxh2+ duce la mat în două mutări.
+// Sfatul caută adânc și la primul nivel: Dxh2+ duce la mat în două mutări.
 {
   const s = from('8/K1Q5/8/8/8/7r/6nn/5Nnk w - - 0 1');
   s.api.actions().tip();

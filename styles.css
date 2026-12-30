@@ -167,6 +167,9 @@ summary{cursor:pointer;min-height:44px;padding:9px 0}
 .moves{max-height:190px;overflow:auto;margin:10px 0;font-size:19px}
 .seg{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
 .seg [aria-pressed=true]{background:var(--coal);border-color:var(--coal);color:var(--oncoal)}
+#lv{gap:6px;margin:4px 0 8px}
+#lv button{flex:1 0 40px;padding:0 8px}
+#lv button:last-child{flex-basis:auto;white-space:nowrap}
 .end{max-width:520px;margin:5vh auto;text-align:center}
 .end>svg{width:150px;height:150px;background:var(--mint);border-radius:28px;margin-bottom:14px}
 .end .r{justify-content:center;margin-top:22px}

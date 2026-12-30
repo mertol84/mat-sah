@@ -29,7 +29,7 @@ class PlayScreen {
     const { $, view, onLeave, setActions } = this.app;
     view(
       'joaca',
-      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div class="les"><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div id="act"><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
+      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div class="les"><p id="lvn">Cât de bun e robotul?</p><div class="seg" id="lv" role="group" aria-labelledby="lvn"></div><p class="msg" id="msg" aria-live="polite"></p><div id="act"><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
     );
     onLeave(() => {
       this.left = true;

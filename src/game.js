@@ -28,7 +28,9 @@ class RobotGame {
     this.start('w');
     this.level = 0;
     if (saved?.me === 'b') this.me = 'b';
-    if (RobotGame.LEVELS[+saved?.lv]) this.level = +saved.lv;
+    // Old saves have `lv`: one of three levels.
+    const level = +(saved?.level ?? [0, 7, 9][+saved?.lv]);
+    if (RobotGame.LEVELS[level]) this.level = level;
     if (typeof saved?.pgn !== 'string') return;
     // A damaged save starts a new game. An empty one is a game with all its moves taken back.
     this.loaded = !!(this.G.load_pgn(saved.pgn) || this.G.history().length || !saved.pgn);
@@ -89,8 +91,8 @@ class RobotGame {
   }
 
   save() {
-    const { me, level: lv, over, logged } = this;
-    return { pgn: this.G.pgn(), me, lv, over, logged };
+    const { me, level, over, logged } = this;
+    return { pgn: this.G.pgn(), me, level, over, logged };
   }
 
   // Ce scrie la sfârșit și dacă e de bine sau de rău pentru elev.
@@ -154,7 +156,7 @@ class RobotGame {
     return `Privește ce câmpuri controlează piesa de pe ${m.to}.`;
   }
 }
-RobotGame.LEVELS = ['Ușor', 'Mediu', 'Greu'];
+RobotGame.LEVELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Mare maestru'];
 RobotGame.DRAWS = {
   stalemate: 'Pat. E remiză.',
   material: 'Prea puține piese pentru mat. E remiză.',

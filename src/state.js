@@ -53,11 +53,12 @@ const RESULTS = {
   },
   KEYS = { ...RESULTS, options: 'sahOpt', game: 'sahJoc' },
   save = (name) => store(KEYS[name], state[name]);
+// Exercises solved in the first version of the app.
+const OLD_RESULTS = 'mat2s1';
 const readResults = () => {
   for (const name in RESULTS) state[name] = load(KEYS[name], {});
   clean();
-  // Exercises solved in the first version of the app.
-  for (const id in load('mat2s1', {})) state.results[id] ??= { s: 1, o: 1 };
+  for (const id in load(OLD_RESULTS, {})) state.results[id] ??= { s: 1, o: 1 };
 };
 const readAll = () => {
   readResults();

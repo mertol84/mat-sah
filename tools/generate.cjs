@@ -343,7 +343,8 @@ function mate(i, p, m, t, h, transform) {
   if (t && !lines[m]) throw Error(f);
   linesSeen.add(i + m + t);
   counts.set(sig, used + 1);
-  add(i, f, t ? [m, d[0][0], t] : [m], transformText(h), d);
+  // A mate in one has no reply to defend with.
+  add(i, f, t ? [m, d[0][0], t] : [m], transformText(h), t ? d : undefined);
   const last = bank.at(-1);
   if (!t) last.k = 'm1';
   delete lines[m];

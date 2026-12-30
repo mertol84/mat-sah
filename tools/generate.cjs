@@ -582,7 +582,7 @@ generate(7, () => {
   const hint =
     dest[1] === l[0][1]
       ? 'Fă un pas într-o parte. Pe unde trece pionul de pe ' + pawn + '?'
-      : dest[1] > pawn[1] && !misleads
+      : dest[1] > pawn[1] && dest[0] === pawn[0] && !misleads
         ? 'Treci cu regele în fața pionului de pe ' + pawn + '.'
         : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
   add(7, f, l, hint, undefined, 'regele și pionul', x);

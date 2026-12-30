@@ -6,7 +6,8 @@ const fs = require('node:fs'),
 const data = (file, name) =>
   vm.runInNewContext(fs.readFileSync('data/' + file, 'utf8') + ';' + name);
 const weekly = data('weeks.js', 'WEEKS').flatMap((w) => w.d.flatMap((d) => d.p));
-const practice = data('practice.js', 'PRACTICE').bank;
+const { bank: practice, groups } = data('practice.js', 'PRACTICE');
+const lessons = data('tactics.js', 'TACTICS');
 const started = Date.now();
 const done = (text) => console.log(`${text} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
@@ -817,8 +818,8 @@ const HINTS = {
   'Dama dă șah și atacă o piesă fără paznic.': (u, p) =>
     fork(u, 'Q', to(p.l[2])) && !attacked(index(to(p.l[2])), -1),
   'Ia un pion cu șah. Apoi dai doar șahuri.': (u, p) => takes(u) === 'p' && allChecks(p, u),
-  'Regele merge în fața pionului, față în față cu regele negru.': (u) =>
-    to(u)[1] > find('P')[0][1] && index(find('k')[0]) - index(to(u)) === 32,
+  'Pune regele față în față cu regele negru. Pionul așteaptă.': (u) =>
+    by(u) === 'K' && index(find('k')[0]) - index(to(u)) === 32,
   'Dama dă șah și mai atacă ceva pe coloană.': (u, p) =>
     fork(u, 'Q', to(p.l[2])) && sameFile(to(u), to(p.l[2])),
   'Calul dă șah. Pe ce coloană vine apoi turnul?': (u) =>
@@ -994,12 +995,11 @@ const TEMPLATES = [
         on(pawn) === 'P' && by(u) === 'K',
   ],
   [
-    // No refused king move may be ahead of the pawn and at least as near its file.
+    // Only one king move may be on the pawn's file, ahead of it.
     /^Treci cu regele în fața pionului de pe (..)\.$/,
     ([, pawn]) =>
       (u) => {
-        const off = (s) => Math.abs(s.charCodeAt(0) - pawn.charCodeAt(0));
-        const ahead = (m) => by(m) === 'K' && to(m)[1] > pawn[1] && off(to(m)) <= off(to(u));
+        const ahead = (m) => by(m) === 'K' && sameFile(to(m), pawn) && to(m)[1] > pawn[1];
         return on(pawn) === 'P' && String(names().filter(ahead)) === u;
       },
   ],
@@ -1013,6 +1013,11 @@ for (const p of [...weekly, ...practice]) {
   for (const [u] of accepted(p)) if (!test(u, p)) falseHints.push(`${p.id} ${u}: ${p.h}`);
 }
 assert.deepEqual(falseHints, []);
+// The king lesson ends with the king next to the pawn, so its texts must not say "in front of".
+const lesson = lessons.find((L) => L.id === 'opozitia');
+load(lesson.f);
+if (!sameFile(to(lesson.l[2]), find('P')[0]))
+  assert(!/(în|din) fața/.test([lesson.sub, ...lesson.cap, lesson.end]), lesson.id);
 // Theme names, shown after the answer. The hints above prove the others.
 const THEMES = {
   furculiță: (u, p) => fork(u, by(u), to(p.l[2])),

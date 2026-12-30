@@ -468,6 +468,12 @@ function checkMate(p) {
   for (const [u, replies] of accepted(p))
     after(u, () => {
       if (n === 1) return;
+      // Black plays every reply, except those that let White mate faster than the exercise says.
+      same(
+        replies.map(([r]) => r),
+        names().filter((r) => n === 2 || !after(r, () => mateIn(1))),
+        `${p.id} ${u} replies`,
+      );
       for (const [r, next] of replies)
         after(refutation(p, [r]), () => {
           if (n === 2) return;

@@ -27,14 +27,7 @@
     o.cap = o.f ? o.t : o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
     o.end += ` Toate mutările: ${line(o.s.map(ro))}`;
   });
-  D.forEach((w, i) =>
-    w.d.forEach((d) =>
-      d.p.forEach((p) => {
-        P[p.id] = p;
-        p.w = i;
-      }),
-    ),
-  );
+  D.forEach((w) => w.d.forEach((d) => d.p.forEach((p) => (P[p.id] = p))));
   const ids = Object.keys(P),
     pc = (n, c = 'w') =>
       `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${c + n}"/></svg>`;
@@ -98,7 +91,7 @@
     n == 1 ? '1 ' + a : n + (n == 0 || (n % 100 > 0 && n % 100 < 20) ? ' ' : ' de ') + b;
   // sunet
   let ac;
-  const beep = (f, t = 0.08, w = 'triangle', d = 0, v = 0.16) => {
+  const beep = (f, t, w = 'triangle', d = 0) => {
     if (!state.options.sound) return;
     try {
       ac = ac || new AudioContext();
@@ -108,7 +101,7 @@
         s = ac.currentTime + d;
       o.type = w;
       o.frequency.value = f;
-      g.gain.setValueAtTime(v, s);
+      g.gain.setValueAtTime(0.16, s);
       g.gain.exponentialRampToValueAtTime(0.001, s + t);
       o.connect(g).connect(ac.destination);
       o.start(s);

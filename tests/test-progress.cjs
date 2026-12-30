@@ -188,7 +188,9 @@ const random = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
 };
 const lessons = vm.runInContext("OPENINGS.filter((o) => o.me == 'w').slice(0, 4)", base.context);
-const m1 = Object.values(base.P).filter((p) => p.k === 'm1' && p.w != null);
+const m1 = vm
+  .runInContext('WEEKS.flatMap((w) => w.d.flatMap((d) => d.p))', base.context)
+  .filter((p) => p.k === 'm1');
 const wrongMove = (p) =>
   new Chess(p.f + ' w - - 0 1')
     .moves({ verbose: true })

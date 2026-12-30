@@ -209,7 +209,7 @@ for (const kind of ['m2', 't']) {
   actions().prev();
   actions().fwd();
 }
-for (const q of Object.values(P).filter((q) => q.w != null)) {
+for (const q of env.api.D.flatMap((w) => w.d.flatMap((d) => d.p))) {
   session([q.id], { rev: 1 });
   for (let n = 0; n < q.l.length; n += 2) {
     if (n && q.k === 'e') break;

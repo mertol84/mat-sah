@@ -827,6 +827,23 @@ var Chess = function(fen) {
     return false
   }
 
+  // Local change: the en passant square makes a different position only if a
+  // legal capture exists. generate_fen() writes it after every double step.
+  function repetition_key() {
+    var fields = generate_fen()
+      .split(' ')
+      .slice(0, 4)
+    if (
+      ep_square !== EMPTY &&
+      !generate_moves().some(function(move) {
+        return move.flags & BITS.EP_CAPTURE
+      })
+    ) {
+      fields[3] = '-'
+    }
+    return fields.join(' ')
+  }
+
   function in_threefold_repetition() {
     /* TODO: while this function is fine for casual use, a better
      * implementation would use a Zobrist key (instead of FEN). the
@@ -844,12 +861,7 @@ var Chess = function(fen) {
     }
 
     while (true) {
-      /* remove the last two fields in the FEN string, they're not needed
-       * when checking for draw by rep */
-      var fen = generate_fen()
-        .split(' ')
-        .slice(0, 4)
-        .join(' ')
+      var fen = repetition_key()
 
       /* has the position occurred three or move times */
       positions[fen] = fen in positions ? positions[fen] + 1 : 1
@@ -1277,8 +1289,8 @@ var Chess = function(fen) {
       return reset()
     },
 
-    // Internal adapter for the offline trainer. Avoid SAN conversion at every
-    // search node. Only use on a private Chess instance owned by the search.
+    // Local addition for the robot and the exercise generator. Avoid SAN conversion
+    // at every search node. Only use on a Chess instance that the caller owns.
     searchPosition: function() {
       return {
         board: board,
@@ -1287,12 +1299,13 @@ var Chess = function(fen) {
         undo: undo_move,
         attacked: king_attacked,
         square: algebraic,
+        key: repetition_key,
         halfmoves: function() { return half_moves },
         previous: function() {
           var positions = [], stack = []
           while (half_moves && history.length) {
             stack.push(undo_move())
-            positions.push(generate_fen().split(' ').slice(0, 4).join(' '))
+            positions.push(repetition_key())
           }
           while (stack.length) make_move(stack.pop())
           return positions

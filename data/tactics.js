@@ -1,5 +1,5 @@
-// f: poziția de start. l: mutările lecției. s: aceleași mutări, în notația românească.
-// cap: câte o explicație înaintea fiecărei mutări a elevului. th: temele lecției.
+// f: poziția de start. l: mutările lecției.
+// cap: câte o explicație înaintea fiecărei mutări a elevului. th: tema exercițiilor.
 // series: titlurile exercițiilor; fiecare titlu acoperă două serii a câte 5 exerciții.
 const TACTICS = [
   {
@@ -11,7 +11,7 @@ const TACTICS = [
     series: [
       'Calul atacă două piese',
       'Șah cu calul',
-      'Șah cu alte piese',
+      'Ce piesă dă șah?',
       'Alege piesa',
       'Atac dublu',
     ],
@@ -19,8 +19,7 @@ const TACTICS = [
     l: ['g4f6', 'e8f7', 'f6h7'],
     cap: ['Calul poate ataca regele și dama. De unde?', 'Regele a fugit. Ce piesă poți lua?'],
     end: 'Regele trebuie să fugă din șah. Dama nu mai are timp.',
-    th: ['furculiță', 'atac dublu'],
-    s: ['Cf6+', 'Rf7', 'Cxh7'],
+    th: 'furculiță',
   },
   {
     id: 'legare',
@@ -33,8 +32,7 @@ const TACTICS = [
     l: ['d3d4', 'f7f6', 'd4e5'],
     cap: ['Calul negru e legat de turnul tău. Atacă-l cu un pion!', 'Calul nu a fugit. Ia-l!'],
     end: 'Piesa legată nu fuge. Atac-o iar, cel mai bine cu un pion.',
-    th: ['legare'],
-    s: ['d4', 'f6', 'dxe5'],
+    th: 'legare',
   },
   {
     id: 'descoperit',
@@ -45,7 +43,7 @@ const TACTICS = [
     series: [
       'Calul face loc',
       'Șah și atac',
-      'Alte piese dau șah',
+      'Ce piesă dă șah?',
       'Cine face loc?',
       'Fă loc și atacă',
     ],
@@ -53,8 +51,7 @@ const TACTICS = [
     l: ['d3h7', 'g8h7', 'd1d5'],
     cap: ['Nebunul stă între cele două dame. Mută-l cu șah!', 'Drumul e liber. Ce poți lua?'],
     end: 'Caută piesele tale care stau una după alta, pe aceeași linie.',
-    th: ['atac descoperit'],
-    s: ['Nh7+', 'Rxh7', 'Dxd5'],
+    th: 'atac descoperit',
   },
   {
     id: 'frigare',
@@ -76,8 +73,7 @@ const TACTICS = [
       'Regele a plecat. Ia dama!',
     ],
     end: 'E ca legarea, dar pe dos: piesa mai bună stă în față.',
-    th: ['atac prin rege'],
-    s: ['Td1+', 'Re6', 'Txd8'],
+    th: 'atac prin rege',
   },
   {
     id: 'aparator',
@@ -99,8 +95,7 @@ const TACTICS = [
       'Paznicul a plecat. Dă mat!',
     ],
     end: 'Întreabă mereu: cine păzește câmpul?',
-    th: ['îndepărtarea apărătorului'],
-    s: ['Nxf6', 'Dxf6', 'Dxh7#'],
+    th: 'îndepărtarea apărătorului',
   },
   {
     id: 'ultima',
@@ -108,7 +103,7 @@ const TACTICS = [
     pc: 'r',
     sub: 'Regele închis de pionii lui',
     idea: 'După rocadă, regele stă după pioni. Dacă ei nu au mutat, un turn pe linia 8 dă mat.',
-    series: ['Mat în 1', 'Două atacuri la rând', 'Turnul și dama', 'Iei cu șah', 'Mat în 2'],
+    series: ['Mat în 1', 'Două atacuri la rând', 'Turnuri și dame', 'Iei cu șah', 'Mat în 2'],
     f: '3r2k1/5ppp/8/8/8/8/4RPPP/4R1K1',
     l: ['e2e8', 'd8e8', 'e1e8'],
     cap: [
@@ -116,8 +111,7 @@ const TACTICS = [
       'Intră și al doilea turn. Dă mat!',
     ],
     end: 'Numără: câte piese atacă acel câmp? Câte îl apără?',
-    th: ['ultima linie'],
-    s: ['Te8+', 'Txe8', 'Txe8#'],
+    th: 'ultima linie',
   },
   {
     id: 'sufocat',
@@ -136,14 +130,13 @@ const TACTICS = [
     l: ['c4g8', 'f8g8', 'h6f7'],
     cap: ['Dă dama lângă rege! Calul o apără.', 'Regele nu mai are niciun câmp. Unde sare calul?'],
     end: 'Dai o piesă doar dacă știi ce vine apoi.',
-    th: ['sacrificiu'],
-    s: ['Dg8+', 'Txg8', 'Cf7#'],
+    th: 'mat sufocat',
   },
   {
     id: 'opozitia',
     n: 'Regele în final',
     pc: 'k',
-    sub: 'Regele merge în fața pionului',
+    sub: 'Regele ajută pionul',
     idea: 'În final, regele e o piesă tare. Întâi merge el, apoi pionul.',
     series: [
       'Pion pe linia 6',
@@ -154,9 +147,8 @@ const TACTICS = [
     ],
     f: '4k3/8/8/2P5/2K5/8/8/8',
     l: ['c4b5', 'e8d7', 'b5b6'],
-    cap: ['Nu muta pionul! Adu regele în fața lui.', 'Mai mergi cu regele. Pe ce câmp intri?'],
-    end: 'Regele din fața pionului îi face drum până la capăt.',
-    th: ['opoziție', 'regele merge înainte', 'drumul regelui', 'apără pionul la timp'],
-    s: ['Rb5', 'Rd7', 'Rb6'],
+    cap: ['Nu muta pionul! Întâi mută regele.', 'Mai mergi cu regele. Pe ce câmp intri?'],
+    end: 'Regele de lângă pion îi face drum până la capăt.',
+    th: 'regele și pionul',
   },
 ];

@@ -9,7 +9,11 @@ const element = (id) =>
     style: { setProperty() {} },
     classList: { toggle() {}, add() {} },
     setAttribute() {},
+    focus() {},
     addEventListener() {},
+    insertAdjacentHTML() {
+      this.nextElementSibling = { nextElementSibling: {} };
+    },
   });
 const env = {
   addEventListener() {},
@@ -20,6 +24,7 @@ const env = {
   localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
   scrollTo() {},
   matchMedia: () => ({ matches: true }),
+  queueMicrotask,
   setTimeout: (f) => f(),
 };
 const tags = Array.from(
@@ -204,7 +209,7 @@ for (const kind of ['m2', 't']) {
   actions().prev();
   actions().fwd();
 }
-for (const q of Object.values(P).filter((q) => q.w != null)) {
+for (const q of env.api.D.flatMap((w) => w.d.flatMap((d) => d.p))) {
   session([q.id], { rev: 1 });
   for (let n = 0; n < q.l.length; n += 2) {
     if (n && q.k === 'e') break;
@@ -227,7 +232,7 @@ for (const d of D[1].d) for (const p of d.p) R[p.id] = { s: 2 };
 assert.equal(nextDay(), null);
 go('acasa');
 assert(elements['#m'].innerHTML.includes('Toate zilele sunt făcute!'));
-const [, have, goal] = elements['#m'].innerHTML.match(/(\d+) din (\d+) puncte/);
+const [, have, goal] = elements['#m'].innerHTML.match(/(\d+) din (\d+) de puncte/);
 for (const screen of ['acasa', 'progres']) {
   go(screen);
   const [, barWidth] = elements['#m'].innerHTML.match(/class="bar"[^>]*><i style="width:([\d.]+)%/);
@@ -243,7 +248,7 @@ for (const [id, first, quiet, capture] of [
   session([id], { rev: 1 });
   clickMove(first);
   clickMove(quiet);
-  assert(message().includes('nu e destul'), id + ' ' + message());
+  assert(message().includes(' nu câștigă acum o piesă. '), id + ' ' + message());
   assert.equal(R[id], undefined, id);
   actions().retry();
   clickMove(capture);
@@ -298,10 +303,52 @@ for (const [id, first, quiet, capture] of [
       });
   console.log(walks, 'lines have true hints and messages');
 }
+// A wrong move costs one chance, and the message says only which part of the task is missing.
+// Many of these moves still win later, so the message must not praise them or say Black escapes.
+for (const [id, moves, text] of [
+  ['z2p2', ['c3d3'], 'Dd3 nu dă mat în 2. Negrul joacă Tbxf2.'],
+  ['b3p3', ['a6b7'], 'axb7 nu dă mat în 2. Negrul joacă Te5+.'],
+  ['b5p2', ['h5e2'], 'După De2 negrul joacă fxe6. Nu câștigi dama la mutarea următoare.'],
+  ['opozitia-v2-2', ['g4f3'], 'După Rf3 Rb8 e remiză.'],
+  ['legare-v2-26', ['d7e8'], 'Re8 nu atacă piesa legată cu un pion.'],
+  ['legare-v2-21', ['e2e4'], 'e4 nu atacă piesa legată cu un pion.'],
+  ['legare-v2-19', ['e2e4'], 'După e4 nu câștigi sigur piesa legată la a doua mutare.'],
+  ['frigare-v2-50', ['c8h3'], 'După Dh3+ nu câștigi sigur piesa de pe f1 la a doua mutare.'],
+  ['descoperit-v2-30', ['c4d4'], 'Td4 nu dă șah.'],
+  ['z1w1', ['g6g4'], 'Tg4 nu e mat.'],
+  ['furculita-v2-35', ['f2g3', 'g5h6', 'a3e7'], 'Ne7 nu câștigă acum piesa de pe h2.'],
+]) {
+  const [first, reply, second] = moves,
+    { d = [], alt } = P[id];
+  const replies = alt?.[first] || d,
+    i = replies.findIndex(([r]) => r === reply);
+  vm.runInContext(`Math.random=()=>${(i + 0.5) / replies.length};`, context);
+  delete R[id];
+  session([id], { rev: 1 });
+  clickMove(first);
+  if (second) clickMove(second);
+  assert.equal(message(), text + ' Mai ai o șansă.', id);
+  assert(elements['#pips'].innerHTML.includes('o șansă'), id);
+  assert.equal(JSON.parse(storage.sahPending)[id].errors, 1, id);
+}
+// The answer line names the theme only for the lesson move: 1. c5a5 b7a6 2. a5a6 is no smothered mate.
+{
+  const q = P['sufocat-v2-30'];
+  for (const [first, last, named] of [
+    [q.m, q.l[2], true],
+    ['c5a5', 'a5a6', false],
+  ]) {
+    session([q.id], { rev: 1 });
+    clickMove(first);
+    clickMove(last);
+    assert(message().endsWith('Șah mat.'), first);
+    assert.equal(elements['#line'].innerHTML.includes('(mat sufocat)'), named, first);
+  }
+}
 // A refuted move is saved as an error before Black's delayed reply is shown.
 {
-  const q = Object.values(P).find((q) => Object.values(q.x || {}).some((x) => x[0] && x[1] < 1));
-  const [u] = Object.entries(q.x).find(([, x]) => x[0] && x[1] < 1);
+  const q = P.z1p4,
+    u = 'd8d6';
   const errors = () => JSON.parse(storage.sahPending)[q.id].errors;
   const held = [];
   session([q.id], { rev: 1 });

@@ -1,17 +1,10 @@
 const fs = require('fs'),
   vm = require('vm');
 const read = (file) => fs.readFileSync(file, 'utf8');
-// Only the offline generator uses the fast internal move representation.
-const Chess = vm.runInNewContext(
-  read('vendor/chess.js').replace(
-    'moves: function(options)',
-    'raw:generate_moves, push:make_move, pop:undo_move, moves: function(options)',
-  ) + ';Chess',
-);
-const fromTo = (m) => [m.from, m.to].map((a) => files[a % 16] + (8 - (a >> 4))).join('');
-
-const { weeks, lessons } = vm.runInNewContext(
-  read('data/weeks.js') + read('data/tactics.js') + ';({ weeks: WEEKS, lessons: TACTICS })',
+const { Chess, ChessEngine, Pieces, weeks, lessons } = vm.runInNewContext(
+  ['vendor/chess.js', 'src/ai.js', 'src/board.js', 'data/weeks.js', 'data/tactics.js']
+    .map(read)
+    .join('') + ';({ Chess, ChessEngine, Pieces, weeks: WEEKS, lessons: TACTICS })',
 );
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
@@ -28,7 +21,7 @@ const knights = (a) =>
 function fen(pieces) {
   let b = Array(64).fill('1');
   for (let p of pieces) {
-    if (p.length !== 3 || !all.includes(p.slice(1))) return;
+    if (!all.includes(p.slice(1))) return;
     let i = all.indexOf(p.slice(1)) ^ 56;
     if (b[i] != '1') return;
     b[i] = p[0];
@@ -43,28 +36,32 @@ const play = (g, u) => g.move({ from: u.slice(0, 2), to: u.slice(2), promotion: 
 const moves = (g) => g.moves({ verbose: true });
 const u = (m) => m.from + m.to;
 const game = (f, c = 'w') => new Chess(f + ' ' + c + ' - - 0 1');
+// A game with the fast moves of searchPosition: moves(), make(move) and undo().
+const fast = (f, g = game(f)) => Object.assign(g, g.searchPosition());
+const { square } = new Chess().searchPosition();
+const fromTo = (m) => square(m.from) + square(m.to);
 const bank = [];
-function add(i, f, l, h, d, th = lessons[i].th[0], x = {}) {
+function add(i, f, l, h, d, x = {}) {
   let g = game(f),
-    s = l.map((a) =>
-      play(g, a).san.replace(/[KQRBN]/g, (c) => ({ K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' })[c]),
-    );
-  let id =
-    lessons[i].id + '-v2-' + (bank.filter((p) => p.id.startsWith(lessons[i].id + '-')).length + 1);
+    s = l.map((a) => Pieces.san(play(g, a).san));
+  const { id: lesson, th } = lessons[i];
+  let id = lesson + '-v2-' + (bank.filter((p) => p.id.startsWith(lesson + '-')).length + 1);
   bank.push({ id, f, k: i < 4 ? 't' : i < 7 ? 'm2' : 'e', m: l[0], l, h, d, th, s, x });
   groups[i].push(id);
   seen.add(f);
 }
+const COUNT = 50; // exercises in each lesson
 function generate(i, fn) {
-  for (let j = 0; groups[i].length < 50; j++) {
+  for (let j = 0; groups[i].length < COUNT; j++) {
     if (j > 1000000) throw Error('stuck ' + i + ' ' + groups[i].length);
     fn(j);
   }
   console.log(i, groups[i].length);
 }
-const stage = (i) => Math.floor(groups[i].length / 10);
-const names = { q: 'dama', r: 'turnul', b: 'nebunul', n: 'calul', p: 'pionul', k: 'regele' };
-const name = (c) => names[c.toLowerCase()];
+// Each title of a lesson covers one stage, with its own kind of positions.
+const stageSize = (i) => COUNT / lessons[i].series.length;
+const stage = (i) => Math.floor(groups[i].length / stageSize(i));
+const name = (c) => Pieces.the[c.toLowerCase()];
 const rays = [
   [1, 0],
   [0, 1],
@@ -89,53 +86,67 @@ function context(i, p) {
   if (n >= 4) p.push('P' + pick(files) + '2', 'p' + pick(files) + '7');
   return p;
 }
-function captureLines(f, target, main, pin = false) {
-  const g = game(f),
-    alt = {};
-  for (const first of g.raw()) {
-    g.push(first);
-    if ((pin ? first.piece === 'p' : g.in_check()) && fromTo(first) !== main) {
-      const branches = [];
-      for (const reply of g.raw()) {
-        g.push(reply);
-        const answers = [];
-        for (const capture of g.raw()) {
-          if (!capture.captured || fromTo(capture).slice(2) !== target) continue;
-          if (pin && capture.from !== first.to) continue;
-          g.push(capture);
-          if (!g.in_draw() && !g.raw().some((b) => b.captured && b.captured !== 'p'))
-            answers.push(fromTo(capture));
-          g.pop();
-        }
-        g.pop();
-        if (reply.captured || !answers.length) {
-          branches.length = 0;
-          break;
-        }
-        branches.push([fromTo(reply), answers]);
-      }
-      if (branches.length) alt[fromTo(first)] = branches;
-    }
-    g.pop();
+const worth = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const taken = (m) => worth[m.captured] || 0;
+// The most the side to move can win by captures alone.
+function exchange(g) {
+  if (g.insufficient_material()) return g.turn() === 'b' ? 99 : -99;
+  let best = 0;
+  for (const m of g.moves()) {
+    if (!taken(m)) continue;
+    g.make(m);
+    best = Math.max(best, taken(m) - exchange(g));
+    g.undo();
   }
-  return alt;
+  return best;
+}
+// Every first move that does the task: a check (`pin`: a pawn attack on the pinned piece), then
+// after each reply all captures that win the target, also when it has moved.
+function winningLines(f, target, [main, , capture], pin) {
+  const g = fast(f),
+    lines = {};
+  for (const first of g.moves()) {
+    const move = fromTo(first);
+    g.make(first);
+    const attack = pin
+      ? first.piece === 'p' && [-1, 1].some((x) => offset(move.slice(2), x, 1) === target)
+      : g.in_check();
+    const branches = attack
+      ? g.moves().map((reply) => {
+          const r = fromTo(reply),
+            at = r.slice(0, 2) === target ? r.slice(2) : target;
+          g.make(reply);
+          const answers = g.moves().filter((m) => {
+            if (fromTo(m).slice(2) !== at) return;
+            g.make(m);
+            const won = taken(first) - taken(reply) + taken(m) - exchange(g);
+            const good = won >= 2 && !g.in_draw();
+            g.undo();
+            return good;
+          });
+          g.undo();
+          return [r, answers.map(fromTo).sort((a, b) => (b === capture) - (a === capture))];
+        })
+      : [];
+    g.undo();
+    if (branches.length && branches.every(([, answers]) => answers.length)) lines[move] = branches;
+  }
+  const { [main]: d, ...alt } = lines;
+  return { d, ...(Object.keys(alt).length && { alt }) };
 }
 function tactic(i, p, m, t, h) {
-  if (m.length !== 4 || t.length !== 4 || linesSeen.has(i + m + t)) return;
+  if (linesSeen.has(i + m + t)) return;
   const f = fen(context(i, p));
   if (!f || seen.has(f) || game(f, 'b').in_check()) return;
   const g = game(f),
     target = t.slice(2);
   if (g.in_check() || moves(g).some((a) => a.to === target || a.san.endsWith('#'))) return;
-  const a = play(g, m);
-  if (!a || !g.in_check()) return;
-  const replies = moves(g),
-    d = [];
-  if (!replies.length) return;
+  play(g, m);
+  if (!g.in_check()) return;
+  const replies = moves(g);
   for (const r of replies) {
     if (r.captured) return;
     play(g, u(r));
-    const candidates = moves(g).filter((a) => a.to === target && a.captured && u(a) !== t);
     const c = play(g, t);
     if (
       !c ||
@@ -146,21 +157,14 @@ function tactic(i, p, m, t, h) {
     )
       return;
     g.undo();
-    const answers = [t];
-    for (const z of candidates) {
-      play(g, u(z));
-      if (!g.in_draw() && !moves(g).some((b) => b.captured && b.captured !== 'p'))
-        answers.push(u(z));
-      g.undo();
-    }
     g.undo();
-    d.push([u(r), answers]);
   }
   linesSeen.add(i + m + t);
-  add(i, f, [m, d[0][0], t], h, d);
-  const alt = captureLines(f, target, m);
-  if (Object.keys(alt).length) bank.at(-1).alt = alt;
-  bank.at(-1).task = 'Dă șah și ia piesa de pe ' + target;
+  const l = [m, u(replies[0]), t];
+  add(i, f, l, h);
+  Object.assign(bank.at(-1), winningLines(f, target, l), {
+    task: 'Dă șah și câștigă piesa de pe ' + target,
+  });
 }
 generate(0, () => {
   const a = pick(all),
@@ -181,9 +185,9 @@ generate(0, () => {
     b = point();
     k = point();
     q = along(a, pick(type === 'Q' ? rays.slice(4) : dirs), 1 + rand(3));
-    if (!b || !q || !k || a === b) return;
+    if (!b || !q || !k) return;
   }
-  const extra = 'NBR'.includes(type) && type !== 'R' ? ['R' + pick(all)] : [];
+  const extra = 'NB'.includes(type) ? ['R' + pick(all)] : [];
   tactic(
     0,
     ['K' + randomKing(), type + b, 'k' + k, victim + q, ...extra],
@@ -226,35 +230,28 @@ generate(1, () => {
   const g = game(f);
   const pin = game(f, 'b');
   pin.remove(b);
-  if (!pin.in_check() || !moves(g).some((m) => m.from === r && m.to === b)) return;
+  if (!pin.in_check()) return;
   if (
     g.in_check() ||
     moves(g).some((m) => m.san.endsWith('#') || (m.to === b && m.from !== r)) ||
     !play(g, a + z)
   )
     return;
-  const d = [];
-  for (const rep of moves(g)) {
-    if (rep.captured || rep.from === b) return;
+  const replies = moves(g);
+  for (const rep of replies) {
+    if (rep.captured) return;
     play(g, u(rep));
     if (!play(g, z + b) || g.in_draw() || moves(g).some((m) => m.captured && m.captured !== 'p'))
       return;
     g.undo();
     g.undo();
-    d.push([u(rep), [z + b]]);
   }
-  if (!d.length) return;
   linesSeen.add(1 + a + z + b + target);
-  add(
-    1,
-    f,
-    [a + z, d[0][0], z + b],
-    'Vezi linia dintre ' + r + ' și ' + k + '. Ce pion atacă piesa de pe ' + b + '?',
-    d,
-  );
-  const alternatives = captureLines(f, b, a + z, true);
-  if (Object.keys(alternatives).length) bank.at(-1).alt = alternatives;
-  bank.at(-1).task = 'Atacă piesa legată cu un pion';
+  const l = [a + z, u(replies[0]), z + b];
+  add(1, f, l, 'Vezi linia dintre ' + r + ' și ' + k + '. Ce pion atacă piesa de pe ' + b + '?');
+  Object.assign(bank.at(-1), winningLines(f, b, l, true), {
+    task: 'Atacă piesa legată cu un pion și câștig-o',
+  });
 });
 generate(2, () => {
   const a = pick(all),
@@ -286,7 +283,7 @@ generate(3, () => {
     k = along(a, dir, n),
     q = along(a, dir, n + 2);
   const r = along(a, [-dir[1], dir[0]], pick([-1, 1]) * (1 + rand(5)));
-  if (!r || !k || !q) return;
+  if (!r || !q) return;
   const c = stage(3) >= 2 && rand(2) ? 'Q' : dir[0] * dir[1] ? 'B' : 'R';
   tactic(
     3,
@@ -304,40 +301,39 @@ generate(3, () => {
 });
 
 function mateLines(f) {
-  const g = new Chess(f + ' w - - 0 1');
+  const g = fast(f);
   function tryMove(m, test) {
-    g.push(m);
+    g.make(m);
     let result = test();
-    g.pop();
+    g.undo();
     return result;
   }
-  const solutions = g.raw().filter((m) =>
+  const solutions = g.moves().filter((m) =>
     tryMove(m, () => {
-      const replies = g.raw();
+      const replies = g.moves();
       return (
         replies.length &&
         replies.every((r) =>
-          tryMove(r, () => g.raw().some((t) => tryMove(t, () => g.in_checkmate()))),
+          tryMove(r, () => g.moves().some((t) => tryMove(t, () => g.in_checkmate()))),
         )
       );
     }),
   );
   return Object.fromEntries(
-    solutions.map((m) => [fromTo(m), tryMove(m, () => g.raw().map((r) => [fromTo(r)]))]),
+    solutions.map((m) => [fromTo(m), tryMove(m, () => g.moves().map((r) => [fromTo(r)]))]),
   );
 }
 const counts = new Map();
 function mate(i, p, m, t, h, transform) {
   const transformText = (s) => s.replace(/[a-h][1-8]/g, transform);
-  if (p.some((piece) => piece.length !== 3) || m.length !== 4 || (t && t.length !== 4)) return;
   const f = fen(p.map(transformText));
   m = transformText(m);
   t = transformText(t);
   if (!f || seen.has(f) || linesSeen.has(i + m + t) || game(f, 'b').in_check()) return;
   const g = game(f);
   if (g.in_check() || (t && moves(g).some((a) => a.san.endsWith('#')))) return;
-  const a = play(g, m);
-  if (!a || !g.in_check()) return;
+  play(g, m);
+  if (!g.in_check()) return;
   const d = moves(g).map((a) => [u(a)]);
   if (t && (d.length !== 1 || !play(g, d[0][0]) || !play(g, t))) return;
   if (!g.in_checkmate()) return;
@@ -345,18 +341,18 @@ function mate(i, p, m, t, h, transform) {
     used = counts.get(sig) || 0;
   if (used >= (i === 4 ? 3 : 2)) return;
   const lines = t ? mateLines(f) : {};
-  if (t && !lines[m]) throw Error(f);
   linesSeen.add(i + m + t);
   counts.set(sig, used + 1);
-  add(i, f, t ? [m, d[0][0], t] : [m], transformText(h), d, i === 6 ? 'mat sufocat' : undefined);
+  // A mate in one has no reply to defend with.
+  add(i, f, t ? [m, d[0][0], t] : [m], transformText(h), t ? d : undefined);
   const last = bank.at(-1);
   if (!t) last.k = 'm1';
   delete lines[m];
   if (Object.keys(lines).length) last.alt = lines;
 }
-function orientation(i, pawns) {
+function orientation(pawns) {
   const mirror = rand(2),
-    turn = pawns || (i !== 4 && stage(i) < 2) ? 0 : rand(4);
+    turn = pawns ? 0 : rand(4);
   return (a) => {
     let x = files.indexOf(a[0]),
       y = +a[1] - 1;
@@ -392,7 +388,7 @@ generate(4, () => {
     r + 'e8',
     b + 'h7',
     'Calul de pe f6 apără h7. Atrage-l cu un șah de ' + (c === 'R' ? 'turn' : 'damă') + '!',
-    orientation(4, n === 4),
+    orientation(n === 4),
   );
 });
 generate(5, () => {
@@ -420,7 +416,7 @@ generate(5, () => {
     n
       ? 'Vezi coloana piesei de pe ' + a + '. Cine dă al doilea șah?'
       : 'Pionii închid regele. Cum ajunge ' + name(c) + ' pe ultima linie?',
-    orientation(5, true),
+    orientation(true),
   );
 });
 generate(6, () => {
@@ -470,98 +466,67 @@ generate(6, () => {
     tr(q) + tr('g8'),
     tr('h6') + tr('f7'),
     'Dă șah cu dama pe un câmp apărat de calul de pe ' + tr('h6') + '.',
-    orientation(6, !rotated),
+    orientation(!rotated),
   );
 });
 
-// Solve king and pawn vs king. White needs one winning move, Black must
-// have no drawing reply. Cycles outside the winning set are draws.
+// King and pawn against king, from the robot's table. White needs exactly one winning move.
 const dist = (a, b) => Math.max(Math.abs((a % 8) - (b % 8)), Math.abs((a >> 3) - (b >> 3)));
-const near = all.map((_, a) => all.map((_, b) => b).filter((b) => dist(a, b) === 1));
-const win = new Uint8Array(64 * 8192);
-const key = (p, w, b, c) => p * 8192 + w * 128 + b * 2 + c;
-const attacks = (p, b) => b >> 3 === (p >> 3) + 1 && Math.abs((p % 8) - (b % 8)) === 1;
-function promotion(p, w, b) {
-  if (dist(p, b) === 1 && dist(p, w) > 1) return false;
-  return ['Q', 'R'].some((t) => {
-    const g = game(fen([t + all[p], 'K' + all[w], 'k' + all[b]]), 'b');
-    return !g.in_stalemate();
-  });
-}
+const { pawnWins } = ChessEngine;
 const endings = [];
-for (let p = 55; p >= 8; p--) {
-  const states = [];
+for (let p = 47; p >= 8; p--) {
+  if (p % 8 === 0 || p % 8 === 7) continue;
   for (let w = 0; w < 64; w++)
     for (let b = 0; b < 64; b++) {
-      if (dist(w, b) <= 1 || p === b || p === w) continue;
-      let id = key(p, w, b, 0);
-      const black = near[b]
-        .filter((a) => dist(a, w) > 1 && !attacks(p, a))
-        .map((a) => (a === p ? 0 : key(p, w, a, 0)));
-      if (black.length) states.push([id + 1, black]);
-      else if (attacks(p, b)) win[id + 1] = 1;
-      if (attacks(p, b)) continue;
-      const white = near[w].filter((a) => dist(a, b) > 1 && a !== p).map((a) => key(p, a, b, 1));
+      if (dist(w, b) <= 1 || p === b || p === w || !pawnWins(p, w, b, false)) continue;
+      if (dist(w, p) > 3 || dist(b, p) > 4 || b < p - 8) continue;
+      const tries = all
+        .map((_, a) => [p, a])
+        .filter(([, a]) => dist(a, w) === 1 && dist(a, b) > 1 && a !== p);
       if (p + 8 !== w && p + 8 !== b) {
-        if (p >= 48) win[id] = +promotion(p + 8, w, b);
-        else white.push(key(p + 8, w, b, 1));
-        if (p < 16 && p + 16 !== w && p + 16 !== b) white.push(key(p + 16, w, b, 1));
+        tries.push([p + 8, w]);
+        if (p < 16 && p + 16 !== w && p + 16 !== b) tries.push([p + 16, w]);
       }
-      states.push([id, white]);
+      const good = tries.filter(([pawn, king]) => pawnWins(pawn, king, b, true));
+      if (good.length !== 1) continue;
+      const z = good[0][1];
+      if (z === w || z < w - 1) continue;
+      const f = fen(['K' + all[w], 'k' + all[b], 'P' + all[p]]);
+      if (seen.has(f)) continue;
+      const m = all[w] + all[z],
+        g = game(f);
+      play(g, m);
+      const near = (a) => dist(all.indexOf(a.to), p);
+      const r = moves(g).sort((a, b) => near(a) - near(b))[0];
+      play(g, u(r));
+      const t = moves(g).find(
+        (a) => a.piece === 'k' && pawnWins(p, all.indexOf(a.to), all.indexOf(r.to), true),
+      );
+      if (t)
+        endings.push([
+          f,
+          [m, u(r), u(t)],
+          tries
+            .filter((a) => a !== good[0])
+            .map(([pawn, king]) => (pawn === p ? all[w] + all[king] : all[p] + all[pawn])),
+        ]);
     }
-  let changed;
-  do {
-    changed = false;
-    for (let [id, list] of states)
-      if (!win[id] && (id % 2 ? list.every((a) => win[a]) : list.some((a) => win[a]))) {
-        win[id] = 1;
-        changed = true;
-      }
-  } while (changed);
-  if (p >= 48 || p % 8 === 0 || p % 8 === 7) continue;
-  for (let [id, list] of states) {
-    if (id % 2 || !win[id]) continue;
-    let w = (id >> 7) % 64,
-      b = (id >> 1) % 64,
-      good = list.filter((a) => win[a]);
-    if (good.length !== 1 || dist(w, p) > 3 || dist(b, p) > 4 || b < p - 8) continue;
-    let z = (good[0] >> 7) % 64;
-    if (z === w || z < w - 1) continue;
-    let f = fen(['K' + all[w], 'k' + all[b], 'P' + all[p]]);
-    if (seen.has(f)) continue;
-    let m = all[w] + all[z],
-      g = game(f);
-    play(g, m);
-    let r = moves(g).sort((a, b) => dist(all.indexOf(a.to), p) - dist(all.indexOf(b.to), p))[0];
-    if (!r) continue;
-    play(g, u(r));
-    let t = moves(g).find(
-      (a) => a.piece === 'k' && win[key(p, all.indexOf(a.to), all.indexOf(r.to), 1)],
-    );
-    if (t)
-      endings.push([
-        f,
-        [m, u(r), u(t)],
-        list
-          .filter((a) => !win[a])
-          .map((a) => (a >> 13 === p ? all[w] + all[(a >> 7) % 64] : all[p] + all[a >> 13])),
-      ]);
-  }
 }
 generate(7, () => {
   let [f, l, bad] = pick(endings);
   if (f.split('/').findIndex((v) => v.includes('P')) !== stage(7) + 2 || linesSeen.has(7 + l[0]))
     return;
   linesSeen.add(7 + l[0]);
-  if (seen.has(f)) return;
   const x = {};
   for (let m of bad) {
     const g = game(f);
     play(g, m);
     let a = g.board().flat();
     const pos = (t) => a.findIndex((q) => q && q.type === t && q.color === 'w') ^ 56;
-    let r = moves(g).find((q) => q.captured || !win[key(pos('p'), pos('k'), all.indexOf(q.to), 0)]);
-    if (r) x[m] = [u(r), 0];
+    let r = moves(g).find(
+      (q) => q.captured || !pawnWins(pos('p'), pos('k'), all.indexOf(q.to), false),
+    );
+    if (r) x[m] = u(r);
   }
   const pawn =
     all[
@@ -571,19 +536,77 @@ generate(7, () => {
         .findIndex((q) => q?.type === 'p') ^ 56
     ];
   const dest = l[0].slice(2);
+  const offFile = (square) => Math.abs(square.charCodeAt(0) - pawn.charCodeAt(0));
+  // "In front of the pawn" must not point to a square that throws the win away.
+  const misleads = bad.some(
+    (m) =>
+      m.slice(0, 2) === l[0].slice(0, 2) && m[3] > pawn[1] && offFile(m.slice(2)) <= offFile(dest),
+  );
   const hint =
     dest[1] === l[0][1]
       ? 'Fă un pas într-o parte. Pe unde trece pionul de pe ' + pawn + '?'
-      : dest[1] > pawn[1]
+      : dest[1] > pawn[1] && dest[0] === pawn[0] && !misleads
         ? 'Treci cu regele în fața pionului de pe ' + pawn + '.'
         : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
-  add(7, f, l, hint, undefined, 'regele și pionul', x);
+  add(7, f, l, hint, undefined, x);
 });
+// Here the rook stands behind the king, so the bishop attacks through the king.
+Object.assign(
+  bank.find((p) => p.id === 'furculita-v2-33'),
+  { h: 'Vezi linia de la c3 la e1. Dă șah cu nebunul din partea cealaltă.', th: lessons[3].th },
+);
+// One more white pawn. Without it Black could give the queen for a draw with bare kings,
+// and moves that do the task would win nothing.
+for (const [id, pawn] of [
+  ['furculita-v2-5', 'h3'],
+  ['descoperit-v2-8', 'a2'],
+  ['descoperit-v2-20', 'h2'],
+]) {
+  const p = bank.find((q) => q.id === id),
+    g = game(p.f);
+  g.put({ type: 'p', color: 'w' }, pawn);
+  p.f = g.fen().split(' ')[0];
+  Object.assign(p, winningLines(p.f, p.l[2].slice(2), p.l));
+}
+// The generated hint leads to one move. These exercises accept others too, so the hint
+// must hold for each of them (tests/verify-exercises.cjs plays them all).
+for (const [n, text] of [
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17].map((n) => [n, 'Fă-l să plece de acolo!']),
+  ...[11, 15, 18, 22, 26, 35, 36, 40, 44, 46, 47, 48, 49].map((n) => [n, 'Caută toate șahurile!']),
+]) {
+  const p = bank.find((q) => q.id === 'aparator-v2-' + n);
+  p.h = p.h.replace(/Atrage-l.*/, text);
+}
+// Here Black's king stands between the bishop and the queen, so the bishop must wait for it to move.
+bank.find((q) => q.id === 'descoperit-v2-8').h =
+  'Mută calul cu șah. Regele pleacă. Ce poate lua apoi nebunul?';
+for (const id of [
+  'furculita-v2-3',
+  'furculita-v2-5',
+  'furculita-v2-41',
+  'furculita-v2-42',
+  'descoperit-v2-6',
+  'descoperit-v2-29',
+  'descoperit-v2-37',
+  'frigare-v2-37',
+]) {
+  const p = bank.find((q) => q.id === id),
+    target = p.l[2].slice(2);
+  p.h =
+    'Caută toate șahurile. După care câștigi ' +
+    name(game(p.f).get(target).type) +
+    ' de pe ' +
+    target +
+    '?';
+}
+bank.find((p) => p.id === 'sufocat-v2-30').h = 'Dă un șah cu dama. Cum răspunde negrul?';
+bank.find((p) => p.id === 'sufocat-v2-43').h = 'Ia o piesă cu dama. Ce poate face apoi negrul?';
 // Shuffle only the display order after generation, keeping IDs and the
 // positions attached to saved results stable across regeneration.
-for (const group of groups) {
-  for (let start = 0; start < group.length; start += 10) {
-    for (let i = start + 9; i > start; i--) {
+for (const [lesson, group] of groups.entries()) {
+  const size = stageSize(lesson);
+  for (let start = 0; start < group.length; start += size) {
+    for (let i = start + size - 1; i > start; i--) {
       const j = start + rand(i - start + 1);
       [group[i], group[j]] = [group[j], group[i]];
     }

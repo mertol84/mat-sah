@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drives the real app in a private headless Chrome. Usage: node drive.mjs <run> <command> [args]
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -304,14 +304,24 @@ const errorLines = () =>
     .split('\n')
     .filter((line) => /:CONSOLE[:(]/.test(line) && line.includes('Uncaught'));
 
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
+// Chrome gives its children the profile folder too, and no other program has this run's folder.
+function chromePids() {
+  const [file, list] =
+    process.platform === 'win32'
+      ? [
+          'powershell',
+          [
+            '-NoProfile',
+            '-Command',
+            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }',
+          ],
+        ]
+      : ['ps', ['-A', '-ww', '-o', 'pid=,args=']];
+  return execFileSync(file, list, { encoding: 'utf8', maxBuffer: 1e8 })
+    .split('\n')
+    .filter((line) => line.includes('--user-data-dir') && line.includes(PROFILE))
+    .map((line) => parseInt(line, 10));
+}
 
 const serverIsOurs = ({ port }) =>
   fetch(`http://127.0.0.1:${port}/`)
@@ -381,17 +391,36 @@ async function stop() {
       await browser.send('Browser.close').catch(() => {});
       browser.close();
     } catch {
-      console.error('Chrome did not answer; checking its process.');
+      console.error('Chrome did not answer; checking its processes.');
     }
-  if (state.chromePid)
-    await until(
-      () => !alive(state.chromePid),
-      10,
-      `Chrome pid ${state.chromePid} is still running. Check that it belongs to ${PROFILE}, then end it.`,
-    );
+  const closed = (seconds) =>
+    until(() => !chromePids().length, seconds, `Chrome with the profile ${PROFILE} is still running.`);
+  // On a busy computer Chrome can need longer than this, and its children can outlive it.
+  await closed(10).catch(async () => {
+    for (const pid of chromePids())
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // It is closing already. The next check reports it if it stays.
+      }
+    // A busy Windows removes ended processes slowly, one after another. It took 75 s in a test.
+    await closed(180);
+  });
   // A reused pid could belong to another program, so check the server first.
   if (state.port && (await serverIsOurs(state))) process.kill(state.serverPid);
-  fs.rmSync(PROFILE, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  let problem;
+  await until(
+    () => {
+      try {
+        fs.rmSync(PROFILE, { recursive: true, force: true });
+        return true;
+      } catch (error) {
+        problem = error;
+      }
+    },
+    20,
+    `Cannot remove ${PROFILE}`,
+  ).catch((error) => fail(`${error.message}: ${problem.message}`));
   fs.rmSync(path.join(DIR, 'port'), { force: true });
   fs.rmSync(STATE);
   return `STOPPED ${run}\nevidence kept: ${EVIDENCE}`;

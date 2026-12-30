@@ -8,8 +8,8 @@ const LINES = {
   'mat-dt': 'a1a5 e1f2 d1f3',
   'mat-d': 'd1d7 e1e2 e2e3 e3f4 d7e7 f4f5 e7g5',
   'mat-t': 'a1a5 e1d1 d1d2 d2c3 c3d3 d3e3 e3f3 a5h5',
-  'mat-2n': 'c1b2 f1g2 g2d5 e1d2 d2d3 d5e6 d3e4 b2e5 e6f7 e5f4 e4f3 f4g5 f3f2 f7e6 g5f4 e6d5',
-  'mat-nc': 'd3c4 b6c6 c5d7 c6d6 c4a2 a2f7 d7c5 c5e6 d6c6 c6b6 f7e8 e8d7 e6c5 c5a6 d7c6',
+  'mat-2n': 'e3b6 e1e2 e2d3 d3c4 c4b5 b6c5 b5b6 a6b7 c5d6',
+  'mat-nc': 'c3b5 e1e2 e2e3 e3d4 d4c5 c5b6 b5a7 a6b7 a7c6',
 };
 // Pornește aplicația într-o pagină simulată. Fără Worker, motorul rulează în pagină.
 const boot = (Worker, saved = {}) => {
@@ -17,12 +17,17 @@ const boot = (Worker, saved = {}) => {
     storage = Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)])),
     timers = [],
     deadlines = new Set();
+  let time = 0;
   const element = (id) =>
     (elements[id] ??= {
       style: { setProperty() {} },
       classList: { toggle() {}, add() {} },
       setAttribute() {},
+      focus() {},
       addEventListener() {},
+      insertAdjacentHTML() {
+        this.nextElementSibling = { nextElementSibling: {} };
+      },
       get textContent() {
         return this.innerHTML;
       },
@@ -45,6 +50,9 @@ const boot = (Worker, saved = {}) => {
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    // The robot thinks for a limited time. Here time passes with its work, so a busy computer gives the same moves.
+    performance: { now: () => (time += 0.5) },
+    queueMicrotask,
     setTimeout(f, ms) {
       if (ms >= 3000) deadlines.add(f);
       else timers.push(f);
@@ -96,33 +104,64 @@ const { context, elements, timers, flush, api, settle, text, play, game } = boot
 const { ENDINGS, PAWNS, defend } = context;
 
 assert.deepEqual(Array.from(ENDINGS, (e) => e.id).sort(), Object.keys(LINES).sort());
-for (const e of ENDINGS) {
+// Lista arată titlul și subtitlul. Pagina lecției începe cu titlul, ideea și pașii.
+const listed = (L, action) => {
   api.go('lectii');
-  assert(elements['#m'].innerHTML.includes('mat:' + e.id));
+  const row = elements['#m'].innerHTML.split('<button').find((x) => x.includes(action + L.id + '"'));
+  assert(row.includes(`<b>${L.n}</b>${L.sub}</span>`), L.id);
+};
+const opened = (L) => {
+  const html = elements['#m'].innerHTML,
+    page = html.slice(html.indexOf('<h2>')).replace(/<[^>]+>/g, '');
+  assert(page.startsWith(L.n + L.idea + (L.st || []).join('')), L.id);
+  // Paginile scriu cu litere mari. Câmpurile rămân mici, ca pe tablă.
+  assert.doesNotMatch(
+    html.replace(/<span class="nt">[^<]*<\/span>|<[^>]+>/g, ' '),
+    /\b[a-h][1-8]\b/,
+    L.id,
+  );
+};
+for (const e of ENDINGS) {
+  listed(e, 'mat:');
   api.actions().mat(e.id);
+  opened(e);
+  assert.equal(text(), 'Joci cu albul. Dă mat în 50 de mutări.');
   assert(!api.LD[e.id]);
-  for (const u of LINES[e.id].split(' ')) {
+  LINES[e.id].split(' ').forEach((u, i) => {
+    assert.equal(elements['#pn'].textContent, i + ' din 50', e.id);
+    assert.equal(elements['#pg'].style.width, 2 * i + '%', e.id);
     assert(context.board.can(), e.id + ' ' + u);
     play(u);
     flush();
-  }
+  });
   assert(text().startsWith('Șah mat!'), e.id);
   assert(api.LD[e.id], e.id);
   assert(!context.board.can());
 }
 
 for (const o of PAWNS) {
-  api.go('lectii');
-  assert(elements['#m'].innerHTML.includes('pion:' + o.id));
+  listed(o, 'pion:');
   api.actions().pion(o.id);
+  opened(o);
   assert.equal(o.t.length, (o.m.split(' ').length + (o.me === 'w')) >> 1, o.id + ' captions');
-  if (o.me === 'b') flush();
-  for (let i = +(o.me === 'b'); i < o.l.length; i += 2) {
-    assert.equal(text(), o.t[i >> 1], o.id);
-    play(o.l[i]);
+  if (o.me === 'b') {
+    assert.equal(text(), 'Joci cu negrul. Albul începe...');
     flush();
   }
-  assert(text().startsWith(o.end), o.id);
+  for (let i = +(o.me === 'b'); i < o.l.length; i += 2) {
+    assert.equal(text(), o.t[i >> 1], o.id);
+    // Orice altă mutare legală e respinsă, iar piesa se întoarce.
+    for (const m of new Chess(context.shown.G.fen()).moves({ verbose: true })) {
+      if (m.from + m.to === o.l[i].slice(0, 4)) continue;
+      play(m.from + m.to);
+      assert.equal(text(), 'Nu încă. ' + o.t[i >> 1], o.id);
+    }
+    play(o.l[i]);
+    if (i + 1 < o.l.length)
+      assert.equal(text(), `Bravo! ${o.me === 'b' ? 'Albul' : 'Negrul'} mută...`);
+    flush();
+  }
+  assert.equal(text(), o.end, o.id);
   assert(api.LD[o.id], o.id);
 }
 
@@ -180,6 +219,7 @@ const w = boot(
     postMessage(q) {
       jobs.push(q);
     }
+    terminate() {}
   },
 );
 const answer = (q) => {
@@ -253,6 +293,7 @@ for (const mode of ['timeout', 'invalid', 'send', 'decode']) {
         request = data;
         if (mode === 'send') throw Error('offline');
       }
+      terminate() {}
     },
   );
   sim.api.go('joaca');
@@ -285,6 +326,7 @@ const sim = boot(
     postMessage(q) {
       delayed.push(q);
     }
+    terminate() {}
   },
 );
 sim.api.go('joaca');
@@ -369,9 +411,9 @@ const screen = (saved, id = 'acasa') => {
 };
 assert.equal(all.length, 35);
 let html = screen({ sahLec: lessons(14) });
-assert(html.includes('<b>Pion</b>') && html.includes('140 din 150 puncte'));
+assert(html.includes('<b>Pion</b>') && html.includes('140 din 150 de puncte'));
 html = screen({ sahLec: lessons(15) });
-assert(html.includes('<b>Cal</b>') && html.includes('150 din 500 puncte'));
+assert(html.includes('<b>Cal</b>') && html.includes('150 din 500 de puncte'));
 assert(screen({ sahLec: lessons(34) }, 'progres').includes('Toate lecțiile</b><br>Încă nu'));
 assert(screen({ sahLec: lessons(35) }, 'progres').includes('Toate lecțiile</b><br>O ai'));
 for (const [days, streak] of [
@@ -393,10 +435,10 @@ for (const [days, badge] of [
 
 const bank = vm.runInContext('PRACTICE.bank.map((p) => p.id)', context);
 const solved = (n, s) => Object.fromEntries(bank.slice(0, n).map((id) => [id, { s }]));
-assert(screen({ sahT1: solved(1, 2) }).includes('>10 din 150 puncte'));
-assert(screen({ sahT1: solved(1, 1) }).includes('>5 din 150 puncte'));
-assert(screen({ sahT1: solved(119, 2) }).includes('<b>Nebun</b><span>1190 din 1200 puncte'));
-assert(screen({ sahT1: solved(120, 2) }).includes('<b>Turn</b><span>1200 din 2200 puncte'));
+assert(screen({ sahT1: solved(1, 2) }).includes('>10 din 150 de puncte'));
+assert(screen({ sahT1: solved(1, 1) }).includes('>5 din 150 de puncte'));
+assert(screen({ sahT1: solved(119, 2) }).includes('<b>Nebun</b><span>1190 din 1200 de puncte'));
+assert(screen({ sahT1: solved(120, 2) }).includes('<b>Turn</b><span>1200 din 2200 de puncte'));
 
 // O greșeală se reface la două zile după ce a fost făcută.
 const other = bank[1];
@@ -410,16 +452,18 @@ for (const [dates, when] of [
   const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
   assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
 }
-// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă îl ia de azi.
+// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă sau un indiciu îl ia de azi.
 for (const [d, act, saved, when] of [
   [1, 'solve', 1, 'Mai bine mâine'],
-  [1, 'give', 1, 'Mai bine mâine'],
+  [1, 'hint', 0, 'Mai bine poimâine'],
+  [1, 'give', 0, 'Mai bine poimâine'],
   [2, 'solve', 0, 'Nimic de refăcut'],
   [2, 'give', 0, 'Mai bine poimâine'],
 ]) {
   const s = boot(undefined, { sahT1: { [problem]: { s: 0, d: ago(d) } } });
   s.api.go('acasa');
   s.api.actions().rev();
+  if (act === 'hint') s.api.actions().hint();
   if (act === 'give') s.api.actions().give();
   else
     for (const u of vm.runInContext('PRACTICE.bank[0].l', s.context).filter((_, i) => i % 2 === 0)) {
@@ -438,7 +482,7 @@ for (const [d, act, saved, when] of [
       sahT1: { [problem]: good, [other]: { t: 3 }, [bank[2]]: null, [bank[3]]: { s: 'x' } },
     });
   s.api.go('acasa');
-  assert(s.elements['#m'].innerHTML.includes('>10 din 150 puncte'));
+  assert(s.elements['#m'].innerHTML.includes('>10 din 150 de puncte'));
   s.api.actions().start();
   s.api.actions().give();
   assert.deepEqual(s.stored('sahT1')[problem], good);
@@ -513,7 +557,7 @@ for (const [entry, errors, hints] of [
   for (const k of ['sahT1', 'sahLec', 'sahLog']) assert.deepEqual(s.stored(k), {}, k);
   s.api.go('acasa');
   assert(s.elements['#m'].innerHTML.includes('Nimic de refăcut'));
-  assert(s.elements['#m'].innerHTML.includes('0 din 150 puncte'));
+  assert(s.elements['#m'].innerHTML.includes('0 din 150 de puncte'));
 }
 
 // Date stricate în localStorage: aplicația pornește și partida rămâne jucabilă.
@@ -608,6 +652,7 @@ const from = (fen) => resume(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`);
 }
 console.log('Fifty-move draw, progress, corrupt storage and saved games passed');
 
-// Regele singur ia piesa chiar dacă ajunge în colț.
+// Regele singur ia piesa chiar dacă ajunge în colț. Dintre două piese ia dama.
 assert.equal(defend(new Chess('R7/1k6/8/8/8/8/8/K7 b - - 0 1')).to, 'a8');
+assert.equal(defend(new Chess('8/8/8/8/3R4/1Qk5/8/7K b - - 0 1')).to, 'b3');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

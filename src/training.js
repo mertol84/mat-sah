@@ -1,43 +1,33 @@
-function createTrainer({
-  $,
-  P,
-  state,
-  xp,
-  log,
-  store,
-  ago,
-  view,
-  shell,
-  where,
-  fen,
-  mv,
-  ro,
-  nt,
-  snd,
-  wait,
-  pc,
-  go,
-  practiceSets,
-  setActions,
-}) {
-  // antrenor
-  const TX = {
-    m1: 'Albul dă mat în 1',
-    m2: 'Albul dă mat în 2',
-    m3: 'Albul dă mat în 3',
-    t: 'Albul câștigă o piesă',
-    e: 'Final: cum câștigi?',
-  };
-  return function session(list, info) {
-    const { results: R, unfinished } = state;
-    let k = list.findIndex((i) => !R[i]);
-    if (k < 0 && info.lesson) k = list.findIndex((i) => !R[i].s);
-    if (k < 0) k = 0;
-    const x0 = xp(),
-      t0 = Date.now(),
-      res = {};
-    let S, cur, G;
-    const contest = () => info.w == 1 && info.d == 4;
+// Ecranul de antrenament: o serie de exerciții.
+const createTrainer = (app) => {
+  let session;
+  addEventListener('storage', () => session?.sync());
+  return (list, info) => (session = new TrainingSession(app, list, info)).start();
+};
+
+class TrainingSession {
+  // `info` spune de unde vine seria: concursul (contest) sau exercițiile unei lecții (lesson).
+  constructor(app, list, info) {
+    const { results } = app.state;
+    this.app = app;
+    this.list = list;
+    this.info = info;
+    this.index = list.findIndex((id) => !results[id]);
+    // Punctajul primei încercări, pentru ecranul de la sfârșit.
+    // O zi întreruptă continuă: la sfârșit se numără și ce e deja făcut.
+    this.scores = {};
+    if (this.index >= 0)
+      for (const id of list) if (results[id]) this.scores[id] = Progress.first(results[id]);
+    if (this.index < 0 && info.lesson) this.index = list.findIndex((id) => !results[id].s);
+    if (this.index < 0) this.index = 0;
+    const before = Object.keys(this.scores).map((id) => results[id]);
+    this.points = before.reduce((sum, r) => sum + Progress.points(r), 0);
+    this.startTime = Date.now() - 1000 * before.reduce((sum, r) => sum + (r.t || 0), 0);
+  }
+
+  start() {
+    const { $, view, shell, setActions, practiceSets, go } = this.app,
+      { lesson } = this.info;
     view(
       'antrenor',
       shell(
@@ -45,274 +35,399 @@ function createTrainer({
       ),
       1,
     );
-    const B = Board($('#bd'), {
-      can: () => S && !S.end && !S.lock,
-      move: (a, z, dr) => play1(a, z, dr),
+    this.board = Board($('#bd'), {
+      can: () => this.S && !this.S.end && !this.S.lock,
+      move: (from, to, dragged) => this.move(from, to, dragged),
       bad: () => {
-        say('Piesa nu merge acolo. Mută iar.');
+        this.note('Piesa nu merge acolo. Mută iar.');
+        this.showMessage();
       },
     });
-    const say = (t, c) => {
-      S.msg = t;
-      S.c = c || '';
-      const m = $('#msg');
-      m.innerHTML = nt(t);
-      m.className = 'msg ' + S.c;
-    };
-    const ui = () => {
-      const n = list.length;
-      $('#pg').style.width = ((k + (S.end ? 1 : 0)) / n) * 100 + '%';
-      $('#pn').textContent = `${k + 1} din ${n}`;
-      $('#task').innerHTML = nt(
-        contest() && !S.end ? 'Concurs: cea mai bună mutare' : cur.task || TX[cur.k],
-      );
-      $('#pips').innerHTML = S.end
-        ? ''
-        : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 șanse' : 'o șansă'}`;
-      say(S.msg, S.c);
-      $('#act').innerHTML = S.end
-        ? `<button class="go" data-a="next">${k < n - 1 ? 'Mai departe' : 'Gata'}</button><button data-a="prev" aria-label="O mutare înapoi">‹</button><button data-a="fwd" aria-label="O mutare înainte">›</button><button data-a="redo">Din nou</button>`
-        : S.lock == 'wrong'
-          ? '<button class="go" data-a="retry">Mai încerc</button>'
-          : `<button data-a="hint">Ajutor</button><button data-a="give">Arată-mi</button>`;
-      $('#line').innerHTML = S.end
-        ? nt(
-            (cur.alt ? 'Un răspuns: ' : 'Răspuns: ') +
-              cur.s.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ') +
-              (cur.th ? ' (' + cur.th + ')' : ''),
-          )
-        : '';
-    };
-    const open = () => {
-      cur = P[list[k]];
-      G = new Chess(fen(cur.f));
-      S = {
-        path: [],
-        st: 0,
-        left: 2,
-        hint: 0,
-        lock: 0,
-        end: 0,
-        t: Date.now(),
-        notes: unfinished[cur.id] || { errors: 0, hints: 0 },
-        msg:
-          k == 0
-            ? 'Trage piesa. Sau atinge piesa, apoi câmpul. Întâi gândește!'
-            : 'Albul mută. Ce vezi?',
-        c: '',
-      };
-      $('#pos').innerHTML = where(cur.f);
-      B.set(G);
-      ui();
-    };
-
-    const remember = (type) => {
-      S.notes[type]++;
-      unfinished[cur.id] = S.notes;
-      store('sahPending', unfinished);
-    };
-    const finish = (ok, msg, revealed = false) => {
-      const old = R[cur.id];
-      const updated = Progress.record(old, {
-        ok,
-        revealed,
-        seconds: Math.min(900, Math.round((Date.now() - S.t) / 1000)),
-        ...S.notes,
-        today: ago(0),
-        cutoff: ago(2),
-      });
-      R[cur.id] = updated;
-      const s = old && !old.o ? (ok ? 1 : 0) : updated.first;
-      delete unfinished[cur.id];
-      store('sahT1', R);
-      store('sahPending', unfinished);
-      if (ok && cur.k !== 'e') {
-        const replay = new Chess(fen(cur.f));
-        cur = { ...cur, l: S.path, s: S.path.map((u) => ro(replay.move(mv(u)).san)) };
-      } else if (ok) S.at = 1;
-      if (res[cur.id] == null) res[cur.id] = s;
-      log();
-      S.end = 1;
-      S.lock = 0;
-      S.msg = msg;
-      S.c = ok ? 'good' : 'bad';
-      ok ? snd.ok() : snd.no();
-    };
-    const step = (n) => {
-      G = new Chess(fen(cur.f));
-      let hi = [];
-      const old = S.at == null ? cur.l.length : S.at;
-      cur.l.slice(0, n).forEach((u) => {
-        G.move(mv(u));
-        hi = [u.slice(0, 2), u.slice(2, 4)];
-      });
-      S.at = n;
-      B.set(G, hi, n > old ? hi : null);
-      if (n > old) snd.mv();
-    };
-    const fail = (t) => {
-      S.left--;
-      if (S.left <= 0) {
-        finish(0, t + ' Apasă › ca să vezi. O faci iar peste 2 zile.');
-        step(0);
-      } else {
-        S.lock = 'wrong';
-        S.msg = t + ' Mai ai o șansă.';
-        S.c = 'bad';
-        snd.no();
-      }
-    };
-    const good = () =>
-      finish(
-        1,
-        (!R[cur.id] && !S.notes.hints && !S.notes.errors ? 'Din prima! ' : 'Bravo! ') +
-          (G.in_checkmate()
-            ? 'Șah mat.'
-            : cur.k == 'e'
-              ? 'Doar așa câștigi.'
-              : 'Ai câștigat o piesă.'),
-      );
-    const play1 = (a, z, dr) => {
-      const pre = G.fen(),
-        m = G.move({ from: a, to: z, promotion: 'q' });
-      if (!m) return false;
-      const U = a + z + (m.promotion ? 'q' : ''),
-        san = ro(m.san),
-        mate = G.in_checkmate(),
-        kk = cur.k,
-        an = dr ? null : [a, z];
-      let ok;
-      snd.mv(m.captured);
-      if (S.st == 0) ok = U == cur.m || !!cur.alt?.[U] || (kk == 'm1' && mate);
-      else if (S.st == 1 && kk == 't') ok = mate || S.br[1].includes(U);
-      else if (S.st == 1 && kk == 'm3') ok = mate || S.br[1].some((x) => x[0] == U);
-      else ok = mate;
-      B.set(G, [a, z], an);
-      if (!ok) {
-        S.back = pre;
-        // Notată imediat: altfel greșeala se pierde dacă elevul pleacă înainte de răspunsul negrului.
-        remember('errors');
-        const x = S.st == 0 && cur.x[U];
-        if (x && x[1] < 1 && x[0]) {
-          S.lock = 'b';
-          S.msg = san + '... negrul mută.';
-          S.c = '';
-          ui();
-          wait(() => {
-            const r = G.move(mv(x[0]));
-            snd.mv(r.captured);
-            B.set(G, [r.from, r.to], [r.from, r.to]);
-            fail(
-              kk == 'e'
-                ? `După ${san} ${ro(r.san)} e remiză.`
-                : `După ${san} negrul joacă ${ro(r.san)} și scapă.`,
-            );
-            ui();
-          }, 600);
-          return true;
-        }
-        fail(
-          x && x[1] == 2
-            ? `${san} dă mat, dar mai târziu.`
-            : x && x[1] == 1
-              ? `${san} e bună. Dar e una mai tare.`
-              : G.in_stalemate()
-                ? `${san} e pat. E remiză!`
-                : `${san} nu e destul.`,
-        );
-        ui();
-        return true;
-      }
-      S.path.push(U);
-      if (mate || kk == 'e' || kk == 'm1' || (kk == 't' && S.st == 1)) {
-        good();
-        ui();
-        return true;
-      }
-      let r;
-      if (S.st == 0) {
-        const replies = cur.alt?.[U] || cur.d;
-        S.br = replies[Math.floor(Math.random() * replies.length)];
-        r = S.br[0];
-      } else r = S.br[1].find((x) => x[0] == U)[1];
-      S.path.push(r);
-      S.st++;
-      S.msg = 'Bun! Negrul mută...';
-      S.c = '';
-      S.lock = 'b';
-      ui();
-      wait(() => {
-        const q = G.move(mv(r));
-        snd.mv(q.captured);
-        S.lock = 0;
-        S.msg = `Negrul a jucat ${ro(q.san)}. Mai mută!`;
-        B.set(G, [q.from, q.to], [q.from, q.to]);
-        ui();
-      }, 600);
-      return true;
-    };
-    const end = () => {
-      const v = Object.values(res),
-        a = v.filter((x) => x == 2).length,
-        g = xp() - x0,
-        min = Math.max(1, Math.round((Date.now() - t0) / 60000));
-      view(
-        'antrenor',
-        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${g}</b>puncte</p><p><b>${min}</b>${min == 1 ? 'minut' : 'minute'}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
-        1,
-      );
-      if (info.lesson) setActions({ sets: () => practiceSets(info.lesson) });
-      snd.ok();
-    };
     setActions({
-      quit: () => (info.lesson ? practiceSets(info.lesson) : go('acasa')),
+      quit: () => (lesson ? practiceSets(lesson) : go('acasa')),
       next: () => {
-        if (k < list.length - 1) {
-          k++;
-          open();
-        } else end();
+        if (this.index === this.list.length - 1) return this.showEnd();
+        this.index++;
+        this.open();
       },
-      redo: () => open(),
-      hint: () => {
-        if (S.lock) return;
-        remember('hints');
-        S.hint++;
-        if (S.st) {
-          // După prima mutare, fără răspuns notat, numai matul e bun.
-          const next = S.st == 1 && S.br[1]?.[0],
-            m = next && G.move(mv(cur.k == 't' ? next : next[0]));
-          if (m) G.undo();
-          S.msg =
-            m && m.captured && (cur.k == 't' || !m.san.includes('+'))
-              ? `Ce piesă poți lua pe ${m.to}?`
-              : 'Caută un șah. Regele să nu scape.';
-        } else {
-          S.msg = cur.h;
-          if (S.hint > 1) {
-            B.mark = cur.m.slice(0, 2);
-            S.msg += ' Mută piesa marcată.';
-            B.draw();
-          }
-        }
-        ui();
-      },
-      retry: () => {
-        G = new Chess(S.back);
-        S.lock = 0;
-        S.c = '';
-        S.msg = 'Caută altă mutare.';
-        B.set(G);
-        ui();
-      },
-      give: () => {
-        if (S.lock) return;
-        finish(0, 'Apasă › ca să vezi. O faci iar peste 2 zile.', true);
-        step(0);
-        ui();
-      },
-      prev: () => step(Math.max(0, (S.at == null ? cur.l.length : S.at) - 1)),
-      fwd: () => step(Math.min(cur.l.length, (S.at == null ? cur.l.length : S.at) + 1)),
+      redo: () => this.open(),
+      hint: () => this.hint(),
+      retry: () => this.retry(),
+      give: () => this.give(),
+      prev: () => this.show(Math.max(0, this.shown - 1)),
+      fwd: () => this.show(Math.min(this.exercise.l.length, this.shown + 1)),
     });
-    open();
-  };
+    this.open();
+  }
+
+  // Începe exercițiul curent. S ține încercarea: mesajul, mutările jucate și notele.
+  open() {
+    const { $, P, state, fen, where } = this.app,
+      exercise = (this.exercise = P[this.list[this.index]]);
+    this.G = new Chess(fen(exercise.f));
+    this.S = {
+      path: [],
+      st: 0,
+      hint: 0,
+      lock: 0,
+      end: 0,
+      t: Date.now(),
+      notes: state.unfinished[exercise.id],
+    };
+    this.note(
+      this.index == 0
+        ? 'Trage piesa. Sau atinge piesa, apoi câmpul. Întâi gândește!'
+        : 'Albul mută. Ce vezi?',
+    );
+    $('#pos').innerHTML = where(exercise.f);
+    this.board.set(this.G);
+    this.render();
+  }
+
+  // Desenul
+
+  note(text, mood = '') {
+    this.S.msg = text;
+    this.S.c = mood;
+  }
+
+  // Din aceleași greșeli ca punctajul, și cele dinainte de o întrerupere. Una rămâne mereu.
+  get left() {
+    return Math.max(1, Progress.CHANCES - this.notes().errors);
+  }
+
+  get chances() {
+    return this.left == 1 ? 'o șansă' : this.app.nr(this.left, 'șansă', 'șanse');
+  }
+
+  showMessage() {
+    const { S } = this,
+      el = this.app.$('#msg');
+    el.innerHTML = this.app.nt(S.msg + (S.lock == 'wrong' ? ` Mai ai ${this.chances}.` : ''));
+    el.className = 'msg ' + S.c;
+  }
+
+  showChances() {
+    this.app.$('#pips').innerHTML = this.S.end
+      ? ''
+      : '<i></i>'.repeat(this.left) +
+        '<i class="no"></i>'.repeat(Progress.CHANCES - this.left) +
+        ` ${this.chances}`;
+  }
+
+  // Altă filă a greșit sau a terminat același exercițiu: se schimbă șansele de aici.
+  sync() {
+    const pips = this.app.$('#pips');
+    if (!pips || this.S.end || pips.textContent.trim() == this.chances) return;
+    this.showChances();
+    this.showMessage();
+  }
+
+  render() {
+    const { $, nt } = this.app,
+      { S, exercise, index } = this,
+      n = this.list.length;
+    $('#pg').style.width = ((index + (S.end ? 1 : 0)) / n) * 100 + '%';
+    $('#pn').textContent = `${index + 1} din ${n}`;
+    $('#task').innerHTML = nt(
+      this.info.contest && !S.end
+        ? 'Concurs: cea mai bună mutare'
+        : exercise.task || TrainingSession.TASKS[exercise.k],
+    );
+    this.showChances();
+    this.showMessage();
+    const focused = document.activeElement?.closest('#act [data-a]')?.dataset.a;
+    $('#act').innerHTML = this.buttons();
+    // Butoanele sunt înlocuite: focusul de la tastatură trece pe butonul nou sau pe tablă.
+    if (focused) ($(`#act [data-a="${focused}"]`) || $('#act .go') || $('#bd')).focus();
+    $('#line').innerHTML = S.end ? nt(this.answer()) : '';
+  }
+
+  buttons() {
+    const { S } = this;
+    if (S.end)
+      return `<button class="go" data-a="next">${this.index < this.list.length - 1 ? 'Mai departe' : 'Gata'}</button><button data-a="prev" aria-label="O mutare înapoi">‹</button><button data-a="fwd" aria-label="O mutare înainte">›</button><button data-a="redo">Din nou</button>`;
+    return S.lock == 'wrong'
+      ? '<button class="go" data-a="retry">Mai încerc</button>'
+      : '<button data-a="hint">Ajutor</button><button data-a="give">Arată-mi</button>';
+  }
+
+  answer() {
+    const { alt, s, th } = this.exercise;
+    return (alt ? 'Un răspuns: ' : 'Răspuns: ') + this.app.line(s) + (th ? ' (' + th + ')' : '');
+  }
+
+  // Mutarea elevului
+
+  move(from, to, dragged) {
+    const { G, S } = this,
+      before = G.fen(),
+      m = G.move({ from, to, promotion: 'q' });
+    if (!m) return false;
+    const key = from + to + (m.promotion ? 'q' : '');
+    this.app.snd.mv(m.captured);
+    this.board.set(G, [from, to], dragged ? null : [from, to]);
+    if (this.isRight(key)) this.right(key);
+    else {
+      S.back = before;
+      this.wrong(key, this.app.ro(m.san));
+    }
+    this.render();
+    return true;
+  }
+
+  isRight(key) {
+    const { S, exercise } = this,
+      mate = this.G.in_checkmate();
+    if (S.st == 0)
+      return key == exercise.m || !!exercise.alt?.[key] || (exercise.k == 'm1' && mate);
+    if (mate || S.st > 1) return mate;
+    if (exercise.k == 't') return S.br[1].includes(key);
+    return exercise.k == 'm3' && S.br[1].some((x) => x[0] == key);
+  }
+
+  right(key) {
+    const { S, exercise } = this,
+      { k } = exercise;
+    S.path.push(key);
+    if (this.G.in_checkmate() || k == 'e' || k == 'm1' || (k == 't' && S.st == 1))
+      return this.solved();
+    let reply;
+    if (S.st == 0) {
+      const replies = exercise.alt?.[key] || exercise.d;
+      S.br = replies[Math.floor(Math.random() * replies.length)];
+      reply = S.br[0];
+    } else reply = S.br[1].find((x) => x[0] == key)[1];
+    S.path.push(reply);
+    S.st++;
+    this.note('Bun! Negrul mută...');
+    this.blackPlays(reply, (san) => {
+      S.lock = 0;
+      this.note(`Negrul a jucat ${san}. Mai mută!`);
+    });
+  }
+
+  wrong(key, san) {
+    // Pentru prima mutare greșită știm uneori răspunsul negrului.
+    const reply = this.S.st == 0 && this.exercise.x[key];
+    // Notată imediat: altfel greșeala se pierde dacă elevul pleacă înainte de răspunsul negrului.
+    this.remember('errors');
+    if (!reply) return this.fail(this.verdict(key, san));
+    this.note(san + '... negrul mută.');
+    this.blackPlays(reply, (answer) => this.fail(this.verdict(key, san, answer)));
+  }
+
+  // Spune ce lipsește din cerință, nu cât de bună e mutarea: doar asta se poate dovedi.
+  // tests/verify-exercises.cjs verifică propoziția pentru fiecare mutare greșită.
+  verdict(key, san, answer) {
+    const { k, l, task = '' } = this.exercise,
+      left = k[1] - this.S.st,
+      prize = task.match(/dama|piesa (legată|de pe ..)/)?.[0] || 'o piesă';
+    if (!answer && this.G.in_stalemate()) return `${san} e pat. E remiză!`;
+    if (k == 'e') return `După ${san} ${answer} e remiză.`;
+    if (k != 't')
+      return (
+        (left == 1 ? `${san} nu e mat.` : `${san} nu dă mat în ${left}.`) +
+        (answer ? ` Negrul joacă ${answer}.` : '')
+      );
+    if (answer)
+      return `După ${san} negrul joacă ${answer}. Nu câștigi ${prize} la mutarea următoare.`;
+    if (this.S.st) return `${san} nu câștigă acum ${prize}.`;
+    if (task.startsWith('Dă șah') && !san.endsWith('+')) return `${san} nu dă șah.`;
+    if (prize == 'piesa legată') {
+      const pinned = l[2].slice(2),
+        beside = Math.abs(pinned.charCodeAt(0) - key.charCodeAt(2)) == 1;
+      if (!/^[a-h]/.test(san) || !beside || pinned[1] - key[3] != 1)
+        return `${san} nu atacă piesa legată cu un pion.`;
+    }
+    return `După ${san} nu câștigi sigur ${prize} la a doua mutare.`;
+  }
+
+  blackPlays(reply, then) {
+    const { mv, ro, snd, wait } = this.app;
+    this.S.lock = 'b';
+    wait(() => {
+      const m = this.G.move(mv(reply));
+      snd.mv(m.captured);
+      this.board.set(this.G, [m.from, m.to], [m.from, m.to]);
+      then(ro(m.san));
+      this.render();
+    }, 600);
+  }
+
+  // Sfârșitul exercițiului
+
+  // Greșelile și indiciile de până acum, și din altă filă.
+  // Când altă filă termină exercițiul, ele trec în rezultat. Dacă lipsește și rezultatul, progresul
+  // a fost șters: greșelile din S, făcute la încercarea de pe ecran, se numără.
+  notes() {
+    const { results, unfinished } = this.app.state,
+      { id } = this.exercise;
+    return { errors: 0, hints: 0, ...(unfinished[id] ?? (results[id] ? null : this.S.notes)) };
+  }
+
+  // Un exercițiu întrerupt păstrează greșelile și indiciile.
+  remember(type) {
+    const { state, save } = this.app,
+      notes = this.notes();
+    notes[type]++;
+    state.unfinished[this.exercise.id] = this.S.notes = notes;
+    save('unfinished');
+  }
+
+  fail(text) {
+    if (this.notes().errors >= Progress.CHANCES) return this.lose(text + ' ');
+    this.S.lock = 'wrong';
+    this.note(text, 'bad');
+    this.app.snd.no();
+  }
+
+  lose(text, revealed) {
+    const days = this.app.nr(Progress.REVIEW_DAYS, 'zi', 'zile');
+    this.finish(false, text + `Apasă › ca să vezi. O faci iar peste ${days}.`, revealed);
+    this.show(0);
+  }
+
+  solved() {
+    const { S, exercise } = this,
+      { state, fen, mv, ro } = this.app,
+      first = !state.results[exercise.id] && Progress.score(true, this.notes()) == 2;
+    this.finish(
+      true,
+      (first ? 'Din prima! ' : 'Bravo! ') +
+        (this.G.in_checkmate()
+          ? 'Șah mat.'
+          : exercise.k == 'e'
+            ? 'Doar așa câștigi.'
+            : 'Ai câștigat o piesă.'),
+    );
+    if (exercise.k == 'e') {
+      S.at = 1;
+      return;
+    }
+    const replay = new Chess(fen(exercise.f));
+    // Tema descrie mutarea din lecție: altă primă mutare bună poate câștiga altfel.
+    this.exercise = {
+      ...exercise,
+      l: S.path,
+      s: S.path.map((u) => ro(replay.move(mv(u)).san)),
+      th: S.path[0] === exercise.m && exercise.th,
+    };
+  }
+
+  finish(ok, text, revealed = false) {
+    const { state, save, reviewDates, log, snd } = this.app,
+      { S, scores } = this,
+      { id } = this.exercise,
+      old = state.results[id];
+    const result = Progress.record(old, {
+      ok,
+      revealed,
+      seconds: Math.min(900, Math.round((Date.now() - S.t) / 1000)),
+      ...this.notes(),
+      ...reviewDates(),
+    });
+    state.results[id] = result;
+    this.points += Progress.points(result) - (old ? Progress.points(old) : 0);
+    delete state.unfinished[id];
+    save('results');
+    save('unfinished');
+    if (scores[id] == null) scores[id] = old ? Number(ok) : result.first;
+    log();
+    S.end = 1;
+    S.lock = 0;
+    this.note(text, ok ? 'good' : 'bad');
+    ok ? snd.ok() : snd.no();
+  }
+
+  // Câte mutări din soluție sunt pe tablă.
+  get shown() {
+    return this.S.at ?? this.exercise.l.length;
+  }
+
+  show(n) {
+    const { fen, mv, snd } = this.app,
+      forward = n > this.shown;
+    this.G = new Chess(fen(this.exercise.f));
+    let last = [];
+    for (const u of this.exercise.l.slice(0, n)) {
+      const m = this.G.move(mv(u));
+      last = [m.from, m.to];
+    }
+    this.S.at = n;
+    this.board.set(this.G, last, forward ? last : null);
+    if (forward) snd.mv();
+  }
+
+  // Butoanele
+
+  hint() {
+    const { S, exercise, board } = this;
+    if (S.lock) return;
+    this.remember('hints');
+    S.hint++;
+    if (S.st) S.msg = this.laterHint();
+    else {
+      S.msg = exercise.h;
+      if (S.hint > 1) {
+        S.msg += ' Mută piesa marcată.';
+        board.mark = exercise.m.slice(0, 2);
+        board.draw();
+      }
+    }
+    this.render();
+  }
+
+  // După prima mutare, fără răspuns notat, numai matul e bun.
+  laterHint() {
+    const { S, G } = this,
+      tactic = this.exercise.k == 't',
+      next = S.st == 1 && S.br[1]?.[0],
+      m = next && G.move(this.app.mv(tactic ? next : next[0]));
+    if (m) G.undo();
+    return m && m.captured && (tactic || !m.san.includes('+'))
+      ? `Ce piesă poți lua pe ${m.to}?`
+      : 'Caută un șah. Regele să nu scape.';
+  }
+
+  retry() {
+    this.G = new Chess(this.S.back);
+    this.S.lock = 0;
+    this.note('Caută altă mutare.');
+    this.board.set(this.G);
+    this.render();
+  }
+
+  give() {
+    if (this.S.lock) return;
+    this.lose('', true);
+    this.render();
+  }
+
+  // Ecranul de la sfârșitul seriei
+  showEnd() {
+    const { state, nr, pc, view, snd, setActions, practiceSets } = this.app,
+      { lesson } = this.info,
+      scores = Object.values(this.scores),
+      n = scores.length,
+      clean = scores.filter((s) => s == 2).length,
+      review = Object.keys(this.scores).some((id) => Progress.pending(state.results[id])),
+      points = nr(this.points, 'punct', 'puncte'),
+      minutes = Math.max(1, Math.round((Date.now() - this.startTime) / 60000)),
+      stat = (text) => `<p><b>${text.replace(' ', '</b>')}</p>`;
+    view(
+      'antrenor',
+      `<div class="end">${pc(clean == n ? 'k' : clean * 2 >= n ? 'q' : 'n')}<h1>${clean == n ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${clean}/${n}</b>din prima</p>${stat('+' + points)}${stat(nr(minutes, 'minut', 'minute'))}</div><p class="dim">${review ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
+      1,
+    );
+    if (lesson) setActions({ sets: () => practiceSets(lesson) });
+    snd.ok();
+  }
 }
+TrainingSession.TASKS = {
+  m1: 'Albul dă mat în 1',
+  m2: 'Albul dă mat în 2',
+  m3: 'Albul dă mat în 3',
+  t: 'Albul câștigă o piesă',
+  e: 'Final: cum câștigi?',
+};

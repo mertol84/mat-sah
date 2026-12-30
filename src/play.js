@@ -1,364 +1,271 @@
-function createPlay({
-  $,
-  state,
-  store,
-  log,
-  view,
-  wait,
-  snd,
-  ro,
-  nt,
-  line,
-  engineUrl,
-  onLeave,
-  setActions,
-}) {
-  // partidă
-  let ai;
-  return function play() {
-    const LN = ['Ușor', 'Mediu', 'Greu'];
-    let G = new Chess(),
-      me = 'w',
-      lv = 0,
-      think = 0,
-      hi = [],
-      tip = '',
-      logged = false;
-    const saved = state.game;
-    if (typeof saved?.pgn === 'string') {
-      if (saved.me === 'b') me = 'b';
-      if (LN[saved.lv]) lv = +saved.lv;
-      G.load_pgn(saved.pgn);
-      logged = !!(saved.logged || saved.over);
-      const h = G.history({ verbose: true }).pop();
-      if (h) hi = [h.from, h.to];
-    }
+// Ecranul Joacă. Regulile partidei sunt în game.js, iar robotul în robot.js.
+const createPlay = ({ engineUrl, ...app }) => {
+  const robot = new Robot(engineUrl);
+  // Numele acestei file, scris în partida salvată.
+  app.tab = Math.random();
+  let screen;
+  const play = () => (screen = new PlayScreen(app, robot)).open();
+  play.sync = () => screen && !screen.left && screen.resume();
+  play.release = () => screen && !screen.left && screen.release();
+  return play;
+};
+
+class PlayScreen {
+  constructor(app, robot) {
+    this.app = app;
+    this.robot = robot;
+    this.left = false;
+  }
+
+  // Uită sfatul, promovarea începută și mesajele.
+  clear() {
+    this.hint = null;
+    this.promotion = null;
+    this.error = '';
+    this.tip = '';
+  }
+
+  open() {
+    const { $, view, onLeave, setActions } = this.app;
     view(
       'joaca',
-      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
+      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div class="les"><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div id="act"><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
     );
-    const over = () => G.game_over();
-    const save = () => {
-      // O partidă intră o singură dată în jurnal, chiar dacă elevul dă înapoi și o termină iar.
-      if (over() && !logged) {
-        logged = true;
-        log();
-      }
-      state.game = { pgn: G.pgn(), me, lv, over: over(), logged };
-      store('sahJoc', state.game);
-    };
-    // Only the most recent request is allowed to change this game.
-    let hint = null,
-      promotion = null,
-      error = '',
-      serial = 0,
-      pending = null;
-    const stop = () => {
-      serial++;
-      if (pending) {
-        clearTimeout(pending.timer);
-        pending.worker?.terminate?.();
-        if (ai === pending.worker) ai = undefined;
-        pending = null;
-      }
-      think = 0;
-    };
-    onLeave(stop);
-    function repertoire() {
-      const played = G.history();
-      return OPENINGS.filter(
-        (o) => o.g !== 2 && played.length < o.l.length && played.every((san, i) => o.s[i] === san),
-      );
-    }
-    function ask(level, done) {
-      if (think || over()) return;
-      error = '';
-      const id = ++serial;
-      const lines = repertoire();
-      const ply = G.history().length;
-      const q = {
-        id,
-        level,
-        fen: G.fen(),
-        previous: G.searchPosition().previous(),
-        book: [...new Set(lines.map((o) => o.l[ply]))],
-      };
-      const active = () => pending === job && serial === id;
-      const job = { timer: null, worker: null };
-      pending = job;
-      think = 1;
-      function accept(d) {
-        if (!active() || !d || d.id !== id || G.fen() !== q.fen) return false;
-        const move = G.moves({ verbose: true }).find(
-          (m) =>
-            m.from === d.from && m.to === d.to && (!m.promotion || m.promotion === d.promotion),
-        );
-        if (!move) return false;
-        clearTimeout(job.timer);
-        pending = null;
-        think = 0;
-        const opening = lines.find((o) => o.l[ply] === move.from + move.to && o.me === G.turn());
-        done(move, opening?.t[ply >> 1]);
-        return true;
-      }
-      function local() {
-        if (!active() || job.local) return;
-        job.local = true;
-        clearTimeout(job.timer);
-        if (job.worker) {
-          job.worker.terminate?.();
-          ai = undefined;
-        }
-        const engine = ChessEngine.search(q, true);
-        const step = () => {
-          if (!active()) return;
-          try {
-            const r = engine.next();
-            if (!r.done) {
-              job.timer = setTimeout(step, 0);
-              return;
-            }
-            if (accept(r.value)) return;
-          } catch (e) {
-            if (!active()) throw e;
-          }
-          pending = null;
-          think = 0;
-          error = 'Robotul nu a găsit o mutare. Mai încercăm?';
-          ui();
-        };
-        job.timer = setTimeout(step, 0);
-      }
-      try {
-        if (ai === undefined) ai = new Worker(engineUrl);
-        if (!ai) return local();
-        const worker = (job.worker = ai);
-        worker.onerror = worker.onmessageerror = local;
-        worker.onmessage = ({ data }) => {
-          if (!active() || job.local) return;
-          if (Number.isInteger(data?.id) && data.id !== id) return;
-          if (!accept(data)) local();
-        };
-        job.timer = setTimeout(local, 3000);
-        worker.postMessage(q);
-      } catch (e) {
-        if (!job.worker) ai = null;
-        local();
-      }
-    }
-    const pieceName = {
-      p: 'pionul',
-      n: 'calul',
-      b: 'nebunul',
-      r: 'turnul',
-      q: 'dama',
-      k: 'regele',
-    };
-    function explain(m, caption) {
-      if (m.san.endsWith('#')) return 'Șah mat! Regele nu mai are nicio scăpare.';
-      if (caption) return caption;
-      if (m.flags.includes('k') || m.flags.includes('q'))
-        return 'Fă rocada. Regele se adăpostește și turnul intră în joc.';
-      if (m.promotion) return 'Pionul ajunge la capăt. Alege ' + pieceName[m.promotion] + '.';
-      if (m.flags.includes('e')) return 'Ia pionul în trecere. Doar acum poți face asta.';
-      if (m.captured)
-        return 'Iei ' + pieceName[m.captured] + (m.san.endsWith('+') ? ' și dai șah.' : '.');
-      if (G.in_check()) return 'Așa îți aperi regele de șah.';
-      if (m.san.endsWith('+')) return 'Dai șah. Cum poate răspunde celălalt rege?';
-      if (['e4', 'd4', 'e5', 'd5'].includes(m.to)) return 'Ocupă centrul tablei.';
-      if ('bn'.includes(m.piece) && m.from[1] === (m.color === 'w' ? '1' : '8'))
-        return 'Scoate o piesă în joc.';
-      return 'Privește ce câmpuri controlează piesa de pe ' + m.to + '.';
-    }
-    const ui = () => {
-      $('#lv').innerHTML = LN.map(
-        (x, i) => `<button data-a="lv:${i}" aria-pressed="${i == lv}">${x}</button>`,
-      ).join('');
-
-      $('#hintBtn').textContent = hint ? 'Arată mutarea' : 'Sfat';
-      $('#hintBtn').disabled = think || over() || G.turn() !== me || !!promotion;
-      $('#retryBot').hidden = !error;
-      $('#promotion').innerHTML = promotion
-        ? ['q', 'r', 'b', 'n', 'cancel']
-            .map(
-              (c) =>
-                '<button data-a="promote:' +
-                c +
-                '">' +
-                { q: 'Damă', r: 'Turn', b: 'Nebun', n: 'Cal', cancel: 'Renunță' }[c] +
-                '</button>',
-            )
-            .join('')
-        : '';
-      const h = G.history().map(ro);
-      $('#mv').innerHTML = nt(line(h)) || 'Mutările apar aici.';
-      $('#mv').scrollTop = 9999;
-      const m = $('#msg');
-      m.className = 'msg';
-      if (error || promotion) {
-        m.textContent = error || 'În ce piesă transformi pionul?';
-        return;
-      }
-      if (over()) {
-        if (G.in_checkmate()) {
-          const w = G.turn() != me;
-          m.textContent = w
-            ? 'Șah mat! Ai câștigat!'
-            : 'Șah mat. Robotul a câștigat. Unde ai greșit?';
-          m.className = 'msg ' + (w ? 'good' : 'bad');
-        } else
-          m.textContent =
-            (G.in_stalemate()
-              ? 'Pat.'
-              : G.insufficient_material()
-                ? 'Prea puține piese pentru mat.'
-                : G.in_threefold_repetition()
-                  ? 'Aceeași poziție de trei ori.'
-                  : 'În 50 de mutări nu s-a luat nicio piesă și nu s-a mutat niciun pion.') +
-            ' E remiză.';
-        if (tip) m.textContent += ' ' + tip;
-      } else
-        m.innerHTML = nt(
-          tip ||
-            (think || G.turn() != me
-              ? 'Robotul se gândește...'
-              : G.in_check()
-                ? 'Ești în șah! Apără regele.'
-                : 'E rândul tău. Ce vrea robotul?'),
-        );
-    };
-    const reply = () => {
-      if (over() || G.turn() === me || think) return ui();
-      ask(lv, (r) => {
-        const m = G.move(r);
-        tip = '';
-        snd.mv(m.captured);
-        hi = [m.from, m.to];
-        B.set(G, hi, hi);
-        save();
-        ui();
-      });
-      ui();
-    };
-    const studentMove = (a, z, dr, choice) => {
-      if (think || over() || G.turn() !== me) return false;
-      if (
-        !choice &&
-        G.get(a)?.type === 'p' &&
-        '18'.includes(z[1]) &&
-        G.moves({ square: a, verbose: true }).some((m) => m.to === z && m.promotion)
-      ) {
-        promotion = { a, z, dr };
-        ui();
-        return true;
-      }
-      const m = G.move({ from: a, to: z, promotion: choice || 'q' });
-      if (!m) return false;
-      promotion = hint = null;
-      tip = error = '';
-      snd.mv(m.captured);
-      hi = [a, z];
-      B.set(G, hi, dr ? null : hi);
-      save();
-      if (over()) {
-        if (G.in_checkmate()) snd.ok();
-      } else {
-        const token = ++serial;
-        wait(() => {
-          if (token === serial) reply();
-        }, 150);
-      }
-      ui();
-      return true;
-    };
-    const B = Board($('#bd'), {
-      can: () => !promotion && !think && !over() && G.turn() === me,
-      move: studentMove,
+    onLeave(() => {
+      this.left = true;
+      this.stop();
+      this.release();
     });
-    B.flip = me == 'b';
-    B.set(G, hi);
-    ui();
-    if (G.turn() != me) reply();
-    const actions = {
-      lv: (i) => {
-        lv = +i;
-        save();
-        ui();
+    this.board = Board($('#bd'), {
+      can: () => !this.promotion && !this.robot.thinking && this.game.studentTurn,
+      move: (from, to, dragged) => this.move(from, to, dragged),
+    });
+    this.resume();
+    setActions({
+      lv: (level) => {
+        this.game.level = +level;
+        this.save();
+        this.reply();
       },
-      new: (c) => {
-        stop();
-        promotion = hint = null;
-        error = '';
-        G = new Chess();
-        logged = false;
-        me = c;
-        hi = [];
-        tip = '';
-        B.flip = c == 'b';
-        B.set(G);
-        save();
-        reply();
-      },
-      undo: () => {
-        stop();
-        promotion = hint = null;
-        error = '';
-        tip = '';
-        if (!G.history().length) return reply();
-        G.undo();
-        while (G.history().length && G.turn() != me) G.undo();
-        hi = [];
-        B.set(G);
-        save();
-        if (G.turn() != me) reply();
-        else ui();
-      },
-      retry: () => {
-        if (!error || think) return;
-        error = '';
-        if (G.turn() === me) actions.tip();
-        else reply();
-      },
-      promote: (piece) => {
-        if (!promotion) return;
-        const { a, z, dr } = promotion;
-        promotion = null;
-        if (piece === 'cancel') {
-          B.set(G, hi);
-          ui();
-          return;
-        }
-        studentMove(a, z, dr, piece);
-      },
-      tip: () => {
-        if (think || promotion || over() || G.turn() != me) return;
-        if (hint) {
-          const { m, caption } = hint;
-          tip = ro(m.san) + ' · ' + explain(m, caption);
-          B.set(G, [m.from, m.to]);
-          ui();
-          return;
-        }
-        ask(2, (m, caption) => {
-          hint = { m, caption };
-          tip = 'Vezi ' + pieceName[m.piece] + ' de pe ' + m.from + '. Unde poate merge?';
-          B.mark = m.from;
-          B.draw();
-          ui();
-        });
-        ui();
-      },
-      pgn: async () => {
-        const t = G.pgn() || '';
-        try {
-          await navigator.clipboard.writeText(t);
-          tip = 'Partida e copiată.';
-        } catch (e) {
-          tip = t;
-        }
-        ui();
-      },
-    };
-    setActions(actions);
-  };
+      new: (color) => this.restart(color),
+      undo: () => this.undo(),
+      retry: () => this.retry(),
+      promote: (piece) => this.promote(piece),
+      tip: () => this.help(),
+      pgn: () => this.copy(),
+    });
+  }
+
+  // Pune pe tablă partida salvată. Robotul răspunde doar în fila care a salvat ultima.
+  // Dacă ea nu mai răspunde (browserul s-a oprit), mută după un timp robotul de aici.
+  resume() {
+    this.stop();
+    this.clear();
+    this.game = new RobotGame(this.app.state.game);
+    this.board.flip = this.game.me === 'b';
+    this.board.set(this.game.G, this.game.last);
+    if (this.game.robotTurn) {
+      if (this.elsewhere) this.later(() => this.takeTurn(), 10000);
+      else this.takeTurn();
+    }
+    this.update();
+  }
+
+  // Altă filă a salvat ultima.
+  get elsewhere() {
+    const { state, tab } = this.app;
+    return !!state.game?.tab && state.game.tab !== tab;
+  }
+
+  // Pauza lasă celorlalte file timp să afle.
+  takeTurn() {
+    this.save();
+    this.later(() => this.reply(), 150);
+  }
+
+  // Elevul pleacă înainte de răspuns: poate muta robotul din altă filă.
+  release() {
+    const { state, save } = this.app;
+    if (!this.game.robotTurn || this.elsewhere) return;
+    state.game = { ...state.game, tab: undefined };
+    save('game');
+  }
+
+  save() {
+    const { state, save, log, tab } = this.app;
+    const first = this.game.countOnce();
+    state.game = { ...this.game.save(), tab };
+    // Partida, apoi jurnalul: altă filă află de mat înainte să îl numere și ea.
+    save('game');
+    if (first) log();
+  }
+
+  later(f, ms) {
+    const pause = (this.pause = {});
+    this.app.wait(() => {
+      if (this.pause === pause) f();
+    }, ms);
+  }
+
+  stop() {
+    this.pause = null;
+    this.robot.stop();
+  }
+
+  // Desenul
+
+  // Rendering can drop the focused button. Its new copy or the board takes the focus.
+  update() {
+    const { $ } = this.app,
+      name = document.activeElement?.dataset?.a;
+    this.render();
+    if (name)
+      ($(`[data-a="${name}"]:enabled:not([hidden])`) ?? $('#bd')).focus({ preventScroll: true });
+  }
+
+  render() {
+    const { $, ro, nt, line } = this.app,
+      { game } = this;
+    $('#lv').innerHTML = RobotGame.LEVELS.map(
+      (name, i) => `<button data-a="lv:${i}" aria-pressed="${i === game.level}">${name}</button>`,
+    ).join('');
+    $('#hintBtn').textContent = this.hint ? 'Arată mutarea' : 'Sfat';
+    $('#hintBtn').disabled = !game.studentTurn || !!this.promotion;
+    $('#retryBot').hidden = !this.error;
+    const choice = (piece, name) => `<button data-a="promote:${piece}">${name}</button>`;
+    $('#promotion').innerHTML = this.promotion
+      ? [...'qrbn'].map((p) => choice(p, Pieces.title(p))).join('') + choice('cancel', 'Renunță')
+      : '';
+    $('#mv').innerHTML = nt(line(game.G.history().map(ro))) || 'Mutările apar aici.';
+    $('#mv').scrollTop = 9999;
+    this.renderMessage($('#msg'));
+  }
+
+  renderMessage(el) {
+    const { game, tip } = this;
+    el.className = 'msg';
+    if (this.error || this.promotion)
+      el.textContent = this.error || 'În ce piesă transformi pionul?';
+    else if (game.over) {
+      const { text, mood } = game.result();
+      if (mood) el.className += ' ' + mood;
+      el.textContent = tip ? `${text} ${tip}` : text;
+    } else el.innerHTML = this.app.nt(tip || game.prompt(this.robot.thinking));
+  }
+
+  // Mutările
+
+  reply() {
+    const { game } = this;
+    this.pause = null;
+    if (game.robotTurn && !this.robot.thinking)
+      this.ask(game.level, (move) => {
+        const m = game.move(move);
+        this.tip = '';
+        this.moved(m, true);
+        this.update();
+      });
+    this.update();
+  }
+
+  ask(level, done) {
+    this.error = '';
+    this.robot.ask(this.game, level, done, () => {
+      this.error = 'Robotul nu a găsit o mutare. Mai încercăm?';
+      this.update();
+    });
+  }
+
+  moved(m, slide) {
+    const { G, last } = this.game;
+    this.app.snd.mv(m.captured);
+    this.board.set(G, last, slide ? last : null);
+    this.save();
+  }
+
+  move(from, to, dragged, promotion) {
+    const { game } = this;
+    if (this.robot.thinking || !game.studentTurn) return false;
+    if (!promotion && game.needsPromotion(from, to)) {
+      this.promotion = { from, to, dragged };
+      this.update();
+      return true;
+    }
+    const m = game.move({ from, to, promotion: promotion || 'q' });
+    if (!m) return false;
+    this.clear();
+    this.moved(m, !dragged);
+    if (!game.over) this.later(() => this.reply(), 150);
+    else if (game.G.in_checkmate()) this.app.snd.ok();
+    this.update();
+    return true;
+  }
+
+  // Butoanele
+
+  restart(color) {
+    this.stop();
+    this.clear();
+    this.game.start(color);
+    this.board.flip = color === 'b';
+    this.board.set(this.game.G);
+    this.save();
+    this.reply();
+  }
+
+  undo() {
+    this.stop();
+    this.clear();
+    if (this.game.undo()) {
+      this.board.set(this.game.G);
+      this.save();
+    }
+    this.reply();
+  }
+
+  retry() {
+    if (!this.error || this.robot.thinking) return;
+    this.error = '';
+    if (this.game.studentTurn) this.help();
+    else this.reply();
+  }
+
+  promote(piece) {
+    if (!this.promotion) return;
+    const { from, to, dragged } = this.promotion;
+    this.promotion = null;
+    if (piece === 'cancel') {
+      this.board.set(this.game.G, this.game.last);
+      this.update();
+    } else this.move(from, to, dragged, piece);
+  }
+
+  // Întâi arată piesa, apoi mutarea.
+  help() {
+    const { game, board, hint } = this;
+    if (this.robot.thinking || this.promotion || !game.studentTurn) return;
+    if (hint) {
+      this.tip = `${this.app.ro(hint.san)} · ${game.explain(hint)}`;
+      board.set(game.G, [hint.from, hint.to]);
+    } else
+      this.ask(RobotGame.LEVELS.length - 1, (m) => {
+        this.hint = m;
+        this.tip = `Vezi ${Pieces.the[m.piece]} de pe ${m.from}. Unde poate merge?`;
+        board.mark = m.from;
+        board.draw();
+        this.update();
+      });
+    this.update();
+  }
+
+  async copy() {
+    const pgn = this.game.G.pgn();
+    try {
+      await navigator.clipboard.writeText(pgn);
+      this.tip = 'Partida e copiată.';
+    } catch (e) {
+      this.tip = pgn;
+    }
+    if (!this.left) this.update();
+  }
 }

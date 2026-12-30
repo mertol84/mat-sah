@@ -26,11 +26,32 @@ Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/ve
 
 | Loc | Conținut |
 | --- | --- |
-| `src/` | Codul aplicației. `app.js` pornește aplicația, `ai.js` este robotul |
-| `data/` | Lecțiile și exercițiile |
-| `vendor/` | Biblioteca `chess.js` |
-| `tools/` | Generatorul de exerciții și măsurarea Elo a robotului |
+| `index.html` | Pagina, desenele pieselor și ordinea scripturilor |
 | `styles.css` | Stilurile |
+| `src/state.js` | Progresul salvat în browser și verificarea lui |
+| `src/progress.js` | Regulile rezultatelor: puncte, reluări, raportul pentru părinte |
+| `src/board.js` | Numele pieselor și tabla pe care se mută |
+| `src/game.js` | Regulile partidei cu robotul, fără pagină |
+| `src/training.js` | Rezolvarea exercițiilor |
+| `src/lessons.js` | Lecțiile și maturile de bază |
+| `src/parent.js` | Ecranul pentru părinte |
+| `src/robot.js` | Legătura cu motorul de șah, în Worker sau în pagină |
+| `src/play.js` | Ecranul partidei cu robotul |
+| `src/ai.js` | Motorul de șah. Tabela lui pentru rege și pion contra rege este folosită și de `tools/generate.cjs` |
+| `src/app.js` | Pornirea aplicației, meniul, ecranul principal și listele |
+| `data/weeks.js` | Exercițiile pe săptămâni și zile |
+| `data/tactics.js` | Lecțiile de tactică |
+| `data/practice.js` | Exercițiile generate pentru lecțiile de tactică |
+| `data/openings.js` | Deschiderile |
+| `data/endings.js` | Maturile de bază și finalurile de pioni |
+| `vendor/chess.js` | Biblioteca de reguli de șah |
+| `tools/generate.cjs` | Generatorul de exerciții |
+| `tools/benchmark-elo.cjs` | Măsurarea Elo a robotului, cu Stockfish |
+| `tools/self-play.cjs` | Partide între nivelurile robotului |
+| `tools/mutate.cjs` | Măsurarea testelor: câte greșeli puse în cod observă |
+| `tests/` | Testele |
+
+`tests/test-structure.cjs` compară tabelul cu fișierele din proiect.
 
 Fișierele din `src/` și `data/` sunt scripturi obișnuite, încărcate în ordinea din `index.html`. Nu folosi module ES: browserul nu le încarcă la deschiderea directă din folder.
 
@@ -51,10 +72,12 @@ Cel mai simplu este să adaugi o deschidere:
 1. Copiază o intrare din `data/openings.js` și dă-i un `id` nou. Câmpurile cu nume scurt sunt explicate la începutul fișierului.
 2. Scrie mutările din `m` în notația engleză. Linia se termină cu mutarea elevului.
 3. Pune în `t` câte o explicație pentru fiecare mutare a elevului.
-4. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
-5. Rulează `npm test`.
+4. Pentru fiecare propoziție nouă, adaugă o verificare în `FACTS`, sub `id`-ul lecției, în `tests/test-openings.cjs`. Cheia începe cu locul propoziției: `n: `, `sub: `, `idea: `, `end: ` sau, la o explicație din `t`, mutarea: `'Nc3: Calul apără pionul e4.'`. Dacă propoziția este un sfat sau o părere, pune-o în `OPINIONS`, sub `id`-ul lecției, cu aceeași cheie. Explicația apare înainte de mutare: ce se întâmplă mai târziu se spune la viitor. Numele deschiderii și mutările care o definesc se adaugă în `NAMES`.
+5. Măsoară fiecare mutare a elevului cu Stockfish 19 (`go depth 22`, apoi `go depth 22 searchmoves <mutarea>`) și adaugă un rând în `tests/openings-scores.tsv`. Dacă mutarea pierde 100 de puncte sau mai mult, explicația trebuie să spună de ce, cu „Nu e cea mai bună mutare: …”. Un plan (`Apoi…`, `Dacă…`) se măsoară după fiecare răspuns al adversarului. Se scrie pe un singur rând: poziția, mutarea, apoi câte o celulă `răspuns scorul-celei-mai-bune scorul-mutării`.
+6. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
+7. Rulează `npm test`.
 
-Lecțiile de pioni și maturile de bază sunt în `data/endings.js`. Un mat nou are nevoie și de o linie de joc în `LINES`, în `tests/test-endings.cjs`.
+Lecțiile de pioni și maturile de bază sunt în `data/endings.js`. Propozițiile lor se verifică în `tests/verify-endings.cjs`, în `FACTS` sau `ADVICE`. Un mat nou are nevoie și de o linie de joc în `LINES`, în `tests/test-endings.cjs`.
 
 Lecțiile de tactică sunt în `data/tactics.js`. O lecție nouă are nevoie și de reguli pentru 50 de exerciții în `tools/generate.cjs`.
 
@@ -76,15 +99,18 @@ Progresul stă numai în browserul copilului, în `localStorage`. Nu schimba num
 | --- | --- |
 | `sahT1` | Rezultatele exercițiilor, cu punctajul primei încercări și data recapitulării |
 | `sahPending` | Greșelile și indiciile din exercițiile neterminate |
-| `sahLog` | Activitatea pe zile și cea mai lungă serie |
+| `sahLog` | Activitatea pe zile. Salvările vechi au și `best`, cea mai lungă serie |
 | `sahLec` | Lecțiile terminate |
 | `sahOpt` | Sunetul și culoarea tablei |
-| `sahJoc` | Partida salvată |
+| `sahJoc` | Partida salvată. `tab` este fila care a salvat ultima: doar acolo răspunde robotul |
 | `mat2s1` | Rezultate dintr-o versiune veche, citite la pornire |
 
 ## Modificarea din `chess.js`
 
-`vendor/chess.js` are o adăugire locală: metoda `searchPosition`, folosită de robot pentru a calcula mai repede. Dacă actualizezi biblioteca, adaug-o din nou.
+`vendor/chess.js` are două modificări locale. Dacă actualizezi biblioteca, adaugă-le din nou:
+
+- metoda `searchPosition`, folosită de robot și de `tools/generate.cjs` pentru a calcula mai repede;
+- funcția `repetition_key`: la repetarea poziției, câmpul de en passant contează numai dacă o captură legală există.
 
 ## Licențe
 

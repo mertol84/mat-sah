@@ -22,7 +22,7 @@ class ParentScreen {
  <div><h3>Ritmul</h3><ul><li>Săptămâna 1: câte ${count(WEEKS[0].d[0])} pe zi, mat în 1 și în 2.</li><li>Săptămâna 2, zilele 1-${contestDay - 1}: câte ${count(WEEKS[1].d[0])}, cel mult 25 de minute.</li><li>Săptămâna 2, ziua ${contestDay}: concurs. Aplicația nu mai spune ce să caute.</li><li>Weekend: o partidă lentă, notată, cu un om. O discutați întâi voi doi.</li><li>Greșelile revin după ${nr(Progress.REVIEW_DAYS, 'zi', 'zile')}.</li></ul></div>
  <div><h3>Ce am luat din școala rusă</h3><ul><li>Botvinnik: analizează-ți singur partidele și exersează cu ceasul.</li><li>Ivașcenko: probleme pe trepte, de la ușor la greu, rezolvate fără să muți piesele.</li><li>Programele școlilor de șah: finaluri de pioni și concursuri de rezolvat probleme.</li></ul></div>
  <div><h3>Puncte</h3><ul><li>${Progress.POINTS[2]} pentru o problemă rezolvată din prima, fără indiciu.</li><li>${Progress.POINTS[1]} din a doua încercare sau cu indiciu.</li><li>Reluările nu schimbă punctajul inițial.</li><li>${Progress.LESSON_POINTS} pentru fiecare lecție nouă.</li></ul></div></div>
- <p class="dim" style="font-size:14px;margin-top:28px">Notație: R rege, D damă, T turn, N nebun, C cal; + șah, # mat. Rezultatele se păstrează doar pe acest dispozitiv. Piese desenate de Colin M.L. Burnett (CC BY-SA 3.0). Reguli de mutare: chess.js.</p></div>`,
+ <p class="dim" style="font-size:14px;margin-top:28px">Notație: R rege, D damă, T turn, N nebun, C cal; + șah, # mat. Rezultatele se păstrează doar pe acest dispozitiv. Piese desenate de Colin M.L. Burnett (CC BY-SA 3.0), cu alte culori. Reguli de mutare: chess.js.</p></div>`,
     );
     setActions({
       snd: (_, button) => this.toggleSound(button),

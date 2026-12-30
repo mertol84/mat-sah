@@ -132,15 +132,16 @@
   };
   // tabla
   const TH = [
-    ['Gri', '#f4f5f6', '#b3bac1'],
-    ['Lemn', '#f0d9b5', '#b58863'],
-    ['Turneu', '#eeeed2', '#769656'],
+    ['Gri', '#f4f5f6', '#b3bac1', '#3b4857'],
+    ['Lemn', '#efd9b4', '#b58863', '#4b2e1c'],
+    ['Turneu', '#efecd8', '#6f9468', '#24452f'],
   ];
   const theme = () => {
     if (!TH[state.options.board]) state.options.board = 0;
     const t = TH[state.options.board];
     document.documentElement.style.setProperty('--lt', t[1]);
     document.documentElement.style.setProperty('--dk', t[2]);
+    document.documentElement.style.setProperty('--fr', t[3]);
   };
   theme();
   // ecrane

@@ -390,6 +390,17 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
   });
 }
 
+// A copy while the robot thinks says so. The robot's move then clears the message.
+{
+  const s = screen({ clipboard: { writeText: async () => {} } });
+  s.move('a2a3');
+  s.act('pgn').then(() => {
+    assert.equal(s.text(), 'Partida e copiată.');
+    s.settle();
+    assert.match(s.text(), /^E rândul tău/);
+  });
+}
+
 // A damaged save starts a new game, which counts in the journal when it ends.
 // A finished game with all its moves taken back is not damaged, so it does not count again.
 for (const [saved, logged] of [

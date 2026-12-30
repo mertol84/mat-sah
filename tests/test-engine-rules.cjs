@@ -60,7 +60,11 @@ for (const [name, start, ...accepted] of [
   ['promotion: a knight takes the queen', '8/2q1P1k1/8/8/8/8/5PPP/6K1 w - - 0 1', 'e7e8n'],
   ['promotion: a queen gives stalemate, c file', '8/k1P5/2K5/8/8/8/8/8 w - - 0 1', 'c7c8r'],
   ['promotion: a queen gives stalemate, f file', '8/5P1k/8/6K1/8/8/8/8 w - - 0 1', 'f7f8r', 'g5f6'],
+  ['promotion: a rook is slower', '8/4P3/3K4/8/8/8/k7/8 w - - 0 1', 'e7e8q', 'd6d5', 'd6c5'],
   ['pawn: the king waits in front', '4k3/8/3KP3/8/8/8/8/8 b - - 0 1', 'e8d8'],
+  ['pawn: the only winning move', '8/8/8/8/8/3k4/PK6/8 w - - 0 1', 'b2b3'],
+  ['pawn: the only winning move', '8/8/8/8/3k4/1K6/P7/8 w - - 0 1', 'b3b4'],
+  ['pawn: the only drawing move', '8/8/8/8/8/K1k5/P7/8 b - - 0 1', 'c3c4'],
 ])
   for (const [fen, moves] of both(start, accepted)) {
     const { move } = ask(fen);

@@ -245,6 +245,7 @@ for (const flip of [false, true]) {
   t.drag('a5');
   t.up('a5');
   assert.deepEqual(t.moves, ['g1f3 dragged'], 'the pointer is free again');
+  assert.equal(t.refused, 0);
 }
 {
   const t = table(),

@@ -1191,6 +1191,7 @@ for (const list of LISTS)
           s.move(other.from + other.to);
           assert.equal(s.position(), before);
           assert(s.message().endsWith(captions[turn]) && s.message().startsWith('Nu încă.'));
+          assert(!s.find('#bd').innerHTML.includes('r="7"'), 'the board drops the chosen piece');
           assert.equal(s.mood(), 'bad');
           assert(![SOUND.quiet, SOUND.capture, SOUND.well, ''].includes(s.heard()));
         }
@@ -1452,6 +1453,10 @@ const SCREENS = ['acasa', 'lectii', 'deschideri', 'joaca', 'progres', 'parinte']
       assert.equal(b.here, m === k);
       assert.equal(b.html.includes('<svg'), m === k);
     });
+    assert.deepEqual(
+      [...s.html().matchAll(/<li class="(\w*)">/g)].map((m) => m[1]),
+      Array.from(days, (d, m) => (m < k ? 'done' : m === k ? 'now' : '')),
+    );
     s.press('start');
     assert.equal(s.find('#pn').textContent, `2 din ${p.length}`);
     assert.equal(s.position(), at(p[1].f));
@@ -1525,7 +1530,7 @@ for (const [n, text] of [
   }
   const badge = (saved, name) => {
     const s = start({ hash: '#progres', saved });
-    const [, mark, state] = s.html().match(new RegExp(`<div class="(no)?"><svg[^>]*><use[^>]*></svg><b>${name}</b><br>([^<]*)<`));
+    const [, mark, state] = s.html().match(new RegExp(`<div class="(no)?"><svg[^>]*><use href="#w[pnbrqk]"[^>]*></svg><b>${name}</b><br>([^<]*)<`));
     assert.equal(!mark, state === 'O ai', name);
     return !mark;
   };

@@ -252,6 +252,8 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     'navigator',
     'document',
     'Pieces',
+    'load',
+    'KEYS',
     ['game', 'robot', 'play'].map((name) => read(`src/${name}.js`)).join('\n') +
       ';return createPlay',
   )(
@@ -265,6 +267,8 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     { clipboard },
     document,
     new Function(read('src/board.js') + ';return Pieces')(),
+    () => null,
+    {},
   )({
     $: (id) => (shown ? element(id) : null),
     state,

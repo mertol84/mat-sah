@@ -2,9 +2,7 @@
   const D = WEEKS,
     LS = TACTICS;
   const $ = (s) => document.querySelector(s),
-    F = 'abcdefgh',
-    RO = { K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' },
-    ro = (s) => s.replace(/[KQRBN]/g, (c) => RO[c]),
+    ro = Pieces.san,
     // Cu majuscule „cxd4” (pion) și „Cxd4” (cal) ar arăta la fel, așa că notația rămâne cum e scrisă.
     nt = (s) => s.replace(/\b[RDTNC]?[a-h]?[1-8]?x?[a-h][1-8]\b/g, '<span class="nt">$&</span>');
   const day = (t = new Date()) =>
@@ -30,11 +28,10 @@
     o.end += ` Toate mutările: ${line(o.s.map(ro))}`;
   });
   D.forEach((w, i) =>
-    w.d.forEach((d, j) =>
+    w.d.forEach((d) =>
       d.p.forEach((p) => {
         P[p.id] = p;
         p.w = i;
-        p.dy = j;
       }),
     ),
   );
@@ -47,24 +44,25 @@
       `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${c + n}"/></svg>`;
   const lessons = [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS];
   const xp = () =>
-    ids.reduce(
-      (a, i) => a + (state.results[i] ? [0, 5, 10][Progress.first(state.results[i])] : 0),
-      0,
-    ) +
+    ids.reduce((a, i) => a + (state.results[i] ? Progress.points(state.results[i]) : 0), 0) +
     lessons.filter((x) => state.lessons[x.id]).length * 10;
-  const LV = [
-    ['Pion', 'p', 0],
-    ['Cal', 'n', 150],
-    ['Nebun', 'b', 500],
-    ['Turn', 'r', 1200],
-    ['Damă', 'q', 2200],
-    ['Rege', 'k', 3600],
-  ];
+  const LEVELS = [
+    ['p', 0],
+    ['n', 150],
+    ['b', 500],
+    ['r', 1200],
+    ['q', 2200],
+    ['k', 3600],
+  ].map(([piece, from]) => ({ piece, from, name: Pieces.title(piece) }));
   const level = () => {
-    const x = xp();
-    let i = LV.length - 1;
-    while (LV[i][2] > x) i--;
-    return { i, x, n: LV[i], next: LV[i + 1] };
+    const points = xp(),
+      next = LEVELS.find((l) => l.from > points);
+    return {
+      points,
+      next,
+      ...LEVELS[(next ? LEVELS.indexOf(next) : LEVELS.length) - 1],
+      bar: `<i style="width:${next ? (points / next.from) * 100 : 100}%"></i>`,
+    };
   };
   const streak = () => {
     let n = 0,
@@ -76,11 +74,21 @@
     return n;
   };
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    due = () => ids.filter((i) => Progress.due(state.results[i], ago(0), ago(2)));
+    // O greșeală revine după 2 zile.
+    reviewDates = () => ({ today: ago(0), cutoff: ago(2) }),
+    due = () => {
+      const { today, cutoff } = reviewDates();
+      return ids.filter((i) => Progress.due(state.results[i], today, cutoff));
+    };
+  const cnt = (day) => day.p.filter((p) => state.results[p.id]).length,
+    done = (day) => cnt(day) == day.p.length,
+    contest = D[1].d[4];
+  // Prima zi neterminată.
   const next = () => {
-    for (const w of [0, 1])
-      for (let d = 0; d < 5; d++)
-        if (D[w].d[d].p.some((p) => !state.results[p.id])) return { w, d };
+    for (const [w, week] of D.entries()) {
+      const d = week.d.findIndex((day) => !done(day));
+      if (d >= 0) return { w, d };
+    }
     return null;
   };
   const nr = (n, a, b) =>
@@ -180,7 +188,15 @@
     act[k] && act[k](v, b);
   });
   addEventListener('hashchange', () => go(location.hash.slice(1)));
-  const cnt = (w, d) => D[w].d[d].p.filter((p) => state.results[p.id]).length;
+  const openDay = (day) =>
+    session(
+      day.p.map((p) => p.id),
+      { contest: day == contest },
+    );
+  const row = (action, icon, name, text, mark) =>
+    `<button class="row" data-a="${action}">${icon}<span><b>${name}</b>${text}</span><em>${mark}</em></button>`;
+  const lessonRow = (action, icon, lesson, text, learned = '✓ făcută') =>
+    row(action, icon, lesson.n, text, state.lessons[lesson.id] ? learned : '+10');
   const SC = {
     acasa() {
       const n = next(),
@@ -188,18 +204,16 @@
         q = due(),
         st = streak(),
         today = n && D[n.w].d[n.d],
-        c = n && cnt(n.w, n.d),
+        c = n && cnt(today),
         x = LS.find((a) => !state.lessons[a.id]) || LS[0],
         topic = (d) => d.n || 'Mat, tactică și final';
       const step = (w, d, i) => {
-        const k = cnt(w, i),
-          t = d.p.length,
-          now = n && n.w == w && n.d == i;
-        return `<li class="${k == t ? 'done' : now ? 'now' : ''}"><button data-a="day:${w}-${i}" ${now ? 'aria-current="step"' : ''}><i>${k == t ? '✓' : now ? pc('n') : i + 1}</i><span><b>Ziua ${i + 1}</b>${topic(d)}</span><em>${k} din ${t}</em></button></li>`;
+        const now = d == today;
+        return `<li class="${done(d) ? 'done' : now ? 'now' : ''}"><button data-a="day:${w}-${i}" ${now ? 'aria-current="step"' : ''}><i>${done(d) ? '✓' : now ? pc('n') : i + 1}</i><span><b>Ziua ${i + 1}</b>${topic(d)}</span><em>${cnt(d)} din ${d.p.length}</em></button></li>`;
       };
       view(
         'acasa',
-        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ` : ''}${nr(l.next ? l.next[2] : l.x, 'punct', 'puncte')}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
+        `<div class="me">${pc(l.piece)}<div><p><b>${l.name}</b><span>${l.next ? `${l.points} din ` : ''}${nr(l.next ? l.next.from : l.points, 'punct', 'puncte')}</span></p><div class="bar">${l.bar}</div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
  <section class="hero"><div>${
    n
      ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length}` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Mai departe' : 'Începe'}</button>`
@@ -221,26 +235,19 @@
       act = {
         day: (v) => {
           const [w, d] = v.split('-').map(Number);
-          session(
-            D[w].d[d].p.map((p) => p.id),
-            { w, d },
-          );
+          openDay(D[w].d[d]);
         },
-        start: () =>
-          session(
-            today.p.map((p) => p.id),
-            n,
-          ),
-        rev: () => session(q.length ? q : todo(), { rev: 1 }),
+        start: () => openDay(today),
+        rev: () => session(q.length ? q : todo(), {}),
         les: lesson,
       };
     },
     lectii() {
       view(
         'lectii',
-        `<h1>Lecții</h1><p class="dim">Alege o lecție. Apoi fă exerciții, câte 5.</p><div class="rows">${LS.map((x) => `<button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}<br>${x.ex.filter((q) => state.results[q]?.s).length} din ${x.ex.length} făcute</span><em>${state.lessons[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
- <h2 style="margin-top:26px">Rege și pion</h2><p class="dim">Pătratul și opoziția.</p><div class="rows">${PAWNS.map((x) => `<button class="row" data-a="pion:${x.id}">${pc(x.pc, x.me)}<span><b>${x.n}</b>${x.sub}</span><em>${state.lessons[x.id] ? '✓ făcută' : '+10'}</em></button>`).join('')}</div>
- <h2 style="margin-top:26px">Mat regelui singur</h2><p class="dim">Joacă până dai mat.</p><div class="rows">${ENDINGS.map((x) => `<button class="row" data-a="mat:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${x.sub}</span><em>${state.lessons[x.id] ? '✓ făcut' : '+10'}</em></button>`).join('')}</div>`,
+        `<h1>Lecții</h1><p class="dim">Alege o lecție. Apoi fă exerciții, câte 5.</p><div class="rows">${LS.map((x) => lessonRow('les:' + x.id, pc(x.pc), x, `${x.sub}<br>${x.ex.filter((q) => state.results[q]?.s).length} din ${x.ex.length} făcute`)).join('')}</div>
+ <h2 style="margin-top:26px">Rege și pion</h2><p class="dim">Pătratul și opoziția.</p><div class="rows">${PAWNS.map((x) => lessonRow('pion:' + x.id, pc(x.pc, x.me), x, x.sub)).join('')}</div>
+ <h2 style="margin-top:26px">Mat regelui singur</h2><p class="dim">Joacă până dai mat.</p><div class="rows">${ENDINGS.map((x) => lessonRow('mat:' + x.id, pc(x.pc), x, x.sub, '✓ făcut')).join('')}</div>`,
       );
       act = { les: practiceSets, pion: lesson, mat: ending };
     },
@@ -255,10 +262,7 @@
           .map(
             (g, k) =>
               `<h2>${g}</h2><div class="rows">${OPENINGS.filter((x) => x.g == k)
-                .map(
-                  (x) =>
-                    `<button class="row" data-a="les:${x.id}">${pc('nrq'[k], x.me)}<span><b>${x.n}</b>${nt(x.sub)}</span><em>${state.lessons[x.id] ? '✓ făcută' : '+10'}</em></button>`,
-                )
+                .map((x) => lessonRow('les:' + x.id, pc('nrq'[k], x.me), x, nt(x.sub)))
                 .join('')}</div>`,
           )
           .join('')}`,
@@ -270,47 +274,33 @@
     },
     progres() {
       const l = level(),
+        R = state.results,
         K = [
-          ['Mat în 1', (p) => p.k == 'm1'],
-          ['Mat în 2', (p) => p.k == 'm2'],
-          ['Mat în 3', (p) => p.k == 'm3'],
-          ['Tactică', (p) => p.k == 't'],
-          ['Final', (p) => p.k == 'e'],
+          ['Mat în 1', 'm1'],
+          ['Mat în 2', 'm2'],
+          ['Mat în 3', 'm3'],
+          ['Tactică', 't'],
+          ['Final', 'e'],
         ],
-        f = (n) =>
-          ids.filter(
-            (i) => state.results[i] && Progress.first(state.results[i]) == n && !state.results[i].o,
-          ).length,
-        done = (w, d) => D[w].d[d].p.every((p) => state.results[p.id]);
-      const best = ids.filter(
-          (i) => state.results[i] && Progress.first(state.results[i]) == 2,
-        ).length,
+        // Rezultatele din versiunea veche nu spun a câta încercare a fost.
+        known = ids.filter((i) => R[i] && !R[i].o),
+        f = (n) => known.filter((i) => Progress.first(R[i]) == n).length,
         B = [
-          ['p', 'Prima problemă', ids.some((i) => state.results[i])],
-          ['n', '10 din prima', best >= 10],
+          ['p', 'Prima problemă', ids.some((i) => R[i])],
+          ['n', '10 din prima', ids.filter((i) => Progress.atFirst(R[i])).length >= 10],
           ['b', '3 zile la rând', (state.activity.best || 0) >= 3 || streak() >= 3],
-          ['r', 'Săptămâna 2 gata', [0, 1, 2, 3, 4].every((d) => done(1, d))],
-          [
-            'q',
-            'Toate lecțiile',
-            lessons.every((x) => state.lessons[x.id]),
-          ],
-          [
-            'k',
-            'Concurs fără greș',
-            D[1].d[4].p.every(
-              (p) => state.results[p.id] && Progress.first(state.results[p.id]) == 2,
-            ),
-          ],
+          ['r', 'Săptămâna 2 gata', D[1].d.every(done)],
+          ['q', 'Toate lecțiile', lessons.every((x) => state.lessons[x.id])],
+          ['k', 'Concurs fără greș', contest.p.every((p) => Progress.atFirst(R[p.id]))],
         ];
       view(
         'progres',
-        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${nr(l.x, 'punct', 'puncte')}${l.next ? `. ${l.next[0]} vine la ${l.next[2]}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
+        `<h1>Nivel: ${l.name}</h1><p class="dim" style="margin:4px 0 10px">${nr(l.points, 'punct', 'puncte')}${l.next ? `. ${l.next.name} vine la ${l.next.from}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px">${l.bar}</div>
  <div class="stats"><p><b>${f(2)}</b>din prima</p><p><b>${f(1)}</b>din a doua sau cu ajutor</p><p><b>${f(0)}</b>greșite</p></div>
  <div class="cols"><section><h2>Pe feluri</h2><p class="dim">Din prima, din câte ai făcut</p>${K.map(
-   ([n, t]) => {
-     const a = ids.filter((i) => t(P[i]) && state.results[i] && !state.results[i].o),
-       g = a.filter((i) => Progress.first(state.results[i]) == 2).length;
+   ([n, kind]) => {
+     const a = known.filter((i) => P[i].k == kind),
+       g = a.filter((i) => Progress.atFirst(R[i])).length;
      return `<p style="margin:12px 0 4px;display:flex;justify-content:space-between"><b>${n}</b><span>${a.length ? g + ' din ' + a.length : 'încă nimic'}</span></p><div class="bar"><i style="width:${a.length ? (g / a.length) * 100 : 0}%"></i></div>`;
    },
  ).join('')}</section>
@@ -335,7 +325,7 @@
       g.board().forEach((r, y) =>
         r.forEach((p, x) => {
           if (p && p.type == t)
-            A[p.color].push((t == 'p' ? '' : RO[t.toUpperCase()]) + F[x] + (8 - y));
+            A[p.color].push((t == 'p' ? '' : ro(t.toUpperCase())) + 'abcdefgh'[x] + (8 - y));
         }),
       );
     return nt(`Alb: ${A.w.join(', ')}<br>Negru: ${A.b.join(', ')}`);
@@ -349,7 +339,7 @@
     xp,
     log,
     store,
-    ago,
+    reviewDates,
     view,
     shell,
     where,
@@ -357,6 +347,7 @@
     mv,
     ro,
     nt,
+    line,
     nr,
     snd,
     wait,
@@ -377,6 +368,7 @@
     mv,
     nt,
     pc,
+    row,
     shell,
     view,
     wait,

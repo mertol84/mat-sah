@@ -216,7 +216,13 @@ const context = vm.createContext({
   Board: (_, handlers) => (board = { ...handlers, set() {}, draw() {} }),
 });
 vm.runInContext('Math.random = random', Object.assign(context, { random }));
-for (const file of ['data/tactics.js', 'data/openings.js', 'data/endings.js', 'src/lessons.js'])
+for (const file of [
+  'data/tactics.js',
+  'data/openings.js',
+  'data/endings.js',
+  'src/game.js',
+  'src/lessons.js',
+])
   vm.runInContext(fs.readFileSync(file, 'utf8').replace('const defend', 'let defend'), context);
 const { ENDINGS, PAWNS, defend } = vm.runInContext('({ ENDINGS, PAWNS, defend })', context);
 const setDefend = vm.runInContext('(f) => (defend = f)', context);

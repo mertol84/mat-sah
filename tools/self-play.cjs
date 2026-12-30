@@ -7,7 +7,8 @@ const fs = require('node:fs'),
   path = require('node:path');
 const { fork } = require('node:child_process');
 const { Chess } = require('../vendor/chess.js');
-const NAMES = ['Ușor', 'Mediu', 'Greu'];
+const read = (file) => fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
+const NAMES = new Function(read('game.js') + ';return RobotGame.LEVELS')();
 const OPENING_PLIES = 4;
 // The engine reads the clock every 16 nodes. About 128 nodes take 1 ms on a desktop.
 const TICK = 16 / 128;
@@ -45,7 +46,7 @@ function play({ strong, pair, strongColor }) {
     'Chess',
     'Math',
     'performance',
-    fs.readFileSync(path.join(__dirname, '../src/ai.js'), 'utf8') + ';return ChessEngine',
+    read('ai.js') + ';return ChessEngine',
   )(
     Chess,
     Object.assign(Object.create(Math), { random: next }),

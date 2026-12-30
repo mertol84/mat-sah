@@ -1,17 +1,9 @@
 const fs = require('fs'),
   vm = require('vm');
 const read = (file) => fs.readFileSync(file, 'utf8');
-// Only the offline generator uses the fast internal move representation.
-const Chess = vm.runInNewContext(
-  read('vendor/chess.js').replace(
-    'moves: function(options)',
-    'raw:generate_moves, push:make_move, pop:undo_move, moves: function(options)',
-  ) + ';Chess',
-);
-const fromTo = (m) => [m.from, m.to].map((a) => files[a % 16] + (8 - (a >> 4))).join('');
-
-const { weeks, lessons } = vm.runInNewContext(
-  read('data/weeks.js') + read('data/tactics.js') + ';({ weeks: WEEKS, lessons: TACTICS })',
+const { Chess, Pieces, weeks, lessons } = vm.runInNewContext(
+  ['vendor/chess.js', 'src/board.js', 'data/weeks.js', 'data/tactics.js'].map(read).join('') +
+    ';({ Chess, Pieces, weeks: WEEKS, lessons: TACTICS })',
 );
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
@@ -43,14 +35,16 @@ const play = (g, u) => g.move({ from: u.slice(0, 2), to: u.slice(2), promotion: 
 const moves = (g) => g.moves({ verbose: true });
 const u = (m) => m.from + m.to;
 const game = (f, c = 'w') => new Chess(f + ' ' + c + ' - - 0 1');
+// A game with the fast moves of searchPosition: moves(), make(move) and undo().
+const fast = (f, g = game(f)) => Object.assign(g, g.searchPosition());
+const { square } = new Chess().searchPosition();
+const fromTo = (m) => square(m.from) + square(m.to);
 const bank = [];
-function add(i, f, l, h, d, th = lessons[i].th[0], x = {}) {
+function add(i, f, l, h, d, x = {}) {
   let g = game(f),
-    s = l.map((a) =>
-      play(g, a).san.replace(/[KQRBN]/g, (c) => ({ K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' })[c]),
-    );
-  let id =
-    lessons[i].id + '-v2-' + (bank.filter((p) => p.id.startsWith(lessons[i].id + '-')).length + 1);
+    s = l.map((a) => Pieces.san(play(g, a).san));
+  const { id: lesson, th } = lessons[i];
+  let id = lesson + '-v2-' + (bank.filter((p) => p.id.startsWith(lesson + '-')).length + 1);
   bank.push({ id, f, k: i < 4 ? 't' : i < 7 ? 'm2' : 'e', m: l[0], l, h, d, th, s, x });
   groups[i].push(id);
   seen.add(f);
@@ -63,8 +57,7 @@ function generate(i, fn) {
   console.log(i, groups[i].length);
 }
 const stage = (i) => Math.floor(groups[i].length / 10);
-const names = { q: 'dama', r: 'turnul', b: 'nebunul', n: 'calul', p: 'pionul', k: 'regele' };
-const name = (c) => names[c.toLowerCase()];
+const name = (c) => Pieces.the[c.toLowerCase()];
 const rays = [
   [1, 0],
   [0, 1],
@@ -95,43 +88,43 @@ const taken = (m) => (worth[m.captured] || 0) + (m.promotion ? worth[m.promotion
 function exchange(g) {
   if (g.insufficient_material()) return g.turn() === 'b' ? 99 : -99;
   let best = 0;
-  for (const m of g.raw()) {
+  for (const m of g.moves()) {
     if (!taken(m)) continue;
-    g.push(m);
+    g.make(m);
     best = Math.max(best, taken(m) - exchange(g));
-    g.pop();
+    g.undo();
   }
   return best;
 }
 // Every first move that does the task: a check (`pin`: a pawn attack on the pinned piece), then
 // after each reply all captures that win the target, also when it has moved.
 function winningLines(f, target, [main, , capture], pin = false) {
-  const g = game(f),
+  const g = fast(f),
     lines = {};
-  for (const first of g.raw()) {
+  for (const first of g.moves()) {
     const move = fromTo(first);
-    g.push(first);
+    g.make(first);
     const attack = pin
       ? first.piece === 'p' && [-1, 1].some((x) => offset(move.slice(2), x, 1) === target)
       : g.in_check();
     const branches = attack
-      ? g.raw().map((reply) => {
+      ? g.moves().map((reply) => {
           const r = fromTo(reply),
             at = r.slice(0, 2) === target ? r.slice(2) : target;
-          g.push(reply);
-          const answers = g.raw().filter((m) => {
+          g.make(reply);
+          const answers = g.moves().filter((m) => {
             if (!m.captured || fromTo(m).slice(2) !== at) return;
-            g.push(m);
+            g.make(m);
             const won = taken(first) - taken(reply) + taken(m) - exchange(g);
             const good = won >= 2 && !g.in_draw();
-            g.pop();
+            g.undo();
             return good;
           });
-          g.pop();
+          g.undo();
           return [r, answers.map(fromTo).sort((a, b) => (b === capture) - (a === capture))];
         })
       : [];
-    g.pop();
+    g.undo();
     if (branches.length && branches.every(([, answers]) => answers.length)) lines[move] = branches;
   }
   const { [main]: d, ...alt } = lines;
@@ -306,26 +299,26 @@ generate(3, () => {
 });
 
 function mateLines(f) {
-  const g = new Chess(f + ' w - - 0 1');
+  const g = fast(f);
   function tryMove(m, test) {
-    g.push(m);
+    g.make(m);
     let result = test();
-    g.pop();
+    g.undo();
     return result;
   }
-  const solutions = g.raw().filter((m) =>
+  const solutions = g.moves().filter((m) =>
     tryMove(m, () => {
-      const replies = g.raw();
+      const replies = g.moves();
       return (
         replies.length &&
         replies.every((r) =>
-          tryMove(r, () => g.raw().some((t) => tryMove(t, () => g.in_checkmate()))),
+          tryMove(r, () => g.moves().some((t) => tryMove(t, () => g.in_checkmate()))),
         )
       );
     }),
   );
   return Object.fromEntries(
-    solutions.map((m) => [fromTo(m), tryMove(m, () => g.raw().map((r) => [fromTo(r)]))]),
+    solutions.map((m) => [fromTo(m), tryMove(m, () => g.moves().map((r) => [fromTo(r)]))]),
   );
 }
 const counts = new Map();
@@ -350,7 +343,7 @@ function mate(i, p, m, t, h, transform) {
   if (t && !lines[m]) throw Error(f);
   linesSeen.add(i + m + t);
   counts.set(sig, used + 1);
-  add(i, f, t ? [m, d[0][0], t] : [m], transformText(h), d, i === 6 ? 'mat sufocat' : undefined);
+  add(i, f, t ? [m, d[0][0], t] : [m], transformText(h), d);
   const last = bank.at(-1);
   if (!t) last.k = 'm1';
   delete lines[m];
@@ -585,12 +578,12 @@ generate(7, () => {
       : dest[1] > pawn[1] && dest[0] === pawn[0] && !misleads
         ? 'Treci cu regele în fața pionului de pe ' + pawn + '.'
         : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
-  add(7, f, l, hint, undefined, 'regele și pionul', x);
+  add(7, f, l, hint, undefined, x);
 });
 // Here the rook stands behind the king, so the bishop attacks through the king.
 Object.assign(
   bank.find((p) => p.id === 'furculita-v2-33'),
-  { h: 'Vezi linia de la c3 la e1. Dă șah cu nebunul din partea cealaltă.', th: 'atac prin rege' },
+  { h: 'Vezi linia de la c3 la e1. Dă șah cu nebunul din partea cealaltă.', th: lessons[3].th },
 );
 // One more white pawn. Without it Black could give the queen for a draw with bare kings,
 // and moves that do the task would win nothing.

@@ -1,10 +1,12 @@
 // Ecranul Joacă. Regulile partidei sunt în game.js, iar robotul în robot.js.
 const createPlay = ({ engineUrl, ...app }) => {
   const robot = new Robot(engineUrl);
+  // Numele acestei file, scris în partida salvată.
+  app.tab = Math.random();
   let screen;
   const play = () => (screen = new PlayScreen(app, robot)).open();
-  // Altă filă a mutat: continuă partida de acolo.
   play.sync = () => screen && !screen.left && screen.resume();
+  play.release = () => screen && !screen.left && screen.release();
   return play;
 };
 
@@ -32,6 +34,7 @@ class PlayScreen {
     onLeave(() => {
       this.left = true;
       this.stop();
+      this.release();
     });
     this.board = Board($('#bd'), {
       can: () => !this.promotion && !this.robot.thinking && this.game.studentTurn,
@@ -42,7 +45,7 @@ class PlayScreen {
       lv: (level) => {
         this.game.level = +level;
         this.save();
-        this.update();
+        this.reply();
       },
       new: (color) => this.restart(color),
       undo: () => this.undo(),
@@ -53,21 +56,51 @@ class PlayScreen {
     });
   }
 
-  // Pune pe tablă partida salvată.
+  // Pune pe tablă partida salvată. Robotul răspunde doar în fila care a salvat ultima.
+  // Dacă ea nu mai răspunde (browserul s-a oprit), mută după un timp robotul de aici.
   resume() {
     this.stop();
     this.clear();
     this.game = new RobotGame(this.app.state.game);
     this.board.flip = this.game.me === 'b';
     this.board.set(this.game.G, this.game.last);
-    this.reply();
+    if (this.game.robotTurn) {
+      if (this.elsewhere) this.later(() => this.takeTurn(), 10000);
+      else this.takeTurn();
+    }
+    this.update();
+  }
+
+  // Altă filă a salvat ultima.
+  get elsewhere() {
+    const { state, tab } = this.app;
+    return !!state.game?.tab && state.game.tab !== tab;
+  }
+
+  // Pauza lasă celorlalte file timp să afle.
+  takeTurn() {
+    this.save();
+    this.later(() => this.reply(), 150);
+  }
+
+  // Elevul pleacă înainte de răspuns: poate muta robotul din altă filă.
+  release() {
+    if (this.game.robotTurn && !this.elsewhere)
+      this.app.store('sahJoc', { ...this.app.state.game, tab: undefined });
   }
 
   save() {
-    const { state, store, log } = this.app;
+    const { state, store, log, tab } = this.app;
     if (this.game.countOnce()) log();
     state.game = this.game.save();
-    store('sahJoc', state.game);
+    store('sahJoc', { ...state.game, tab });
+  }
+
+  later(f, ms) {
+    const pause = (this.pause = {});
+    this.app.wait(() => {
+      if (this.pause === pause) f();
+    }, ms);
   }
 
   stop() {
@@ -120,6 +153,7 @@ class PlayScreen {
 
   reply() {
     const { game } = this;
+    this.pause = null;
     if (game.robotTurn && !this.robot.thinking)
       this.ask(game.level, (move) => {
         const m = game.move(move);
@@ -157,12 +191,8 @@ class PlayScreen {
     if (!m) return false;
     this.clear();
     this.moved(m, !dragged);
-    if (!game.over) {
-      const pause = (this.pause = {});
-      this.app.wait(() => {
-        if (this.pause === pause) this.reply();
-      }, 150);
-    } else if (game.G.in_checkmate()) this.app.snd.ok();
+    if (!game.over) this.later(() => this.reply(), 150);
+    else if (game.G.in_checkmate()) this.app.snd.ok();
     this.update();
     return true;
   }

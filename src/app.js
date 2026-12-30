@@ -69,6 +69,13 @@
     }
     return n;
   };
+  // Din zilele notate, oricând au fost notate: ceasul se poate întoarce. `best` vine din salvări vechi.
+  const threeDays = () =>
+    state.activity.best >= 3 ||
+    Object.keys(state.activity)
+      .sort()
+      .map((d) => Date.parse(d) / 864e5)
+      .some((d, i, days) => days[i + 2] === d + 2);
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
     // O greșeală revine după 2 zile.
     reviewDates = () => ({ today: ago(0), cutoff: ago(2) }),
@@ -143,8 +150,11 @@
     ['progres', 'Progres', 'q'],
     ['parinte', 'Părinte', 'p'],
   ];
+  // Tot ce arată un meniu vine din progres și din data de azi.
+  const facts = () => ago(0) + JSON.stringify(state);
   let scr = '',
     run = 0,
+    drawn = '',
     act = {};
   const setActions = (actions) => {
     act = actions;
@@ -155,6 +165,7 @@
     cancelBot();
     cancelBot = () => {};
     run++;
+    drawn = facts();
     scr = id;
     focus(!!f);
     act = {};
@@ -292,7 +303,7 @@
         B = [
           ['p', 'Prima problemă', ids.some((i) => R[i])],
           ['n', '10 din prima', ids.filter((i) => Progress.atFirst(R[i])).length >= 10],
-          ['b', '3 zile la rând', (state.activity.best || 0) >= 3 || streak() >= 3],
+          ['b', '3 zile la rând', threeDays()],
           ['r', 'Săptămâna 2 gata', D[1].d.every(done)],
           ['q', 'Toate lecțiile', lessons.every((x) => state.lessons[x.id])],
           ['k', 'Concurs fără greș', contest.p.every((p) => Progress.atFirst(R[p.id]))],
@@ -318,7 +329,6 @@
   const log = () => {
     const t = ago(0);
     state.activity[t] = (state.activity[t] || 0) + 1;
-    state.activity.best = Math.max(state.activity.best || 0, streak());
     store('sahLog', state.activity);
   };
   const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
@@ -402,6 +412,27 @@
   addEventListener('storage', ({ key }) => {
     theme();
     if (key === 'sahJoc' || key === null) play.sync();
+    refresh();
   });
+  addEventListener('pagehide', play.release);
+  // Un meniu rămas deschis arată mereu ziua de azi și ce s-a lucrat în altă filă.
+  const refresh = () => {
+    if (!['acasa', 'lectii', 'deschideri', 'progres'].includes(scr) || drawn === facts()) return;
+    const buttons = () => [...document.querySelectorAll('button')],
+      active = document.activeElement,
+      at = buttons().indexOf(active),
+      y = scrollY,
+      // Seriile unei lecții sunt tot în meniul „Lecții”.
+      lesson = scr == 'lectii' && LS.find((l) => l.n == $('#m h1').textContent);
+    if (lesson) practiceSets(lesson.id);
+    else SC[scr]();
+    // view() a pus focusul pe titlu și pagina sus.
+    if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
+    else if (active == document.body) document.activeElement.blur();
+    scrollTo(0, y);
+  };
+  document.addEventListener('visibilitychange', refresh);
+  addEventListener('focus', refresh);
+  addEventListener('load', () => setInterval(refresh, 3e4));
   go(location.hash.slice(1) || 'acasa');
 }

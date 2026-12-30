@@ -3,7 +3,8 @@
 //    10 pentru fiecare lecție nouă. Reluările nu schimbă punctajul inițial.
 //    Un exercițiu are două șanse: a treia încercare, după o întrerupere, nu mai aduce puncte.
 // 2. Niveluri: Pion 0, Cal 150, Nebun 500, Turn 1200, Damă 2200, Rege 3600.
-// 3. Zile la rând: zilele consecutive cu activitate, până azi sau până ieri. Insigna rămâne câștigată.
+// 3. Zile la rând: zilele consecutive cu activitate, până azi sau până ieri.
+//    Insigna vine din zilele notate, în orice ordine, și rămâne câștigată.
 // 4. O greșeală revine la 2 zile după ultima greșeală sau ultimul indiciu. O rezolvare curată
 //    la termen scoate exercițiul din listă; înainte de termen îl lasă în listă, cu același termen.
 // 5. Ziua este cea locală, la terminarea exercițiului.
@@ -42,7 +43,12 @@ const boot = ({
     added = [],
     timers = [],
     listeners = {},
-    colours = {};
+    colours = {},
+    body = { prepend: (e) => added.push(e), closest() {} };
+  const addEventListener = (type, f) => (listeners[type] ??= []).push(f);
+  const fire = (type, event = {}) => listeners[type].forEach((f) => f({ type, ...event }));
+  // Butoanele de pe pagină, altele după fiecare desenare.
+  let page, buttons;
   const element = () => ({
     style: { setProperty: (name, value) => (colours[name] = value) },
     classList: { toggle() {}, add() {} },
@@ -55,7 +61,11 @@ const boot = ({
       this.nextElementSibling = { nextElementSibling: {} };
     },
     focus(options) {
-      context.document.focused = [this, options];
+      if (!/^<button[^>]* disabled/.test(this.html)) context.document.focused = [this, options];
+    },
+    closest() {},
+    blur() {
+      context.document.focused = undefined;
     },
     innerHTML: '',
     get textContent() {
@@ -75,17 +85,27 @@ const boot = ({
         return clock.now;
       }
     },
-    addEventListener: (type, f) => (listeners[type] ??= []).push(f),
+    addEventListener,
     document: {
+      get activeElement() {
+        return this.focused?.[0] ?? body;
+      },
+      querySelectorAll() {
+        const html = elements['#nav'].innerHTML + elements['#m'].innerHTML;
+        if (page !== html)
+          buttons = html.match(/<button.*?<\/button>/gs).map((b) => ({ ...element(), html: b }));
+        page = html;
+        return buttons;
+      },
       querySelector(s) {
-        if (s !== '#m h1, #m h2') return (elements[s] ??= element());
+        if (!s.startsWith('#m h1')) return (elements[s] ??= element());
         const [, html] = elements['#m'].innerHTML.match(/<h[12][^>]*>(.*?)<\/h[12]>/);
         return Object.assign(element(), { innerHTML: html });
       },
       createElement: element,
-      body: { prepend: (e) => added.push(e) },
+      body,
       documentElement: element(),
-      addEventListener() {},
+      addEventListener,
     },
     history: { replaceState() {} },
     location: { hash: '#lectii' },
@@ -100,10 +120,12 @@ const boot = ({
         for (const tab of tabs) if (tab !== app) tab.storageEvent(k);
       },
     },
-    scrollTo() {},
+    scrollY: 0,
+    scrollTo: (x, y) => (context.scrollY = y),
     matchMedia: () => ({ matches: true }),
     queueMicrotask,
-    setTimeout: (f) => timers.push(f),
+    setTimeout: (f, ms = 0) => timers.push({ f, ms }),
+    setInterval: (f) => addEventListener('interval', f),
     clearTimeout() {},
   });
   const app = {
@@ -113,8 +135,14 @@ const boot = ({
     added,
     elements,
     colours,
-    flush: () => timers.splice(0).forEach((f) => f()),
-    storageEvent: (key) => listeners.storage.forEach((f) => f({ key })),
+    fire,
+    // Doar cele care vin în cel mult `ms`.
+    flush(ms = Infinity) {
+      const all = timers.splice(0);
+      timers.push(...all.filter((t) => t.ms > ms));
+      all.filter((t) => t.ms <= ms).forEach((t) => t.f());
+    },
+    storageEvent: (key) => fire('storage', { key }),
     saved: (k) => JSON.parse(storage[k]),
     do: (name, ...a) => context.api.actions()[name](...a),
     play(u) {
@@ -241,6 +269,7 @@ const streakOf = (days, today) => {
   while (days.has(n--)) count++;
   return count;
 };
+const threeInARow = (days) => [...days].some((d) => days.has(d + 1) && days.has(d + 2));
 const check = (app, model, where) => {
   const today = serial(day(app.clock.now)),
     rows = Object.values(model.attempts).map(expected),
@@ -277,12 +306,12 @@ const check = (app, model, where) => {
   for (const [badge, won] of [
     ['Prima problemă', rows.length > 0],
     ['10 din prima', count(2) >= 10],
-    ['3 zile la rând', Math.max(model.best, streak) >= 3],
+    ['3 zile la rând', threeInARow(model.days)],
   ])
     assert(progress.includes(`${badge}</b><br>${won ? 'O ai' : 'Încă nu'}`), `${where}: ${badge}`);
   assert(!/NaN|undefined|null|\[object/.test(home + progress), where);
 };
-const empty = () => ({ attempts: {}, open: {}, lessons: new Set(), days: new Set(), best: 0 });
+const empty = () => ({ attempts: {}, open: {}, lessons: new Set(), days: new Set() });
 const HOURS = [
   [0, 0, 0],
   [0, 0, 1],
@@ -303,11 +332,7 @@ test('the app follows the rules over random days, reloads and clock changes', ()
       app = boot({ clock: { now: at(...start, 12) } }),
       model = empty();
     const { clock, storage } = app;
-    const log = () => {
-      const today = serial(day(clock.now));
-      model.days.add(today);
-      model.best = Math.max(model.best, streakOf(model.days, today));
-    };
+    const log = () => model.days.add(serial(day(clock.now)));
     for (let n = 1; n <= 30; n++) {
       offset += r() < 0.1 ? -int(3) : r() < 0.2 ? 2 : int(2);
       clock.now = at(start[0], start[1], start[2] + offset, ...pick(HOURS));
@@ -397,7 +422,7 @@ test('each second around midnight and the clock changes belongs to its own day',
       app.session([id], { rev: 1 });
       app.do('give');
       assert.equal(app.saved('sahT1')[id].d, name);
-      assert.deepEqual(app.saved('sahLog'), { [name]: 1, best: 1 });
+      assert.deepEqual(app.saved('sahLog'), { [name]: 1 });
       app.clock.now = at(y, m, d + after + 1, 23, 59, 59);
       assert(app.screen('acasa').includes('Mai bine mâine'), name);
       app.clock.now += 1000;
@@ -511,6 +536,15 @@ test('corrupt values under every key do not break points, dates or saving', asyn
   await t.test('several fields of one result', () =>
     healthy({ sahT1: json({ [id]: { ...result, t: 'x', seconds: 'x', solves: 2 } }) }),
   );
+  await t.test('numbers too large to add up', async () => {
+    const big = { errors: 1e308, hints: 1e308, reveals: 1e308, solves: 1, seconds: 1e308 },
+      ex = vm.runInContext('TACTICS[0].ex', base.context);
+    await healthy({
+      sahT1: json(Object.fromEntries(ex.map((x) => [x, { ...result, ...big }]))),
+      sahPending: json(Object.fromEntries(ex.map((x) => [x, big]))),
+      sahLog: json({ [today]: 1e308 }),
+    });
+  });
 });
 
 test('a mistake with a corrupt date still comes back', () => {
@@ -878,6 +912,34 @@ test('each badge comes with its own condition', () => {
   assert(!won({ ...all(contest, saved(2)), [contest[0]]: saved(1) }, 'Concurs fără greș'));
 });
 
+test('the badge for 3 days stays, whatever the clock did', () => {
+  const won = (app) => app.screen('progres').includes('3 zile la rând</b><br>O ai'),
+    app = boot();
+  // Ziua 19 se notează ultima, cu ceasul dat înapoi.
+  for (const [date, want] of [
+    [20, false],
+    [21, false],
+    [19, true],
+  ]) {
+    app.clock.now = at(2026, 5, date, 12);
+    app.session([id], { rev: 1 });
+    app.do('give');
+    assert.equal(won(app), want, 'day ' + date);
+  }
+  app.clock.now = at(2026, 5, 25, 12);
+  assert(won(app), 'a few days later');
+  for (const [names, best, want] of [
+    // Peste schimbarea orei și peste capătul anului.
+    [['2026-03-28', '2026-03-29', '2026-03-30'], undefined, true],
+    [['2026-01-02', '2025-12-31', '2026-01-01'], undefined, true],
+    [['2026-01-01', '2026-01-02', '2026-01-04'], undefined, false],
+    // O salvare veche poate avea numai seria cea mai lungă.
+    [['2026-01-01'], 3, true],
+    [['2026-01-01'], 2, false],
+  ])
+    assert.equal(won(open({ sahLog: { ...all(names, 1), best } })), want, `${names} ${best}`);
+});
+
 test('the progress screen counts by kind and shows the last 14 days', () => {
   const [a, b, c] = m1.map((p) => p.id),
     tactic = Object.values(base.P).find((p) => p.k === 't').id;
@@ -1003,6 +1065,34 @@ test('the first version of the app keeps its points until the results are delete
   assert(boot({ storage: app.storage }).screen('acasa').includes('>0 din 150 '));
 });
 
+test('a repeated exercise from the first version of the app keeps its 5 points', async () => {
+  const p = WEEKS[0].d[0].p[0];
+  for (const [ok, review] of [
+    [true, 'Nimic de refăcut'],
+    [false, 'Mai bine poimâine'],
+  ]) {
+    const app = open({ mat2s1: { [p.id]: 1 } });
+    app.session([p.id], { rev: 1 });
+    ok ? app.play(p.m) : app.do('give');
+    app.do('next');
+    assert(text(app.elements['#m'].innerHTML).includes('0/1 din prima +0 puncte'), ok);
+    for (const tab of [app, boot({ storage: app.storage })]) {
+      const home = tab.screen('acasa');
+      assert(home.includes('>5 din 150 '), ok);
+      assert(home.includes(review), review);
+      // Nu știm a câta încercare a fost în versiunea veche.
+      assert(text(tab.screen('progres')).includes('0 din prima 0 din a doua sau cu ajutor 0 greșite'));
+      assert((await tab.report()).includes('Ziua 1: 1 rezolvată (versiunea veche), 2 nefăcută'));
+    }
+    // Peste 2 zile, greșeala refăcută iese din listă, tot cu 5 puncte.
+    app.clock.now = at(2026, 5, 12, 12);
+    app.session([p.id], { rev: 1 });
+    app.play(p.m);
+    assert(app.screen('acasa').includes('Nimic de refăcut'));
+    assert(app.screen('acasa').includes('>5 din 150 '));
+  }
+});
+
 test('a broken value from another tab or an old save does not stay', () => {
   const app = open({ sahT1: { [id]: saved(2, { review: 'x' }) } });
   assert(app.screen('acasa').includes('Nimic de refăcut'));
@@ -1034,4 +1124,160 @@ test('the parent screen explains the points and the review as they are', () => {
     'Greșelile revin după 2 zile.',
   ])
     assert(screen.includes(rule), rule);
+});
+
+test('the home screen left open shows the new day', () => {
+  for (const event of ['visibilitychange', 'focus', 'interval']) {
+    const app = open({ sahT1: { [id]: saved(0) }, sahLog: { [TODAY]: 1 } }),
+      html = () => text(app.elements['#m'].innerHTML);
+    app.go('acasa');
+    app.fire('load');
+    app.clock.now = at(2026, 5, 12, 0, 1);
+    assert.match(html(), /1 zi la rând .*Mai bine poimâine/);
+    app.fire(event);
+    assert.match(html(), /0 zile la rând .*1 problemă de refăcut/, event);
+  }
+});
+
+test('a menu left open shows the work of another tab and keeps the focus and the scroll', () => {
+  const exercise = vm.runInContext("TACTICS.find((l) => l.id === 'furculita').ex[0]", base.context);
+  const sets = (app) => {
+    app.go('lectii');
+    app.do('les', 'furculita');
+  };
+  for (const show of ['acasa', 'lectii', 'deschideri', 'progres', sets].map((s) =>
+    typeof s === 'string' ? (app) => app.go(s) : s,
+  )) {
+    const storage = {},
+      app = boot({ storage }),
+      { document } = app.context,
+      html = () => app.elements['#m'].innerHTML;
+    show(app);
+    const old = html(),
+      at = document.querySelectorAll('button').findIndex((b) => /data-go="progres"/.test(b.html));
+    document.querySelectorAll('button')[at].focus();
+    app.context.scrollY = 300;
+    Object.assign(storage, {
+      sahT1: json({ [exercise]: saved(2) }),
+      sahLog: json({ [TODAY]: 1 }),
+      sahLec: json(all(lessonIds, TODAY)),
+    });
+    app.storageEvent('sahT1');
+    const fresh = boot({ storage });
+    show(fresh);
+    assert.notEqual(html(), old);
+    assert.equal(html(), fresh.elements['#m'].innerHTML);
+    assert.match(document.activeElement.html, /data-go="progres"/);
+    assert.equal(app.context.scrollY, 300);
+    // Nimic nou: ecranul rămâne neatins.
+    app.elements['#m'].innerHTML = 'same screen';
+    app.fire('focus');
+    assert.equal(html(), 'same screen');
+  }
+  const app = open({ sahT1: { [id]: saved(0) } }),
+    { document } = app.context;
+  app.go('acasa');
+  document.activeElement.blur();
+  app.storage.sahLog = json({ [TODAY]: 1 });
+  app.storageEvent('sahLog');
+  assert.equal(document.activeElement, document.body, 'the focus stays where it was: nowhere');
+  // Butonul „Refă greșelile” avea focusul și nu mai are ce arăta: rămâne titlul.
+  document
+    .querySelectorAll('button')
+    .find((b) => /data-a="rev"/.test(b.html))
+    .focus();
+  app.storage.sahT1 = json({});
+  app.storageEvent('sahT1');
+  assert.equal(document.activeElement.textContent, 'Scara');
+});
+
+test('an open exercise, lesson, game or parent page is not drawn again', () => {
+  for (const show of [
+    (app) => app.session([id], { rev: 1 }),
+    (app) => (app.go('deschideri'), app.do('les', lessons[0].id)),
+    (app) => app.go('joaca'),
+    (app) => app.go('parinte'),
+  ]) {
+    const app = boot();
+    show(app);
+    app.elements['#m'].innerHTML = 'same screen';
+    app.storage.sahLog = json({ [TODAY]: 5 });
+    app.storageEvent('sahLog');
+    app.clock.now = at(2026, 5, 12, 12);
+    for (const event of ['visibilitychange', 'focus']) app.fire(event);
+    assert.equal(app.elements['#m'].innerHTML, 'same screen');
+  }
+});
+
+// Robotul dă mat după 1. f3 e5 2. g4. O filă care nu face `answer` stă pe loc.
+test('with the game open in two tabs only one robot answers', async (t) => {
+  const GAME = { pgn: '1. f3 e5', me: 'w', lv: 2 };
+  const answer = (tab) => {
+    for (let i = 0; i < 300; i++) tab.flush(200);
+    return tab.saved('sahJoc').over;
+  };
+  const start = (game = GAME) => {
+    const storage = { sahJoc: json(game) },
+      tabs = [];
+    for (const _ of 'ab') boot({ storage, tabs });
+    tabs[0].go('joaca');
+    return tabs;
+  };
+  const moved = () => {
+    const [first, second] = start();
+    second.go('joaca');
+    assert(first.context.board.move('g2', 'g4'));
+    return [first, second];
+  };
+  const once = (...tabs) => {
+    for (const tab of tabs) {
+      assert.match(tab.elements['#msg'].textContent, /Robotul a câștigat/);
+      assert.deepEqual(tab.saved('sahLog'), { [TODAY]: 1 });
+    }
+  };
+  await t.test('the tab that moved', () => {
+    const [first, second] = moved();
+    assert(!answer(second));
+    assert.equal(second.elements['#msg'].textContent, 'Robotul se gândește...');
+    assert(answer(first));
+    once(first, second);
+  });
+  await t.test('the other one, if the first tab leaves the game or closes', () => {
+    for (const leave of [(tab) => tab.go('acasa'), (tab) => tab.fire('pagehide')]) {
+      const [first, second] = moved();
+      leave(first);
+      assert(answer(second));
+      once(second);
+    }
+  });
+  await t.test('the other one after a while, if the first tab stops without a word', () => {
+    const [first, second] = moved();
+    second.flush(9000);
+    assert(!answer(second));
+    second.flush(10000);
+    assert(answer(second));
+    once(first, second);
+  });
+  await t.test('the tab that changes the level', () => {
+    const [first, second] = moved();
+    second.do('lv', '1');
+    assert(!answer(first));
+    assert(answer(second));
+    once(first, second);
+  });
+  await t.test('not a tab opened while the robot thinks', () => {
+    const [first, second] = start();
+    assert(first.context.board.move('g2', 'g4'));
+    second.go('joaca');
+    assert(!answer(second));
+    assert(answer(first));
+    once(first, second);
+  });
+  await t.test('a saved game goes on where it is opened', () => {
+    const [first, second] = start({ ...GAME, pgn: '1. f3 e5 2. g4' });
+    second.go('joaca');
+    assert(!answer(second));
+    assert(answer(first));
+    once(first, second);
+  });
 });

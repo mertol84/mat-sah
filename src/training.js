@@ -1,4 +1,4 @@
-// Ecranul de antrenament: o serie de exerciții, fiecare cu două șanse.
+// Ecranul de antrenament: o serie de exerciții.
 const createTrainer = (app) => (list, info) => new TrainingSession(app, list, info).start();
 
 class TrainingSession {
@@ -66,7 +66,7 @@ class TrainingSession {
       path: [],
       st: 0,
       // Greșelile notate înainte de întrerupere au folosit deja șanse. Una rămâne mereu.
-      left: Math.max(1, 2 - notes.errors),
+      left: Math.max(1, Progress.CHANCES - notes.errors),
       hint: 0,
       lock: 0,
       end: 0,
@@ -90,6 +90,11 @@ class TrainingSession {
     this.S.c = mood;
   }
 
+  get chances() {
+    const { left } = this.S;
+    return left == 1 ? 'o șansă' : this.app.nr(left, 'șansă', 'șanse');
+  }
+
   showMessage() {
     const el = this.app.$('#msg');
     el.innerHTML = this.app.nt(this.S.msg);
@@ -109,7 +114,9 @@ class TrainingSession {
     );
     $('#pips').innerHTML = S.end
       ? ''
-      : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 șanse' : 'o șansă'}`;
+      : '<i></i>'.repeat(S.left) +
+        '<i class="no"></i>'.repeat(Progress.CHANCES - S.left) +
+        ` ${this.chances}`;
     this.showMessage();
     const focused = document.activeElement?.closest('#act [data-a]')?.dataset.a;
     $('#act').innerHTML = this.buttons();
@@ -251,20 +258,20 @@ class TrainingSession {
     S.left--;
     if (S.left <= 0) return this.lose(text + ' ');
     S.lock = 'wrong';
-    this.note(text + ' Mai ai o șansă.', 'bad');
+    this.note(`${text} Mai ai ${this.chances}.`, 'bad');
     this.app.snd.no();
   }
 
   lose(text, revealed) {
-    this.finish(false, text + 'Apasă › ca să vezi. O faci iar peste 2 zile.', revealed);
+    const days = this.app.nr(Progress.REVIEW_DAYS, 'zi', 'zile');
+    this.finish(false, text + `Apasă › ca să vezi. O faci iar peste ${days}.`, revealed);
     this.show(0);
   }
 
   solved() {
     const { S, exercise } = this,
       { state, fen, mv, ro } = this.app,
-      { errors, hints } = this.notes(),
-      first = !state.results[exercise.id] && !hints && !errors;
+      first = !state.results[exercise.id] && Progress.score(true, this.notes()) == 2;
     this.finish(
       true,
       (first ? 'Din prima! ' : 'Bravo! ') +

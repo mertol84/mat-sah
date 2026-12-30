@@ -34,7 +34,7 @@
   const lessons = [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS];
   const xp = () =>
     ids.reduce((a, i) => a + (state.results[i] ? Progress.points(state.results[i]) : 0), 0) +
-    lessons.filter((x) => state.lessons[x.id]).length * 10;
+    lessons.filter((x) => state.lessons[x.id]).length * Progress.LESSON_POINTS;
   const LEVELS = [
     ['p', 0],
     ['n', 150],
@@ -70,11 +70,16 @@
       .map((d) => Date.parse(d) / 864e5)
       .some((d, i, days) => days[i + 2] === d + 2);
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    // O greșeală revine după 2 zile.
-    reviewDates = () => ({ today: ago(0), cutoff: ago(2) }),
+    reviewDates = () => ({ today: ago(0), cutoff: ago(Progress.REVIEW_DAYS) }),
     due = () => {
       const { today, cutoff } = reviewDates();
       return ids.filter((i) => Progress.due(state.results[i], today, cutoff));
+    },
+    // Ziua în care revine prima greșeală, când nu e niciuna de refăcut azi.
+    nextReview = () => {
+      let n = 1;
+      while (!todo().some((i) => state.results[i].d <= ago(Progress.REVIEW_DAYS - n))) n++;
+      return ['mâine', 'poimâine'][n - 1] ?? 'peste ' + nr(n, 'zi', 'zile');
     };
   const cnt = (day) => day.p.filter((p) => state.results[p.id]).length,
     done = (day) => cnt(day) == day.p.length,
@@ -204,7 +209,13 @@
   const row = (action, icon, name, text, mark) =>
     `<button class="row" data-a="${action}">${icon}<span><b>${name}</b>${text}</span><em>${mark}</em></button>`;
   const lessonRow = (action, icon, lesson, text, learned = '✓ făcută') =>
-    row(action, icon, lesson.n, text, state.lessons[lesson.id] ? learned : '+10');
+    row(
+      action,
+      icon,
+      lesson.n,
+      text,
+      state.lessons[lesson.id] ? learned : '+' + Progress.LESSON_POINTS,
+    );
   const SC = {
     acasa() {
       const n = next(),
@@ -228,8 +239,8 @@
      : '<p>Bravo!</p><h1>Toate zilele sunt făcute!</h1><p>Fă o lecție sau joacă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
  }</div><svg id="mini"></svg></section>
  <div class="also">
- <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine ' + (todo().some((i) => state.results[i].d <= ago(1)) ? 'mâine' : 'poimâine')) : 'Nimic de refăcut'}</span></button>
- <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${state.lessons[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +10 puncte'}</span></button>
+ <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine ' + nextReview()) : 'Nimic de refăcut'}</span></button>
+ <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${state.lessons[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +' + nr(Progress.LESSON_POINTS, 'punct', 'puncte')}</span></button>
  <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${state.game && state.game.pgn && !state.game.over ? 'Ai una începută' : 'Cu robotul'}</span></button></div>
  <div class="weeks">${D.map((wn, w) => `<section><h2>${wn.n}</h2><ol class="path">${wn.d.map((d, i) => step(w, d, i)).join('')}</ol></section>`).join('')}</div>`,
       );
@@ -382,7 +393,7 @@
     session,
     setActions,
   });
-  const parentScreen = createParent({ $, state, store, snd, TH, theme, view, wait, setActions });
+  const parentScreen = createParent({ $, state, store, nr, snd, TH, theme, view, wait, setActions });
   // partidă
   const engineUrl = document.currentScript?.src.replace(/app\.js(\?.*)?$/, 'ai.js$1') || 'src/ai.js';
   const play = createPlay({

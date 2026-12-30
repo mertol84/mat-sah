@@ -1,27 +1,32 @@
 ﻿// Keep first-attempt scores immutable. The current solution and review
 // status can change independently. Older saves only stored s, t and d.
 const Progress = (() => {
+  const LESSON_POINTS = 10,
+    POINTS = [0, 5, 10], // by first-attempt score
+    REVIEW_DAYS = 2,
+    CHANCES = 2;
   const first = (r) => r.first ?? r.s;
   const atFirst = (r) => !!r && first(r) === 2;
-  const points = (r) => 5 * first(r);
-  // `o`: solved in the first version of the app (mat2s1). It is worth 5 points and needs no review.
+  const points = (r) => POINTS[first(r)];
+  // `o`: solved in the first version of the app (mat2s1). It counts as a second try and needs no review.
   const pending = (r) => !!r && (r.review ?? (!r.o && r.s < 2));
   // A date after today comes from a wrong clock: review it now, not in years.
   const due = (r, today, cutoff) => pending(r) && (!r.d || r.d <= cutoff || r.d > today);
+  // After the last chance, an attempt after an interruption is only practice.
+  const score = (ok, { errors, hints }) => (!ok || errors >= CHANCES ? 0 : errors || hints ? 1 : 2);
   function record(old, { ok, seconds, errors, hints, revealed, today, cutoff }) {
-    // Two chances. A third attempt, after an interruption, is only practice.
-    const score = !ok || errors > 1 ? 0 : errors || hints ? 1 : 2;
+    const now = score(ok, { errors, hints });
     const early = pending(old) && !due(old, today, cutoff);
-    const review = score < 2 || early;
+    const review = now < 2 || early;
     seconds = Math.max(0, seconds);
     const solveCount = old?.solves ?? (old?.s && Number.isFinite(old.t) ? 1 : 0);
     return {
       o: old?.o,
-      first: old ? first(old) : score,
-      s: Math.max(old?.s ?? score, Number(ok)),
+      first: old ? first(old) : now,
+      s: Math.max(old?.s ?? now, Number(ok)),
       t: old?.t ?? seconds,
       review,
-      d: score === 2 && early ? old.d : today,
+      d: now === 2 && early ? old.d : today,
       errors: (old?.errors || 0) + errors,
       hints: (old?.hints || 0) + hints,
       reveals: (old?.reveals || 0) + Number(revealed),
@@ -72,5 +77,6 @@ const Progress = (() => {
     });
     return 'Exerciții pe capitole\n' + lines.join('\n\n');
   }
-  return { first, atFirst, points, pending, due, record, report };
+  const rules = { LESSON_POINTS, POINTS, REVIEW_DAYS, CHANCES };
+  return { ...rules, first, atFirst, points, pending, due, score, record, report };
 })();

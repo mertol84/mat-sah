@@ -63,6 +63,8 @@ const readResults = () => {
 const readAll = () => {
   readResults();
   state.options = { sound: 1, board: 0, ...load(KEYS.options, {}) };
+  // An array has more names than its places, such as 'length'. app.js checks that the place exists.
+  if (!Number.isInteger(state.options.board)) state.options.board = 0;
   state.game = load(KEYS.game, null);
 };
 readAll();

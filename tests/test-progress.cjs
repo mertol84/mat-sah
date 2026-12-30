@@ -572,8 +572,13 @@ test('unknown ids give no points and stay saved', () => {
 });
 
 test('a broken board colour falls back to the first one', () => {
-  const app = boot({ storage: { sahOpt: '{"board":7}' } });
-  assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'));
+  for (const board of [7, -1, 1.5, 'x', 'length', '__proto__', [1], null]) {
+    const app = boot({ storage: { sahOpt: json({ board }) } }),
+      where = json(board);
+    assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'), where);
+    assert.equal(app.colours['--lt'], '#f4f5f6', where);
+    assert.equal(app.colours['--dk'], '#b3bac1', where);
+  }
 });
 
 test('the home screen offers only a game that can continue', () => {

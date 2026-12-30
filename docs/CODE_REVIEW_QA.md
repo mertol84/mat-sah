@@ -1,5 +1,88 @@
 # Code review și QA — Antrenament de șah
 
+## Runda de îmbunătățire din 30 decembrie 2026 — ramura `quality/scores`
+
+Toate componentele au fost modificate după revizia `eb3f7fb`. Cinci au fost apoi notate de evaluatori separați, care nu au făcut modificările. Motorul și testele nu au fost notate din nou, pentru că runda s-a oprit la cererea proprietarului.
+
+**Cum se citesc notele.** O notă pornește de la 10 și scade cu 3 pentru P1, 1 pentru P2 și 0,25 pentru P3. Scara se termină la 10. Punctele 11–13 sunt trei verificări suplimentare, definite pentru această rundă de autorul modificărilor, și se dau numai peste un 10 întreg. Nota strictă numără orice problemă reprodusă. Nota permisivă lasă deoparte problemele discutabile sau pe cele care cer o valoare pe care aplicația nu o scrie niciodată.
+
+| Componentă | Înainte | Strict | Permisiv | Commit notat |
+|---|---:|---:|---:|---|
+| Corectitudinea exercițiilor | 7,8 | 13 | 13 | `17df7f3` |
+| Deschideri și apărări | 8,8 | 12 | 13 | `5adf7d8` |
+| Finaluri | 8,8 | 9,75 | 13 | `5adf7d8` |
+| Sistem de progres | 7,8 | 9,5 | 13 | `199a7ed` |
+| Organizarea codului | 6,5 | 7,5 | 9,0 | `8c8242a` |
+| Motorul de joc | 7,5 | nenotat | nenotat | — |
+| Acoperirea testelor | 7,3 | nenotat | nenotat | — |
+
+Nu există o notă generală nouă, pentru că două componente nu au fost notate. Regula rundei este că nota generală este cea mai mică dintre note, deci nu poate depăși 7,5 strict sau 9,0 permisiv. Notele din coloana „Înainte” vin din aprecierea unui alt evaluator, nu din această formulă, deci diferențele sunt doar orientative.
+
+- Nicio notă nu este pentru codul final. După fiecare notare s-au schimbat fișiere ale componentei respective. Pe codul final au rulat doar testele și o verificare scurtă în Chrome.
+- Problemele găsite la organizarea codului la `8c8242a` au fost corectate în `2f2f208`, dar corecturile nu au fost notate.
+- La exerciții, nota 13 vine de la același evaluator, care a verificat din nou indiciul corectat după nota 12.
+- Evaluatorii exercițiilor și ai organizării codului au văzut câteva titluri de commit, deci reviziile lor nu au fost complet oarbe.
+- Pentru deschideri și finaluri s-au păstrat scripturile evaluatorilor, dar nu și un raport scris.
+- Textul sistemului Londra și o propoziție despre pionii de pe coloanele a și h au fost reformulate după notare.
+
+**Motorul, măsurat de cel care l-a modificat, înaintea ultimelor îmbinări**
+
+| Măsurătoare | „Greu” – „Mediu” | „Mediu” – „Ușor” |
+|---|---|---|
+| 200 de partide, ceas simulat | 97 victorii, 3 remize, 0 înfrângeri | 100 victorii din 100 |
+| 200 de partide, rulare anterioară, ceas simulat | 97 victorii, 1 remiză, 2 înfrângeri | 100 victorii din 100 |
+| 40 de partide, ceas real | 19 victorii, 1 înfrângere | 20 victorii din 20 |
+
+Nu a apărut nicio mutare ilegală și nicio excepție. Timpul pe mutare vine numai din cele 40 de partide cu ceas real, percentila 99 și maximul: „Ușor” 112/185 ms, „Mediu” 700/713 ms, „Greu” 1960/1973 ms. Contra regelui singur, robotul a dat mat în 432 din 432 de partide. După îmbinările următoare, răspunsurile la 820 de poziții au rămas identice.
+
+**Testele, măsurate cu `tools/mutate.cjs` pe codul final `8bba024`.** Unealta pune câte o greșeală în cod și verifică dacă testele o observă. Unealta și o parte dintre teste au același autor, deci rezultatul nu este o notă independentă.
+
+| Eșantion | Greșeli puse | Observate | Neobservate | Rată |
+|---|---:|---:|---:|---:|
+| 1 | 231 | 214 | 17 | 92,6% |
+| 2 | 231 | 216 | 15 | 93,5% |
+
+Pragul de 90% este atins, cel suplimentar de 95% nu. Rata include și schimbări care nu modifică purtarea aplicației, deci nu pot fi observate. Cea mai slabă acoperire o are `src/ai.js`: 76,2% și 85,7%. Toate cele 121 de teste trec. Pașii din Chrome adăugați în `.github/workflows/test.yml` trec local, dar nu au rulat încă pe GitHub; publicarea depinde acum de ei.
+
+### Rămase deschise
+
+**Progres** (ambele cer o valoare salvată pe care aplicația nu o scrie)
+
+- `sahOpt` cu tabla `"length"` sau `"__proto__"` desenează toate câmpurile într-o singură culoare, până se alege o tablă.
+- Un număr fracționar de greșeli în `sahPending` afișează „1.5 șanse”.
+
+**Comportamente cunoscute, nenumărate ca probleme**
+
+- Dacă două file termină exerciții diferite aproape în aceeași clipă, un rezultat se poate pierde.
+- Avertismentul că salvarea nu merge rămâne până la reîncărcarea paginii, chiar dacă salvarea merge din nou.
+- O partidă salvată, ale cărei mutări nu sunt text, revine la nivelul „Ușor”.
+- Un Worker care răspunde mereu după 3 secunde produce o așteptare la fiecare mutare.
+- Dacă fila care deține partida este ascunsă mai mult de 10 secunde, robotul poate răspunde de două ori.
+- Pe ecrane de 320x568 și 360x640, butoanele de nivel și de joc nou cer derulare. La 568x320, meniul acoperă o parte din ecran.
+
+**Organizarea codului**
+
+- „14 zile” apare în `src/app.js` și în `styles.css`.
+- Listele de niveluri se repetă în `tools/benchmark-elo.cjs` și `tools/self-play.cjs`, iar tipurile de exerciții în `src/app.js`, `TrainingSession.TASKS` și generator.
+- Mărimea seriei (5) apare în `src/lessons.js` și într-un comentariu din `data/tactics.js`.
+- Testul hărții din README verifică doar numele fișierelor.
+
+**Teste care lipsesc**
+
+- Anularea unei promovări trebuie să redeseneze tabla.
+- Tabla trebuie să aibă clasa `bd`, care îi dă mărimea.
+- Cititorul de ecran trebuie să spună „Înapoi” după o mutare luată înapoi.
+- Fără Worker, căutarea trebuie să își reia porția de timp, altfel robotul joacă mai slab.
+- Un meniu redesenat trebuie să păstreze focalizarea pe primul buton.
+
+**Texte**
+
+- În `data/endings.js`, lecția `patrat-negru`, mutarea `h8=Q` dă șah și ar trebui scrisă `h8=Q+`.
+
+**Neverificat:** Firefox, Safari, telefoane reale, un cititor de ecran real, schimbarea reală a orei, un disc cu adevărat plin, `benchmark-elo.cjs`, nouă din cele 11 lecții de finaluri într-un Chrome real și dacă un copil înțelege textele.
+
+---
+
 ## Stadiul remedierilor — 30 decembrie 2026
 
 Toate cele **11 probleme noi** din revizia `eb3f7fb` sunt remediate. Commiturile de mai jos se publică împreună, la îmbinarea ramurii `fix/qa-findings` în `main`. Textul reviziilor de mai jos a rămas neschimbat și descrie starea de la data fiecăreia.

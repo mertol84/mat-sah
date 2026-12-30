@@ -434,6 +434,8 @@ const start = (p) => {
 const accepted = (p) => Object.entries({ [p.m]: p.d || [], ...p.alt });
 
 const later = [];
+// Replies that only delay a mate in 5 or 6. The search below does not go that deep.
+const DELAYS = ['b3p3 a6a7 d8e7', 'b3p3 b5b6 d8e7', 'b3p3 a3a4 d8e7', 'b5p3 f5d4 a8a3'];
 const count = { mates: 0, tactics: 0, endings: 0, good: 0, refuted: 0, equal: 0 };
 for (const p of [...weekly, ...practice]) {
   start(p);
@@ -489,9 +491,11 @@ function checkMate(p) {
       // Without an entry the app says "nu e destul", or names the stalemate.
       if (!x) return assert(practice.includes(p) || stalemate(), `${p.id} ${u} has no reply`);
       const at = `${p.id} ${u} code ${x[1]}`;
+      assert(!DELAYS.includes(`${p.id} ${u} ${x[0]}`), at + ': only delays the mate');
       if (x[1] === 0)
         after(refutation(p, x), () => {
-          assert(!mateIn(Math.max(1, n - 1)), at + ': Black does not escape');
+          // Slower than the exercise is still a mate: look one move further, up to three.
+          assert(!mateIn(Math.min(n + 1, 3)), at + ': Black does not escape');
           count.refuted++;
         });
       else if (x[1] === 1) {
@@ -544,12 +548,18 @@ function checkTactic(p) {
       const x = p.x[u];
       after(u, () => {
         if (!x) return assert(stalemate(), `${p.id} ${u} has no reply`);
+        if (x[1] === 1) {
+          // A good move, not the best one: it wins a piece, but the task names the queen.
+          assert(p.task && reaches(base + 2, 4) && !reaches(base + 5, 4), `${p.id} ${u} code 1`);
+          refutation(p, x);
+          count.good++;
+          return;
+        }
         assert.equal(x[1], 0, `${p.id} ${u}`);
-        // Black escapes when White can win no piece. Search deeper only while it looks won.
+        // Black escapes when no search finds a won piece.
         after(refutation(p, x), () => {
-          const depths = [3, 4, 5, 6, 7];
           assert(
-            depths.some((d) => !reaches(base + 3, d)),
+            [2, 3, 4].every((d) => !reaches(base + 2, d)),
             `${p.id} ${u} ${x[0]}: Black does not escape`,
           );
           count.refuted++;

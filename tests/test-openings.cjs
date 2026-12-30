@@ -543,6 +543,7 @@ const OPINIONS = {
 };
 let claims = 0,
   opinions = 0;
+const headings = {};
 for (const o of OPENINGS) {
   const line = o.m.split(' '),
     boards = [new Chess()];
@@ -551,6 +552,16 @@ for (const o of OPENINGS) {
     end = boards.at(-1),
     advice = OPINIONS[o.id] || [],
     unused = new Set([...Object.keys(FACTS[o.id] || {}), ...advice]);
+  // A quick mate is given in the line, or threatened and stopped.
+  const mate = boards.some(
+    (g) =>
+      g.in_checkmate() ||
+      (g.turn() === o.me &&
+        turn(g, other[o.me])
+          .moves()
+          .some((san) => san.endsWith('#'))),
+  );
+  headings[o.id] = mate ? 'Mat rapid' : o.me === 'w' ? 'Cu albul' : 'Cu negrul';
   function check(text, ply, place) {
     for (const sentence of text.split(/(?<=[.!?]) (?=\p{Lu})/u)) {
       const was = at(ply - 1),
@@ -654,7 +665,7 @@ function start() {
 }
 const { el, timers, click, tap } = start();
 const saved = () => JSON.parse(storage.sahLec || '{}');
-const defense = OPENINGS.find((o) => o.g === 1);
+const defense = OPENINGS.find((o) => o.me === 'b');
 click('les:' + defense.id);
 click('quit');
 const before = el('#bd').innerHTML;
@@ -714,7 +725,10 @@ function playLine(o) {
   assert(saved()[o.id]);
 }
 for (const [i, o] of OPENINGS.entries()) {
-  assert(el('#m').innerHTML.includes('data-a="les:' + o.id + '"'));
+  const section = el('#m')
+    .innerHTML.split('<h2>')
+    .find((part) => part.includes(`data-a="les:${o.id}"`));
+  assert.equal(section?.split('<')[0], headings[o.id], o.id + ' is in the wrong section');
   click('les:' + o.id);
   playLine(o);
   assert.equal(Object.keys(saved()).length, i + 1);

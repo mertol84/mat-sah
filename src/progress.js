@@ -15,7 +15,7 @@ const Progress = (() => {
       s: Math.max(old?.s || 0, old ? Math.min(score, 1) : score),
       t: old?.t ?? seconds,
       review,
-      d: needsReview && !due && old.d ? old.d : today,
+      d: score === 2 && needsReview && !due ? old.d : today,
       errors: (old?.errors || 0) + errors,
       hints: (old?.hints || 0) + hints,
       reveals: (old?.reveals || 0) + Number(revealed),

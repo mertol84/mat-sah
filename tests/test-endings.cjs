@@ -410,16 +410,18 @@ for (const [dates, when] of [
   const sahT1 = Object.fromEntries(dates.map((d, i) => [[problem, other][i], { s: 0, d: ago(d) }]));
   assert(screen({ sahT1 }).includes(when), dates + ': ' + when);
 }
-// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă îl ia de azi.
+// Termenul: prea devreme rămâne cel vechi, la timp dispare, iar o greșeală nouă sau un indiciu îl ia de azi.
 for (const [d, act, saved, when] of [
   [1, 'solve', 1, 'Mai bine mâine'],
-  [1, 'give', 1, 'Mai bine mâine'],
+  [1, 'hint', 0, 'Mai bine poimâine'],
+  [1, 'give', 0, 'Mai bine poimâine'],
   [2, 'solve', 0, 'Nimic de refăcut'],
   [2, 'give', 0, 'Mai bine poimâine'],
 ]) {
   const s = boot(undefined, { sahT1: { [problem]: { s: 0, d: ago(d) } } });
   s.api.go('acasa');
   s.api.actions().rev();
+  if (act === 'hint') s.api.actions().hint();
   if (act === 'give') s.api.actions().give();
   else
     for (const u of vm.runInContext('PRACTICE.bank[0].l', s.context).filter((_, i) => i % 2 === 0)) {

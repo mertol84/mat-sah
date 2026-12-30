@@ -43,7 +43,12 @@ const boot = ({
     added = [],
     timers = [],
     listeners = {},
-    colours = {};
+    colours = {},
+    body = { prepend: (e) => added.push(e), closest() {} };
+  const addEventListener = (type, f) => (listeners[type] ??= []).push(f);
+  const fire = (type, event = {}) => listeners[type].forEach((f) => f({ type, ...event }));
+  // Butoanele de pe pagină, altele după fiecare desenare.
+  let page, buttons;
   const element = () => ({
     style: { setProperty: (name, value) => (colours[name] = value) },
     classList: { toggle() {}, add() {} },
@@ -56,7 +61,11 @@ const boot = ({
       this.nextElementSibling = { nextElementSibling: {} };
     },
     focus(options) {
-      context.document.focused = [this, options];
+      if (!/^<button[^>]* disabled/.test(this.html)) context.document.focused = [this, options];
+    },
+    closest() {},
+    blur() {
+      context.document.focused = undefined;
     },
     innerHTML: '',
     get textContent() {
@@ -76,17 +85,27 @@ const boot = ({
         return clock.now;
       }
     },
-    addEventListener: (type, f) => (listeners[type] ??= []).push(f),
+    addEventListener,
     document: {
+      get activeElement() {
+        return this.focused?.[0] ?? body;
+      },
+      querySelectorAll() {
+        const html = elements['#nav'].innerHTML + elements['#m'].innerHTML;
+        if (page !== html)
+          buttons = html.match(/<button.*?<\/button>/gs).map((b) => ({ ...element(), html: b }));
+        page = html;
+        return buttons;
+      },
       querySelector(s) {
-        if (s !== '#m h1, #m h2') return (elements[s] ??= element());
+        if (!s.startsWith('#m h1')) return (elements[s] ??= element());
         const [, html] = elements['#m'].innerHTML.match(/<h[12][^>]*>(.*?)<\/h[12]>/);
         return Object.assign(element(), { innerHTML: html });
       },
       createElement: element,
-      body: { prepend: (e) => added.push(e) },
+      body,
       documentElement: element(),
-      addEventListener() {},
+      addEventListener,
     },
     history: { replaceState() {} },
     location: { hash: '#lectii' },
@@ -101,10 +120,12 @@ const boot = ({
         for (const tab of tabs) if (tab !== app) tab.storageEvent(k);
       },
     },
-    scrollTo() {},
+    scrollY: 0,
+    scrollTo: (x, y) => (context.scrollY = y),
     matchMedia: () => ({ matches: true }),
     queueMicrotask,
-    setTimeout: (f) => timers.push(f),
+    setTimeout: (f, ms = 0) => timers.push({ f, ms }),
+    setInterval: (f) => addEventListener('interval', f),
     clearTimeout() {},
   });
   const app = {
@@ -114,8 +135,14 @@ const boot = ({
     added,
     elements,
     colours,
-    flush: () => timers.splice(0).forEach((f) => f()),
-    storageEvent: (key) => listeners.storage.forEach((f) => f({ key })),
+    fire,
+    // Doar cele care vin în cel mult `ms`.
+    flush(ms = Infinity) {
+      const all = timers.splice(0);
+      timers.push(...all.filter((t) => t.ms > ms));
+      all.filter((t) => t.ms <= ms).forEach((t) => t.f());
+    },
+    storageEvent: (key) => fire('storage', { key }),
     saved: (k) => JSON.parse(storage[k]),
     do: (name, ...a) => context.api.actions()[name](...a),
     play(u) {
@@ -1097,4 +1124,87 @@ test('the parent screen explains the points and the review as they are', () => {
     'Greșelile revin după 2 zile.',
   ])
     assert(screen.includes(rule), rule);
+});
+
+test('the home screen left open shows the new day', () => {
+  for (const event of ['visibilitychange', 'focus', 'interval']) {
+    const app = open({ sahT1: { [id]: saved(0) }, sahLog: { [TODAY]: 1 } }),
+      html = () => text(app.elements['#m'].innerHTML);
+    app.go('acasa');
+    app.fire('load');
+    app.clock.now = at(2026, 5, 12, 0, 1);
+    assert.match(html(), /1 zi la rând .*Mai bine poimâine/);
+    app.fire(event);
+    assert.match(html(), /0 zile la rând .*1 problemă de refăcut/, event);
+  }
+});
+
+test('a menu left open shows the work of another tab and keeps the focus and the scroll', () => {
+  const exercise = vm.runInContext("TACTICS.find((l) => l.id === 'furculita').ex[0]", base.context);
+  const sets = (app) => {
+    app.go('lectii');
+    app.do('les', 'furculita');
+  };
+  for (const show of ['acasa', 'lectii', 'deschideri', 'progres', sets].map((s) =>
+    typeof s === 'string' ? (app) => app.go(s) : s,
+  )) {
+    const storage = {},
+      app = boot({ storage }),
+      { document } = app.context,
+      html = () => app.elements['#m'].innerHTML;
+    show(app);
+    const old = html(),
+      at = document.querySelectorAll('button').findIndex((b) => /data-go="progres"/.test(b.html));
+    document.querySelectorAll('button')[at].focus();
+    app.context.scrollY = 300;
+    Object.assign(storage, {
+      sahT1: json({ [exercise]: saved(2) }),
+      sahLog: json({ [TODAY]: 1 }),
+      sahLec: json(all(lessonIds, TODAY)),
+    });
+    app.storageEvent('sahT1');
+    const fresh = boot({ storage });
+    show(fresh);
+    assert.notEqual(html(), old);
+    assert.equal(html(), fresh.elements['#m'].innerHTML);
+    assert.match(document.activeElement.html, /data-go="progres"/);
+    assert.equal(app.context.scrollY, 300);
+    // Nimic nou: ecranul rămâne neatins.
+    app.elements['#m'].innerHTML = 'same screen';
+    app.fire('focus');
+    assert.equal(html(), 'same screen');
+  }
+  const app = open({ sahT1: { [id]: saved(0) } }),
+    { document } = app.context;
+  app.go('acasa');
+  document.activeElement.blur();
+  app.storage.sahLog = json({ [TODAY]: 1 });
+  app.storageEvent('sahLog');
+  assert.equal(document.activeElement, document.body, 'the focus stays where it was: nowhere');
+  // Butonul „Refă greșelile” avea focusul și nu mai are ce arăta: rămâne titlul.
+  document
+    .querySelectorAll('button')
+    .find((b) => /data-a="rev"/.test(b.html))
+    .focus();
+  app.storage.sahT1 = json({});
+  app.storageEvent('sahT1');
+  assert.equal(document.activeElement.textContent, 'Scara');
+});
+
+test('an open exercise, lesson, game or parent page is not drawn again', () => {
+  for (const show of [
+    (app) => app.session([id], { rev: 1 }),
+    (app) => (app.go('deschideri'), app.do('les', lessons[0].id)),
+    (app) => app.go('joaca'),
+    (app) => app.go('parinte'),
+  ]) {
+    const app = boot();
+    show(app);
+    app.elements['#m'].innerHTML = 'same screen';
+    app.storage.sahLog = json({ [TODAY]: 5 });
+    app.storageEvent('sahLog');
+    app.clock.now = at(2026, 5, 12, 12);
+    for (const event of ['visibilitychange', 'focus']) app.fire(event);
+    assert.equal(app.elements['#m'].innerHTML, 'same screen');
+  }
 });

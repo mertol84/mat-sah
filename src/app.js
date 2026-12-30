@@ -150,8 +150,11 @@
     ['progres', 'Progres', 'q'],
     ['parinte', 'Părinte', 'p'],
   ];
+  // Tot ce arată un meniu vine din progres și din data de azi.
+  const facts = () => ago(0) + JSON.stringify(state);
   let scr = '',
     run = 0,
+    drawn = '',
     act = {};
   const setActions = (actions) => {
     act = actions;
@@ -162,6 +165,7 @@
     cancelBot();
     cancelBot = () => {};
     run++;
+    drawn = facts();
     scr = id;
     focus(!!f);
     act = {};
@@ -408,6 +412,26 @@
   addEventListener('storage', ({ key }) => {
     theme();
     if (key === 'sahJoc' || key === null) play.sync();
+    refresh();
   });
+  // Un meniu rămas deschis arată mereu ziua de azi și ce s-a lucrat în altă filă.
+  const refresh = () => {
+    if (!['acasa', 'lectii', 'deschideri', 'progres'].includes(scr) || drawn === facts()) return;
+    const buttons = () => [...document.querySelectorAll('button')],
+      active = document.activeElement,
+      at = buttons().indexOf(active),
+      y = scrollY,
+      // Seriile unei lecții sunt tot în meniul „Lecții”.
+      lesson = scr == 'lectii' && LS.find((l) => l.n == $('#m h1').textContent);
+    if (lesson) practiceSets(lesson.id);
+    else SC[scr]();
+    // view() a pus focusul pe titlu și pagina sus.
+    if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
+    else if (active == document.body) document.activeElement.blur();
+    scrollTo(0, y);
+  };
+  document.addEventListener('visibilitychange', refresh);
+  addEventListener('focus', refresh);
+  addEventListener('load', () => setInterval(refresh, 3e4));
   go(location.hash.slice(1) || 'acasa');
 }

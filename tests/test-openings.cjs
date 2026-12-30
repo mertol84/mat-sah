@@ -516,11 +516,10 @@ const FACTS = {
     'Nf3#: Regele e închis de piesele lui.': ({ now }) => smothered(now),
     'Dacă albul schimbă caii la mutarea 4, nu câștigi nimic.': ({ at }) =>
       material(play(at(6), 'Nxd4', 'exd4')) === 0 && score(play(at(6), 'Nxd4'), 'exd4').ours <= 0,
+    // Measured between 97 and 140 in different runs, so the limit is half a pawn.
     'Nd4: Nu e cea mai bună mutare: albul poate schimba caii.': ({ was, now, m }) =>
-      score(was, m.san).loss >= 100 &&
-      score(now, 'Nxd4').ours >= 100 &&
-      !!play(now, 'Nxd4', 'exd4'),
-    'Capcana are risc.': ({ at }) => score(at(5), 'Nd4').ours <= -100,
+      score(was, m.san).loss > 50 && score(now, 'Nxd4').ours > 50 && !!play(now, 'Nxd4', 'exd4'),
+    'Capcana are risc.': ({ at }) => score(at(5), 'Nd4').ours < -50,
   },
 };
 // No machine can check these: history and advice.

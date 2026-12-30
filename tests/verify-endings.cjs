@@ -277,7 +277,7 @@ for (const o of PAWNS) {
       else assert.deepEqual(good, [[san[0] === 'K' ? w : p, to]], o.id + ' ' + san);
       if (san[0] === 'K') w = to;
       else p = to;
-      queen = san.endsWith('=Q');
+      queen = san.includes('=Q');
     } else {
       options = near[b].filter((z) =>
         queen ? dist(z, w) > 1 && !hits('q', p, z, w, NONE) : blackSteps(b, w, p).includes(z),

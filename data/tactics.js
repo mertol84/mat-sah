@@ -1,6 +1,6 @@
 // f: poziția de start. l: mutările lecției.
 // cap: câte o explicație înaintea fiecărei mutări a elevului. th: tema exercițiilor.
-// series: titlurile exercițiilor; fiecare titlu acoperă două serii a câte 5 exerciții.
+// series: titlurile exercițiilor; fiecare titlu acoperă o parte egală din ele.
 const TACTICS = [
   {
     id: 'furculita',

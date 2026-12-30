@@ -112,6 +112,14 @@
       o.stop(s + t);
     } catch (e) {}
   };
+  // Pregătirea sunetului ține pagina pe loc, așa că o facem înainte de prima atingere, cât pagina e
+  // liberă. Până la atingere browserul ține sunetul oprit.
+  if (state.options.sound)
+    globalThis.requestIdleCallback?.(() => {
+      try {
+        ac = ac || new AudioContext();
+      } catch (e) {}
+    });
   const snd = {
     mv: (c) => (c ? (beep(190, 0.09), beep(130, 0.1, 'triangle', 0.03)) : beep(260, 0.07)),
     ok: () => [523, 659, 784].forEach((f, i) => beep(f, 0.18, 'sine', i * 0.09)),

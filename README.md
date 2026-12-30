@@ -115,4 +115,4 @@ Progresul stă numai în browserul copilului, în `localStorage`. Nu schimba num
 ## Licențe
 
 - `vendor/chess.js`: Jeff Hlywa, licență BSD. Textul este la începutul fișierului.
-- Desenele pieselor din `index.html`: Colin M.L. Burnett, CC BY-SA 3.0.
+- Desenele pieselor din `index.html`: Colin M.L. Burnett, CC BY-SA 3.0. Culorile sunt modificate.

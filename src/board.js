@@ -39,7 +39,7 @@ class BoardView {
   prepare() {
     const attributes = {
       viewBox: '0 0 360 360',
-      'font-size': '10',
+      'font-size': '8.5',
       'font-weight': '700',
       fill: '#2a2c30',
       tabindex: '0',
@@ -139,7 +139,7 @@ class BoardView {
         if (p)
           pieces += `<use data-p="${q}" href="#${p.color + p.type}" x="${x * 45}" y="${y * 45}" width="45" height="45"/>`;
       }
-    this.el.innerHTML = squares + pieces;
+    this.el.innerHTML = squares + '<rect width="360" height="360" fill="url(#light)"/>' + pieces;
   }
 
   squareSvg(q, x, y, p, target, check) {
@@ -149,19 +149,19 @@ class BoardView {
     let s = `<rect x="${X}" y="${Y}" width="45" height="45" fill="var(--${(x + y) % 2 ? 'dk' : 'lt'})"/>`;
     if (strong || this.hi.includes(q))
       s +=
-        `<rect x="${X}" y="${Y}" width="45" height="45" fill="#f0dc94" opacity="${strong ? 0.95 : 0.6}"/>` +
-        `<path d="M${X + 1} ${Y + 11}v-10h10m23 0h10v10m0 23v10h-10m-23 0h-10v-10" fill="none" stroke="#2a2c30" stroke-width="2"/>`;
+        `<rect x="${X}" y="${Y}" width="45" height="45" fill="#ffcf4a" opacity="${strong ? 0.95 : 0.6}"/>` +
+        `<path d="M${X + 1.25} ${Y + 8.25}v-7h7m28.5 0h7v7m0 28.5v7h-7m-28.5 0h-7v-7" fill="none" stroke="#4a2d05" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
     if (p && p.type == 'k' && p.color == check)
-      s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e0877f" fill-opacity=".65" stroke="#7a1010" stroke-width="2"/>`;
-    if (x == 0) s += `<text x="${X + 2.5}" y="${Y + 11}" fill="#1c1d20">${q[1]}</text>`;
+      s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e2574c" fill-opacity=".6" stroke="#7a1010" stroke-width="1.5"/>`;
+    if (x == 0) s += `<text x="${X + 3}" y="${Y + 9.5}" fill="#1c1d20">${q[1]}</text>`;
     if (y == 7)
-      s += `<text x="${X + 42.5}" y="${Y + 42.5}" text-anchor="end" fill="#1c1d20">${q[0]}</text>`;
+      s += `<text x="${X + 44.4}" y="${Y + 43.2}" text-anchor="end" fill="#1c1d20">${q[0]}</text>`;
     if (target)
       s += p
-        ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#2a2c30" stroke-opacity=".8" stroke-width="4"/>`
+        ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#2a2c30" stroke-opacity=".8" stroke-width="3"/>`
         : `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="7" fill="#2a2c30" opacity=".8"/>`;
     if (this.kb && q == this.cur)
-      s += `<rect x="${X + 2}" y="${Y + 2}" width="41" height="41" fill="none" stroke="#2a2c30" stroke-width="3"/>`;
+      s += `<rect x="${X + 2}" y="${Y + 2}" width="41" height="41" rx="3" fill="none" stroke="#2a2c30" stroke-width="3"/>`;
     return s;
   }
 

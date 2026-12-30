@@ -509,6 +509,15 @@ test('corrupt values under every key do not break points, dates or saving', asyn
   await t.test('several fields of one result', () =>
     healthy({ sahT1: json({ [id]: { ...result, t: 'x', seconds: 'x', solves: 2 } }) }),
   );
+  await t.test('numbers too large to add up', async () => {
+    const big = { errors: 1e308, hints: 1e308, reveals: 1e308, solves: 1, seconds: 1e308 },
+      ex = vm.runInContext('TACTICS[0].ex', base.context);
+    await healthy({
+      sahT1: json(Object.fromEntries(ex.map((x) => [x, { ...result, ...big }]))),
+      sahPending: json(Object.fromEntries(ex.map((x) => [x, big]))),
+      sahLog: json({ [today]: 1e308 }),
+    });
+  });
 });
 
 test('a mistake with a corrupt date still comes back', () => {

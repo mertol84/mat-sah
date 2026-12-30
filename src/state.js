@@ -22,7 +22,7 @@ const load = (k, d) => {
   };
 const state = {};
 // Drop each broken value alone, so the good part of a save still counts.
-const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+const count = (v) => (Number.isFinite(v) && v > 0 && v < 1e9 ? v : 0);
 const clean = () => {
   for (const id in state.results) {
     const r = state.results[id];

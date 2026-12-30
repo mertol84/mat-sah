@@ -157,7 +157,10 @@ const Board = (el, o) => {
   }
   el.addEventListener('pointerdown', (e) => {
     if (e.button) return;
-    S.kb = 0;
+    if (S.kb) {
+      S.kb = 0;
+      draw();
+    }
     const q = at(e);
     if (!q) return;
     if (mine(q)) {
@@ -206,6 +209,17 @@ const Board = (el, o) => {
   });
   el.addEventListener('pointercancel', () => {
     drag = null;
+    draw();
+  });
+  el.addEventListener('focus', () => {
+    if (!el.matches(':focus-visible')) return;
+    S.kb = 1;
+    draw();
+    say(name(S.cur));
+  });
+  el.addEventListener('blur', () => {
+    if (!S.kb) return;
+    S.kb = 0;
     draw();
   });
   el.addEventListener('keydown', (e) => {

@@ -279,3 +279,17 @@ test('the hint in a robot game names the marked piece once', async () => {
     break;
   }
 });
+
+test('the cursor shows for keyboard focus and not after a tap', async () => {
+  const app = start('#joaca'),
+    plain = app.bd().innerHTML;
+  await app.focus(false);
+  assert.equal(app.bd().innerHTML, plain);
+  assert.deepEqual(await app.focus(true), ['e2, pion alb']);
+  assert.notEqual(app.bd().innerHTML, plain, 'the cursor is visible before any key');
+  await app.tap('e5');
+  assert.equal(app.bd().innerHTML, plain, 'a tap hides it');
+  await app.focus(true);
+  app.blur();
+  assert.equal(app.bd().innerHTML, plain, 'leaving the board hides it');
+});

@@ -298,6 +298,27 @@ for (const [id, first, quiet, capture] of [
       });
   console.log(walks, 'lines have true hints and messages');
 }
+// A move as strong as the answer that does not do the task is no mistake and takes no chance.
+{
+  let equal = 0;
+  for (const q of Object.values(P))
+    for (const [u] of Object.entries(q.x || {}).filter(([, x]) => x[1] === 3)) {
+      delete R[q.id];
+      session([q.id], { rev: 1 });
+      clickMove(u);
+      assert.match(message(), / e bună! Dar aici ai altceva de făcut\. Mai încearcă\.$/, q.id + u);
+      assert(elements['#pips'].innerHTML.includes('2 șanse'), q.id + u);
+      assert(!JSON.parse(storage.sahPending)[q.id], q.id + u);
+      actions().retry();
+      clickMove(q.m);
+      clickMove(q.d[0][1][0]);
+      assert.equal(message(), 'Din prima! Ai câștigat o piesă.');
+      assert.equal(R[q.id].s, 2, q.id + u);
+      equal++;
+    }
+  assert(equal > 0);
+  console.log(equal, 'equally strong moves are not counted as mistakes');
+}
 // A refuted move is saved as an error before Black's delayed reply is shown.
 {
   const q = Object.values(P).find((q) => Object.values(q.x || {}).some((x) => x[0] && x[1] < 1));

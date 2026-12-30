@@ -190,9 +190,17 @@ function createTrainer({
       B.set(G, [a, z], an);
       if (!ok) {
         S.back = pre;
+        const x = S.st == 0 && cur.x[U];
+        // Mutare la fel de tare, dar nu face ce cere exercițiul: nu e greșeală.
+        if (x && x[1] == 3) {
+          S.lock = 'wrong';
+          S.msg = san + ' e bună! Dar aici ai altceva de făcut. Mai încearcă.';
+          S.c = '';
+          ui();
+          return true;
+        }
         // Notată imediat: altfel greșeala se pierde dacă elevul pleacă înainte de răspunsul negrului.
         remember('errors');
-        const x = S.st == 0 && cur.x[U];
         if (x && x[1] < 1 && x[0]) {
           S.lock = 'b';
           S.msg = san + '... negrul mută.';

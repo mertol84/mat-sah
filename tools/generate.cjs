@@ -89,6 +89,15 @@ function context(i, p) {
   if (n >= 4) p.push('P' + pick(files) + '2', 'p' + pick(files) + '7');
   return p;
 }
+function safeCaptures(g, target) {
+  return g.raw().flatMap((capture) => {
+    if (!capture.captured || fromTo(capture).slice(2) !== target) return [];
+    g.push(capture);
+    const safe = !g.in_draw() && !g.raw().some((b) => b.captured && b.captured !== 'p');
+    g.pop();
+    return safe ? [fromTo(capture)] : [];
+  });
+}
 function captureLines(f, target, main, pin = false) {
   const g = game(f),
     alt = {};
@@ -98,15 +107,7 @@ function captureLines(f, target, main, pin = false) {
       const branches = [];
       for (const reply of g.raw()) {
         g.push(reply);
-        const answers = [];
-        for (const capture of g.raw()) {
-          if (!capture.captured || fromTo(capture).slice(2) !== target) continue;
-          if (pin && capture.from !== first.to) continue;
-          g.push(capture);
-          if (!g.in_draw() && !g.raw().some((b) => b.captured && b.captured !== 'p'))
-            answers.push(fromTo(capture));
-          g.pop();
-        }
+        const answers = safeCaptures(g, target);
         g.pop();
         if (reply.captured || !answers.length) {
           branches.length = 0;
@@ -237,11 +238,10 @@ generate(1, () => {
   for (const rep of moves(g)) {
     if (rep.captured || rep.from === b) return;
     play(g, u(rep));
-    if (!play(g, z + b) || g.in_draw() || moves(g).some((m) => m.captured && m.captured !== 'p'))
-      return;
+    const answers = safeCaptures(g, b);
+    if (!answers.includes(z + b)) return;
     g.undo();
-    g.undo();
-    d.push([u(rep), [z + b]]);
+    d.push([u(rep), [z + b, ...answers.filter((a) => a !== z + b)]]);
   }
   if (!d.length) return;
   linesSeen.add(1 + a + z + b + target);
@@ -579,6 +579,19 @@ generate(7, () => {
         : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
   add(7, f, l, hint, undefined, 'regele și pionul', x);
 });
+// Moves that force mate or win at least as much as the lesson move, but skip the task (code 3).
+// tests/verify-exercises.cjs searches for them and fails when this list misses one or has one too many.
+for (const [id, list] of Object.entries({
+  'furculita-v2-35': ['a3e7', 'a3c1'],
+  'legare-v2-15': ['a4a5'],
+  'legare-v2-17': ['g2g3', 'g2g4', 'g2g1'],
+  'legare-v2-26': ['d7e6'],
+  'descoperit-v2-24': ['c4c5'],
+  'frigare-v2-32': ['e8e3'],
+  'frigare-v2-46': ['d7c7', 'd7c6'],
+  'frigare-v2-50': ['c8h3'],
+}))
+  bank.find((p) => p.id === id).x = Object.fromEntries(list.map((m) => [m, ['', 3]]));
 // Shuffle only the display order after generation, keeping IDs and the
 // positions attached to saved results stable across regeneration.
 for (const group of groups) {

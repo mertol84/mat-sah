@@ -70,11 +70,14 @@ function createTrainer({
         ? ''
         : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 șanse' : 'o șansă'}`;
       say(S.msg, S.c);
+      const focused = document.activeElement?.closest('#act [data-a]')?.dataset.a;
       $('#act').innerHTML = S.end
         ? `<button class="go" data-a="next">${k < n - 1 ? 'Mai departe' : 'Gata'}</button><button data-a="prev" aria-label="O mutare înapoi">‹</button><button data-a="fwd" aria-label="O mutare înainte">›</button><button data-a="redo">Din nou</button>`
         : S.lock == 'wrong'
           ? '<button class="go" data-a="retry">Mai încerc</button>'
           : `<button data-a="hint">Ajutor</button><button data-a="give">Arată-mi</button>`;
+      // Butoanele sunt înlocuite: focusul de la tastatură trece pe butonul nou sau pe tablă.
+      if (focused) ($(`#act [data-a="${focused}"]`) || $('#act .go') || $('#bd')).focus();
       $('#line').innerHTML = S.end
         ? nt(
             (cur.alt ? 'Un răspuns: ' : 'Răspuns: ') +

@@ -135,4 +135,24 @@ const minute = 60000;
   const { s, errors } = JSON.parse(storage.sahT1)[p.id];
   assert.deepEqual([s, errors], [0, 2]);
 }
-console.log('Training: interrupted day, chances, plurals and keyboard focus passed');
+// Buttons are replaced after each press. The keyboard focus goes to the same button,
+// to the main button, or to the board when it is time to move.
+{
+  const page = load({});
+  const list = page.D[0].d[0].p.slice(1, 3);
+  page.session(
+    list.map((p) => p.id),
+    {},
+  );
+  assert.equal(page.press('hint'), 'hint');
+  // A move made on the board leaves the focus there.
+  page.focus('#bd');
+  page.move(wrong(list[0]));
+  assert.equal(page.focused(), '#bd');
+  assert.equal(page.press('retry'), '#bd');
+  assert.equal(page.press('give'), 'next');
+  assert.equal(page.press('redo'), '#bd');
+  solve(page, list[0]);
+  assert.equal(page.press('next'), '#bd');
+}
+console.log('Training screen checks passed');

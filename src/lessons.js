@@ -13,7 +13,7 @@ function createLessons(app) {
         return row(
           'start:' + i,
           pc(done === list.length ? 'k' : L.pc),
-          `Seria ${i + 1} · ${L.series[Math.floor(i / 2)]}`,
+          `Seria ${i + 1} · ${L.series[Math.floor((i * L.series.length) / sets.length)]}`,
           `Nr. ${SERIES * i + 1}–${SERIES * i + list.length}`,
           `${done} din ${list.length}`,
         );

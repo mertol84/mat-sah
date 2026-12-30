@@ -87,7 +87,7 @@
     };
   const cnt = (day) => day.p.filter((p) => state.results[p.id]).length,
     done = (day) => cnt(day) == day.p.length,
-    contest = D[1].d[4];
+    contest = D[1].d.at(-1);
   // Prima zi neterminată.
   const next = () => {
     for (const [w, week] of D.entries()) {
@@ -396,7 +396,19 @@
     session,
     setActions,
   });
-  const parentScreen = createParent({ $, state, save, nr, snd, TH, theme, view, wait, setActions });
+  const parentScreen = createParent({
+    $,
+    state,
+    save,
+    nr,
+    snd,
+    TH,
+    theme,
+    view,
+    wait,
+    setActions,
+    contest,
+  });
   // partidă
   const engineUrl = document.currentScript?.src.replace(/app\.js(\?.*)?$/, 'ai.js$1') || 'src/ai.js';
   const play = createPlay({

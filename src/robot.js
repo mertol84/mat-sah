@@ -54,7 +54,7 @@ class Robot {
   }
 
   accept(job, answer) {
-    if (this.job !== job || answer?.id !== job.question.id) return false;
+    if (answer?.id !== job.question.id) return false;
     const move = job.game.legal(answer);
     if (!move) return false;
     clearTimeout(job.timer);

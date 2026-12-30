@@ -308,8 +308,9 @@ const ChessEngine = {};
       this.pos = this.G.searchPosition();
       // A low depth or random variety shuffles until the 50-move draw against a lone king.
       const lone = !(this.G.turn() === 'w' ? /[qrbnp]/ : /[QRBNP]/).test(fen.split(' ')[0]);
+      const strongest = levels[levels.length - 1];
       this.settings =
-        lone && level !== 2 ? { ...levels[2], ms: 700 } : levels[level] || levels[0];
+        lone && levels[level] !== strongest ? { ...strongest, ms: 700 } : levels[level];
       this.pace = new Pace(local, 6);
       this.deadline = this.pace.from + (local ? this.settings.local : this.settings.ms);
       this.nodes = 0;

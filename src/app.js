@@ -70,15 +70,19 @@
       .map((d) => Date.parse(d) / 864e5)
       .some((d, i, days) => days[i + 2] === d + 2);
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    reviewDates = () => ({ today: ago(0), cutoff: ago(Progress.REVIEW_DAYS) }),
-    due = () => {
-      const { today, cutoff } = reviewDates();
+    // `ahead`: peste câte zile.
+    reviewDates = (ahead = 0) => ({
+      today: ago(-ahead),
+      cutoff: ago(Progress.REVIEW_DAYS - ahead),
+    }),
+    due = (ahead) => {
+      const { today, cutoff } = reviewDates(ahead);
       return ids.filter((i) => Progress.due(state.results[i], today, cutoff));
     },
     // Ziua în care revine prima greșeală, când nu e niciuna de refăcut azi.
     nextReview = () => {
       let n = 1;
-      while (!todo().some((i) => state.results[i].d <= ago(Progress.REVIEW_DAYS - n))) n++;
+      while (!due(n).length) n++;
       return ['mâine', 'poimâine'][n - 1] ?? 'peste ' + nr(n, 'zi', 'zile');
     };
   const cnt = (day) => day.p.filter((p) => state.results[p.id]).length,

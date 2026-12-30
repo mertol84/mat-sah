@@ -232,22 +232,15 @@ const names = () => moves().map(uci);
 const same = (a, b, text) => assert.deepEqual([...a].sort(), [...b].sort(), text);
 
 // Mate search. Tables hold the number of moves proven to be enough, or not enough.
-// `width`, `nodes` and `only` (a set of moves) limit White; then `false` means only "not found".
 const proven = new Map(),
   refuted = new Map(),
   killer = [];
-let width = Infinity,
-  nodes = Infinity,
-  only;
-const STOP = Symbol('stop');
 function mateIn(n) {
   const k = key();
   if (proven.get(k) <= n) return true;
   if (refuted.get(k) >= n) return false;
-  if (--nodes < 0) throw STOP;
   const list = [];
   for (const m of legal()) {
-    if (only && !only.has(uci(m))) continue;
     make(m);
     const check = inCheck();
     const replies = n > 1 || check ? legal().length : 0;
@@ -260,7 +253,7 @@ function mateIn(n) {
     unmake();
   }
   list.sort((a, b) => a[1] - b[1]);
-  for (const [m] of list.slice(0, width)) {
+  for (const [m] of list) {
     make(m);
     const ok = mated(n);
     unmake();
@@ -425,20 +418,13 @@ function pawnWins() {
 done('King and pawn table is ready');
 
 const stalemate = () => !inCheck() && !legal().length;
-const refutation = (p, [r]) => {
-  assert(names().includes(r), p.id + ' illegal reply ' + r);
-  return r;
-};
 const start = (p) => {
   load(p.f + ' w');
   table.clear();
 };
 const accepted = (p) => Object.entries({ [p.m]: p.d || [], ...p.alt });
 
-const later = [];
-// Replies that only delay a mate in 5 or 6. The search below does not go that deep.
-const DELAYS = ['b3p3 a6a7 d8e7', 'b3p3 b5b6 d8e7', 'b3p3 a3a4 d8e7', 'b5p3 f5d4 a8a3'];
-const count = { mates: 0, tactics: 0, endings: 0, good: 0, refuted: 0, equal: 0 };
+const count = { mates: 0, tactics: 0, endings: 0 };
 for (const p of [...weekly, ...practice]) {
   start(p);
   const pieces = [...p.f.split(' ')[0]];
@@ -468,8 +454,14 @@ function checkMate(p) {
   for (const [u, replies] of accepted(p))
     after(u, () => {
       if (n === 1) return;
+      // Black plays every reply, except those that let White mate faster than the exercise says.
+      same(
+        replies.map(([r]) => r),
+        names().filter((r) => n === 2 || !after(r, () => mateIn(1))),
+        `${p.id} ${u} replies`,
+      );
       for (const [r, next] of replies)
-        after(refutation(p, [r]), () => {
+        after(r, () => {
           if (n === 2) return;
           const quick = mating(1);
           same(
@@ -477,7 +469,8 @@ function checkMate(p) {
             mating(2).filter((a) => !quick.includes(a)),
             `${p.id} ${u} ${r}: accepted second moves`,
           );
-          for (const [a, b] of next) after(a, () => refutation(p, [b]));
+          for (const [a, b] of next)
+            after(a, () => assert(names().includes(b), `${p.id} illegal reply ${b}`));
         });
     });
   let line = 0;
@@ -488,27 +481,6 @@ function checkMate(p) {
     after(p.l[line++], walk);
   };
   walk();
-  for (const u of names().filter((u) => !all.includes(u)))
-    after(u, () => {
-      const x = p.x[u];
-      // Without an entry the app says "nu e destul", or names the stalemate.
-      if (!x) return assert(practice.includes(p) || stalemate(), `${p.id} ${u} has no reply`);
-      const at = `${p.id} ${u} code ${x[1]}`;
-      assert(!DELAYS.includes(`${p.id} ${u} ${x[0]}`), at + ': only delays the mate');
-      if (x[1] === 0)
-        after(refutation(p, x), () => {
-          // Slower than the exercise is still a mate: look one move further, up to three.
-          assert(!mateIn(Math.min(n + 1, 3)), at + ': Black does not escape');
-          count.refuted++;
-        });
-      else if (x[1] === 1) {
-        assert(reaches(3, 3), at + ': White is not a piece ahead');
-        count.good++;
-      } else {
-        assert.equal(x[1], 2, at);
-        later.push([p, u, n]);
-      }
-    });
 }
 function checkTactic(p) {
   count.tactics++;
@@ -545,39 +517,10 @@ function checkTactic(p) {
         after(r, () => {
           // A capture of any piece that wins one does the task.
           const good = names().filter((a) => B[index(a.slice(2))] < -1 && wins(a));
+          assert(good.length, `${p.id} ${u} ${r} wins no piece`);
           same(captures, good, `${p.id} ${u} ${r} captures`);
         });
     });
-  if (weekly.includes(p)) {
-    for (const u of names().filter((u) => !answers[u])) {
-      const x = p.x[u];
-      after(u, () => {
-        if (!x) return assert(stalemate(), `${p.id} ${u} has no reply`);
-        if (x[1] === 1) {
-          // A good move, not the best one: it wins a piece, but the task names the queen.
-          assert(p.task && reaches(base + 2, 4) && !reaches(base + 5, 4), `${p.id} ${u} code 1`);
-          refutation(p, x);
-          count.good++;
-          return;
-        }
-        assert.equal(x[1], 0, `${p.id} ${u}`);
-        // Black escapes when no search finds a won piece.
-        after(refutation(p, x), () => {
-          assert(
-            [2, 3, 4].every((d) => !reaches(base + 2, d)),
-            `${p.id} ${u} ${x[0]}: Black does not escape`,
-          );
-          count.refuted++;
-        });
-      });
-    }
-    return;
-  }
-  // Code 3: the move forces mate or wins a piece, but skips the task.
-  const equal = names().filter((u) => !answers[u] && after(u, () => reaches(base + 2, 4)));
-  same(Object.keys(p.x), equal, p.id + ' other strong first moves');
-  for (const u of equal) assert.equal(p.x[u][1], 3, p.id + u);
-  count.equal += equal.length;
 }
 function checkEnding(p) {
   count.endings++;
@@ -596,137 +539,8 @@ function checkEnding(p) {
     });
   };
   walk();
-  for (const u of names().filter((u) => u !== p.m))
-    after(u, () => {
-      if (!p.x[u]) return assert(stalemate(), `${p.id} ${u} has no reply`);
-      assert.equal(p.x[u][1], 0, p.id + u);
-      after(refutation(p, p.x[u]), () => assert(!pawnWins(), `${p.id} ${u} is still won`));
-      count.refuted++;
-    });
 }
-done(
-  `${count.mates} mates, ${count.tactics} tactics and ${count.endings} endings are right; ` +
-    `${count.refuted} replies refute, ${count.good} moves are good, ${count.equal} win without doing the task`,
-);
-
-// Code 2, "mat, dar mai târziu": find a forced mate that is longer than the exercise.
-// White tries only its most forcing moves. That can miss a mate, but never invent one.
-const PLANS = [
-  [2, 2],
-  [3, 6],
-  [4, 12],
-  [5, 6],
-  [6, 6],
-  [4, 2],
-  [5, 12],
-  [6, 8],
-  [4, 99],
-  [7, 3],
-];
-// Long mates: the number of moves, and all the moves White needs. Black still tries every reply.
-const LONG = {
-  'z1p1 f4d4': [6, 'e2f2 d4g4 f2h2 e2h2 d4f4 e2g2 f4h4 f2g2 g4b4 b4h4 g2h2 d4h4 d4b4 f4b4'],
-  'z1p1 e2e6': [5, 'e6g6 f4h4 g6g3 f4f3 e6e2 e2g2 f3h3 g6g4 f4g4 e2h2 e6h6'],
-  'z1p1 e2e5': [5, 'e5g5 f4h4 g5g8 g8g3 f4b4 b4h4 f4g4 e5h5 e5b5 b5h5'],
-  'z1p1 e2e4': [5, 'e4e3 e3g3 f4h4 f4b4 b4h4'],
-  'z1p2 d8d4': [5, 'd4d7 c6c8 d4g4 g4g7 a3b3 c6c7 c7c8 g4g8 d4d8'],
-  'z1p2 a3a4': [5, 'd8d7 c6c8 d7g7 g7b7 c6h6 h6h8'],
-  'z1p2 a3b3': [5, 'd8d7 c6c8 d7g7 g7b7 c6h6 h6h8'],
-  'z1p2 a3b2': [5, 'd8d7 c6c8 d7g7 g7b7 c6h6 h6h8'],
-  'z1p2 a3a2': [5, 'd8d7 c6c8 d7g7 g7b7 c6h6 h6h8'],
-  'z1p4 d8d6': [
-    6,
-    'g3b3 b3f7 d6h6 b3b7 d6d8 d6d5 b7f7 d5h5 d6g6 f7h7 g3g5 a2b2 g3g6 a2b3 g6f6 a2a3 d6d7 b3b8 g3b8',
-  ],
-  'z1p4 d8d4': [5, 'a2b2 g3g5 d4h4 g3e5 e5e7 d4d8 d4d7 e5b8 e5e8 g3b8 g3h4 h4d8 h4h8 e5h8 d8d7'],
-  'z1p4 d8d3': [5, 'a2b2 g3g5 d3h3 g3e5 e5e7 d3d8 d3d7 e5b8 e5e8 g3b8 g3h4 h4d8 h4h8 e5h8 d8d7'],
-  'z1p4 d8d2': [5, 'a2b2 g3g5 d2h2 g3e5 e5e7 d2d8 d2d7 e5b8 e5e8 g3b8 g3h4 h4d8 h4h8 e5h8 d8d7'],
-  'z1p4 d8d1': [5, 'a2b2 g3g5 d1h1 g3e5 e5e7 d1d8 d1d7 e5b8 e5e8 g3b8 g3h4 h4d8 h4h8 e5h8 d8d7'],
-  'z1p4 g3b8': [
-    6,
-    'a2b2 b8b6 b6f6 d8h8 d8d7 b6b8 b8e5 e5h8 e5b8 e5e8 e5f6 d8d4 d4d5 e5e6 e6e8 e6f7',
-  ],
-  'z1p4 g3d6': [5, 'a2b2 d6f6 d8h8 d6e7 d8g8 e7h4 e7g5 d8d4 d4h4 e7h7 d8d7 d6b8'],
-  'z1p4 g3g4': [6, 'a2a3 g4h4 h4e7 d8h8 g4g5 d8d7 g5g7 g5d8 g5e7 g5d5 d7f7'],
-  'z1p4 g3b3': [
-    7,
-    'b3f7 d8h8 b3f3 a2b2 f3f1 f1a6 d8d7 a6a8 a6c8 f1f6 d8g8 f1h1 f1f7 f7g6 f1h3 f3f7 d8d5 d5d6 d5h5 d5d8 b2b3 f3f4 d5g5 f4h4 d5d7 f4f8 f4b8 f3a8 d7d6 f3f8 d6h6 f3b7 d6d8 h8g8 f4h2 f4f7 f4g5 h8h6 b3d5 d5h1 d5e6 e6g6 g5d8 d5e5 e5h8 e5b8 e5e8 e6e8',
-  ],
-  'z3p2 a6h6': [
-    5,
-    'h6b6 b6g1 b6b3 b3b4 b4b2 b3b2 c3c2 b3a3 b3b1 a3b2 b6b4 b2d2 b6b2 b6b1 b4a4 b6a6 a6a5 h6e6 e6b3 h6d6 d6a6 h6f8 f8a8 c3b3 h6h1 h1e1 h1g1 h1c1 d6a3 f8a3 h6c6 c6c2 c2a2 c2b2 c6c3 c3e1 c3b2 c6c1 c6h1 e1c1',
-  ],
-  'z3p2 a6g6': [
-    5,
-    'g6e4 e4e1 e4c2 c3b3 c2b2 c2a2 e4b4 b4b2 c2b3 c3c2 e4c4 c4b3 b4b1 b4a4 e4a4 a4a3 e4a8 a8a7 b4e1 g6f6 f6f1 e1c1 f6b2 f1e1 g6a6 a6a3 a3b2 g6c2 a6e2 e2b2 e2c2 a6f1 a6a2 a2c2 g6d6 d6a3 d6a6 f1f2 f2a7 f2b2 g6c6 c6c1 c6c2 c6c3 c3e1 g6g7 g7b2 g7g1',
-  ],
-  'z3p4 d4f6': [5, 'h3f5 f5h5 h3e6 f6e5 e6f7 e5f4 f6g5 h3g4 g4g7'],
-  'z5p4 b6a6': [
-    6,
-    'e3e2 e2f2 d3h3 a6h6 a6a3 a3g3 a6g6 g6h6 e3f4 a6c6 a6a2 d3d1 c6h6 d3g3 c6c2 d3d6 d6g6 g6g5 d6d5 d5g5 h6h1 e3f3 d1h1 c6c5 c5g5 h1g1 e3f2',
-  ],
-  'z5p4 b6b3': [
-    6,
-    'e3e2 e2f2 d3h3 b3g3 e3f4 b3b2 d3d1 b3b4 e3f2 b4h4 d1h1 d1g1 g1h1 b4g4 e3f3 g4h4',
-  ],
-  'z5p4 b6b1': [5, 'e3f4 d3d2 b1h1 b1g1 d2h2 g1h1 d3h3 e3f2'],
-  'z5p4 d3c3': [
-    6,
-    'e3e4 b6b2 c3c1 e3f3 c3c5 c5h5 c1h1 b6h6 e3f4 b2h2 b2g2 g2h2 c3c6 g2g5 c6h6 e3f2 c3h3',
-  ],
-  'z5p4 d3b3': [
-    6,
-    'e3e2 e2f2 b3h3 b6h6 b6b3 b3g3 b6g6 g3h3 g6h6 e3f3 f3f4 b6c6 c6h6 b3b1 b1h1 b3b2 c6c1 b2c2 b6b1 b3b6 g6g5 b6b5 b5g5 b2b5 b3d3 d3d5 c6c5 c5g5 h1g1 e3f4 e3f2 b2b1',
-  ],
-  'z5p4 d3a3': [6, 'e3e4 b6b2 a3a1 e3f4 b6c6 a3h3 e4f4 a3g3 c6h6 g3h3 e4f5 b6h6 e3f2'],
-  'b3p5 e4d5': [
-    6,
-    'g7h7 f2e2 g7f7 b7b8 f7h7 e2f2 g7g8 b7c7 f2g3 g3h4 h4g3 g3g2 g3h3 g7g4 g4g8 g4f5',
-  ],
-  'b4p5 f1g1': [4, 'a7a8 a8e8 g1g2 g2e2 e2e8 h3h2 g1e1 e1e8 a8c8 e1e2 h3g2'],
-  'b5p1 f7d6': [
-    6,
-    'e1e4 e4g6 g5f7 e4e8 e4h7 c2e4 d6f7 e1e8 c2h7 c2f5 f5h7 e8f8 e1e5 e5f5 f5g6 e5f6 f6g7 b1d1 d1d8 e1e6 e6f6 f6f8 c2b3',
-  ],
-  'b5p3 f7b7': [
-    6,
-    'f5d6 g8f8 g8e6 e6d7 e6e7 f5g7 b7g7 g8f7 g7a7 a7a8 f7d7 g7e6 g5f6 f6f7 e6g7 b7c7 b7e7 f8e8 f8f7 f7c7 e6e8 b7b8',
-  ],
-  'b5p3 a3b4': [5, 'f5d6 g8f8 f7e7 g8d5 d5d6 d6c7 d5d7 d7b7 f7f8 f5g7 g1f2 f2f1 f5h6'],
-  'b3p1 d5c3': [
-    6,
-    'e7b7 c3d5 d5b6 d5c7 e7c7 c7b7 f2f3 b7b8 b7c7 b7d7 d7d8 d8a8 d5e7 b7b6 e7c8 f2g3 f1f2 f1g2 b7a7 a7a8',
-  ],
-  'z3p3 a6d6': [
-    6,
-    'd6g6 g6g7 g7e7 d6e7 f3g4 e7g7 g4g5 g4f5 d6f6 f5e6 f6e7 f5g6 f6d8 g6f7 f5f6 d6d8 e7e8 e7e6 g4h4 h4g4 f6g7',
-  ],
-};
-function matesLater(p, u, n) {
-  const long = LONG[p.id + ' ' + u];
-  only = long && new Set(long[1].split(' '));
-  for (const budget of long ? [Infinity] : [60, 1200])
-    for (const [length, moves] of long ? [[long[0], Infinity]] : PLANS) {
-      if (length <= n) continue;
-      refuted.clear();
-      killer.length = 0;
-      width = moves;
-      nodes = budget;
-      load(p.f + ' w');
-      try {
-        if (after(u, () => mated(length))) return true;
-      } catch (e) {
-        if (e !== STOP) throw e;
-      }
-    }
-  return false;
-}
-for (const [p, u, n] of later)
-  assert(matesLater(p, u, n), `${p.id} ${u} code 2: no forced mate found`);
-done(`${later.length} moves mate later`);
-width = nodes = Infinity;
-only = undefined;
-refuted.clear();
+done(`${count.mates} mates, ${count.tactics} tactics and ${count.endings} endings are right`);
 
 // Hints: each text has a check, run for every accepted first move `u` from the start position.
 // `on` gives the piece on a square: white in capitals, black in small letters.
@@ -1095,6 +909,8 @@ lessons.forEach((L, i) =>
   }),
 );
 assert.deepEqual(falseTitles, []);
+// The squares next to the black king.
+const around = () => ALL.map((d) => kings[-1] + d).filter((i) => !(i & 0x88));
 // Theme names, shown after the answer.
 const THEMES = {
   furculiță: (u, p) => fork(u, by(u), to(p.l[2])),
@@ -1102,11 +918,25 @@ const THEMES = {
   'atac descoperit': (u, p) => opens(u, to(p.l[2])),
   'atac prin rege': (u, p) =>
     after(u, () => sees(to(u), to(p.l[2]), find('k')) && !sees(to(u), to(p.l[2]))),
-  sacrificiu: (u) => after(u, () => names().some((r) => to(r) === to(u))),
+  // White gives more than it takes.
+  sacrificiu: (u) =>
+    VALUE[Math.abs(B[index(u.slice(0, 2))])] > VALUE[Math.abs(B[index(to(u))])] &&
+    after(u, () => names().some((r) => to(r) === to(u))),
   'mutare liniștită': (u) => !check(u),
-  'mat sufocat': (u, p) => mates(u, p, (m) => by(m) === 'N'),
+  // Black's own pieces stand on every square around the king.
+  'mat sufocat': (u, p) =>
+    mates(u, p, (m) => by(m) === 'N' && after(m, () => around().every((i) => B[i] < 0))),
+  // The king is on its last rank and Black's own pieces take squares in front of it.
   'ultima linie': (u, p) =>
-    mates(u, p, (m) => 'QR'.includes(by(m)) && to(m)[1] === '8' && find('k')[0][1] === '8'),
+    mates(
+      u,
+      p,
+      (m) =>
+        'QR'.includes(by(m)) &&
+        to(m)[1] === '8' &&
+        find('k')[0][1] === '8' &&
+        after(m, () => around().some((i) => i >> 4 === 6 && B[i] < 0)),
+    ),
   legare: (u, p) => after(u, () => pinned(p.l[1].slice(0, 2)) || pinned(to(p.l[2]))),
   opoziție: (u) => by(u) === 'K' && index(find('k')[0]) - index(to(u)) === 32,
   'regele merge înainte': (u) => by(u) === 'K' && to(u)[1] > u[1],
@@ -1238,3 +1068,86 @@ for (const p of [...weekly, ...practice, ...lessons]) {
 }
 assert.deepEqual(falseTexts, []);
 done('Tasks and answers are true');
+
+// The sentence after a wrong move. The app's own code writes it for every wrong move of every
+// exercise. Each test decides it with a search as long as the task, never longer.
+const TrainingSession = vm.runInNewContext(
+  fs.readFileSync('src/training.js', 'utf8') + ';TrainingSession',
+);
+// Whether the capture `a` takes the prize and leaves White a piece ahead.
+const winsPrize = (a, { prize, at, base }) => {
+  const taken = { 'o piesă': 'nbrq'.includes(takes(a)), dama: takes(a) === 'q' };
+  return (
+    (taken[prize] ?? to(a) === at) && after(a, () => [2, 3, 4].some((d) => reaches(base + 2, d)))
+  );
+};
+const follow = (at, r) => (r && r.slice(0, 2) === at ? to(r) : at);
+const noPrize = (r, c) =>
+  after(r, () => !names().some((a) => winsPrize(a, { ...c, at: follow(c.at, r) })));
+const PRIZE = '(?<prize>o piesă|dama|piesa legată|piesa de pe (?<square>..))';
+// `u` is White's wrong move, not played yet, and `r` is Black's reply. In the text they are ~ and @.
+const CLAIMS = Object.entries({
+  '~ e pat. E remiză!': ({ u }) => after(u, stalemate),
+  'După ~ @ e remiză.': ({ u, r }) => after(u, () => after(r, () => !pawnWins())),
+  '~ nu e mat.': ({ u }) => !after(u, () => mated(1)),
+  '~ nu e mat. Negrul joacă @.': ({ u }) => !after(u, () => mated(1)),
+  '~ nu dă mat în (?<n>.).': ({ u, n }) => !after(u, () => mated(+n)),
+  '~ nu dă mat în (?<n>.). Negrul joacă @.': ({ u, r, n }) =>
+    after(u, () => after(r, () => !mateIn(n - 1))),
+  [`După ~ negrul joacă @. Nu câștigi ${PRIZE} la mutarea următoare.`]: (c) =>
+    after(c.u, () => noPrize(c.r, c)),
+  [`~ nu câștigă acum ${PRIZE}.`]: (c) => !winsPrize(c.u, c),
+  '~ nu dă șah.': ({ u }) => !check(u),
+  '~ nu atacă piesa legată cu un pion.': ({ u, at }) =>
+    by(u) !== 'P' || !after(u, () => sees(to(u), at)),
+  [`După ~ nu câștigi sigur ${PRIZE} la a doua mutare.`]: (c) =>
+    after(c.u, () => names().some((r) => noPrize(r, c))),
+}).map(([text, test]) => ({ text: RegExp(`^${text.replace(/\. |\.$/g, '\\$&')}$`), test, used: 0 }));
+const falseClaims = [];
+for (const p of [...weekly, ...practice]) {
+  start(p);
+  const base = balance,
+    session = Object.create(TrainingSession.prototype);
+  session.exercise = p;
+  session.G = { in_checkmate: () => inCheck() && !legal().length, in_stalemate: stalemate };
+  // `reply` is Black's last move and `right` holds the moves the app accepts after it.
+  const wrongMoves = (st, reply, right) => {
+    session.S = { st, br: [reply, right] };
+    for (const u of names().filter((u) => !after(u, () => session.isRight(u)))) {
+      const r = st === 0 && p.x[u];
+      // A weekly exercise shows Black's reply; a mate in 1 needs it only to leave a check.
+      if (!st && !r && weekly.includes(p))
+        assert((p.k === 'm1' && !check(u)) || after(u, stalemate), `${p.id} ${u} has no reply`);
+      const move = san(u),
+        [answer, said] = after(u, () => {
+          assert(!r || names().includes(r), `${p.id} ${u} illegal reply ${r}`);
+          const answer = r ? san(r) : undefined;
+          const speak = () => session.verdict(u, move, answer);
+          return [answer, r ? after(r, speak) : speak()];
+        });
+      const text = said.replace(move, '~').replace(answer, '@');
+      const claim = CLAIMS.find((c) => c.text.test(text));
+      assert(claim, `${p.id} ${u}: no check for "${said}"`);
+      claim.used++;
+      const { n, prize, square } = text.match(claim.text).groups || {},
+        target = p.l[2]?.slice(2),
+        at = follow(target, reply);
+      if ((square && square !== target) || !claim.test({ u, r, n, prize, at, base }))
+        falseClaims.push(`${p.id} ${u}: ${said}`);
+    }
+  };
+  wrongMoves(0);
+  if (p.k > 'm1')
+    for (const [u, replies] of accepted(p))
+      for (const [r, right] of replies)
+        after(u, () =>
+          after(r, () => {
+            wrongMoves(1, r, right);
+            if (p.k === 'm3')
+              for (const [a, b] of right) after(a, () => after(b, () => wrongMoves(2, b)));
+          }),
+        );
+}
+assert.deepEqual(falseClaims, []);
+for (const { text, used } of CLAIMS) assert(used, `the app never says ${text}`);
+done(`${CLAIMS.reduce((sum, c) => sum + c.used, 0)} sentences after a wrong move are true`);

@@ -183,29 +183,39 @@ class TrainingSession {
   }
 
   wrong(key, san) {
-    const { S, exercise } = this;
-    // Pentru prima mutare știm răspunsul negrului și valoarea: 1 bună, 2 mat mai târziu, 3 la fel de tare.
-    const [reply, value] = (S.st == 0 && exercise.x[key]) || [];
-    // Mutare la fel de tare, dar nu face ce cere exercițiul: nu e greșeală.
-    if (value == 3) {
-      S.lock = 'wrong';
-      this.note(san + ' e bună! Dar aici ai altceva de făcut. Mai încearcă.');
-      return;
-    }
+    // Pentru prima mutare greșită știm uneori răspunsul negrului.
+    const reply = this.S.st == 0 && this.exercise.x[key];
     // Notată imediat: altfel greșeala se pierde dacă elevul pleacă înainte de răspunsul negrului.
     this.remember('errors');
-    if (value < 1 && reply) {
-      this.note(san + '... negrul mută.');
-      this.blackPlays(reply, (answer) =>
-        this.fail(
-          exercise.k == 'e'
-            ? `După ${san} ${answer} e remiză.`
-            : `După ${san} negrul joacă ${answer} și scapă.`,
-        ),
+    if (!reply) return this.fail(this.verdict(key, san));
+    this.note(san + '... negrul mută.');
+    this.blackPlays(reply, (answer) => this.fail(this.verdict(key, san, answer)));
+  }
+
+  // Spune ce lipsește din cerință, nu cât de bună e mutarea: doar asta se poate dovedi.
+  // tests/verify-exercises.cjs verifică propoziția pentru fiecare mutare greșită.
+  verdict(key, san, answer) {
+    const { k, l, task = '' } = this.exercise,
+      left = k[1] - this.S.st,
+      prize = task.match(/dama|piesa (legată|de pe ..)/)?.[0] || 'o piesă';
+    if (!answer && this.G.in_stalemate()) return `${san} e pat. E remiză!`;
+    if (k == 'e') return `După ${san} ${answer} e remiză.`;
+    if (k != 't')
+      return (
+        (left == 1 ? `${san} nu e mat.` : `${san} nu dă mat în ${left}.`) +
+        (answer ? ` Negrul joacă ${answer}.` : '')
       );
-    } else if (value == 2) this.fail(`${san} dă mat, dar mai târziu.`);
-    else if (value == 1) this.fail(`${san} e bună. Dar e una mai tare.`);
-    else this.fail(this.G.in_stalemate() ? `${san} e pat. E remiză!` : `${san} nu e destul.`);
+    if (answer)
+      return `După ${san} negrul joacă ${answer}. Nu câștigi ${prize} la mutarea următoare.`;
+    if (this.S.st) return `${san} nu câștigă acum ${prize}.`;
+    if (task.startsWith('Dă șah') && !san.endsWith('+')) return `${san} nu dă șah.`;
+    if (prize == 'piesa legată') {
+      const pinned = l[2].slice(2),
+        beside = Math.abs(pinned.charCodeAt(0) - key.charCodeAt(2)) == 1;
+      if (!/^[a-h]/.test(san) || !beside || pinned[1] - key[3] != 1)
+        return `${san} nu atacă piesa legată cu un pion.`;
+    }
+    return `După ${san} nu câștigi sigur ${prize} la a doua mutare.`;
   }
 
   blackPlays(reply, then) {

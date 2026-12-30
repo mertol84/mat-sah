@@ -143,7 +143,7 @@ for (const p of bank) {
       return ok;
     });
     assert.deepEqual(winners, [p.m], p.id);
-    for (const [u, [r]] of Object.entries(p.x)) {
+    for (const [u, r] of Object.entries(p.x)) {
       play(g, u);
       play(g, r);
       if (g.board().flat().filter(Boolean).length === 3) assert(!won(g), p.id);

@@ -230,7 +230,7 @@ test('captures, checks, castling and promotion are read', async () => {
 test('a move that the message already names is not read twice', async () => {
   const app = start('#acasa');
   await app.click('day:0-0');
-  // g6g4 nu dă mat: mesajul spune „Tg4 nu e destul” sau „După Tg4 negrul joacă ...”.
+  // g6g4 nu dă mat: mesajul spune „Tg4 nu e mat.” sau „După Tg4 negrul joacă ...”.
   const said = [...(await app.play('g6', 'g4'))];
   assert.equal(count(said, 'g4'), 1, said.join(' | '));
   await app.click('retry');

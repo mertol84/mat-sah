@@ -21,7 +21,7 @@ const knights = (a) =>
 function fen(pieces) {
   let b = Array(64).fill('1');
   for (let p of pieces) {
-    if (p.length !== 3 || !all.includes(p.slice(1))) return;
+    if (!all.includes(p.slice(1))) return;
     let i = all.indexOf(p.slice(1)) ^ 56;
     if (b[i] != '1') return;
     b[i] = p[0];
@@ -87,7 +87,7 @@ function context(i, p) {
   return p;
 }
 const worth = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-const taken = (m) => (worth[m.captured] || 0) + (m.promotion ? worth[m.promotion] - 1 : 0);
+const taken = (m) => worth[m.captured] || 0;
 // The most the side to move can win by captures alone.
 function exchange(g) {
   if (g.insufficient_material()) return g.turn() === 'b' ? 99 : -99;
@@ -102,7 +102,7 @@ function exchange(g) {
 }
 // Every first move that does the task: a check (`pin`: a pawn attack on the pinned piece), then
 // after each reply all captures that win the target, also when it has moved.
-function winningLines(f, target, [main, , capture], pin = false) {
+function winningLines(f, target, [main, , capture], pin) {
   const g = fast(f),
     lines = {};
   for (const first of g.moves()) {
@@ -117,7 +117,7 @@ function winningLines(f, target, [main, , capture], pin = false) {
             at = r.slice(0, 2) === target ? r.slice(2) : target;
           g.make(reply);
           const answers = g.moves().filter((m) => {
-            if (!m.captured || fromTo(m).slice(2) !== at) return;
+            if (fromTo(m).slice(2) !== at) return;
             g.make(m);
             const won = taken(first) - taken(reply) + taken(m) - exchange(g);
             const good = won >= 2 && !g.in_draw();
@@ -135,14 +135,14 @@ function winningLines(f, target, [main, , capture], pin = false) {
   return { d, ...(Object.keys(alt).length && { alt }) };
 }
 function tactic(i, p, m, t, h) {
-  if (m.length !== 4 || t.length !== 4 || linesSeen.has(i + m + t)) return;
+  if (linesSeen.has(i + m + t)) return;
   const f = fen(context(i, p));
   if (!f || seen.has(f) || game(f, 'b').in_check()) return;
   const g = game(f),
     target = t.slice(2);
   if (g.in_check() || moves(g).some((a) => a.to === target || a.san.endsWith('#'))) return;
-  const a = play(g, m);
-  if (!a || !g.in_check()) return;
+  play(g, m);
+  if (!g.in_check()) return;
   const replies = moves(g);
   for (const r of replies) {
     if (r.captured) return;
@@ -185,9 +185,9 @@ generate(0, () => {
     b = point();
     k = point();
     q = along(a, pick(type === 'Q' ? rays.slice(4) : dirs), 1 + rand(3));
-    if (!b || !q || !k || a === b) return;
+    if (!b || !q || !k) return;
   }
-  const extra = 'NBR'.includes(type) && type !== 'R' ? ['R' + pick(all)] : [];
+  const extra = 'NB'.includes(type) ? ['R' + pick(all)] : [];
   tactic(
     0,
     ['K' + randomKing(), type + b, 'k' + k, victim + q, ...extra],
@@ -230,7 +230,7 @@ generate(1, () => {
   const g = game(f);
   const pin = game(f, 'b');
   pin.remove(b);
-  if (!pin.in_check() || !moves(g).some((m) => m.from === r && m.to === b)) return;
+  if (!pin.in_check()) return;
   if (
     g.in_check() ||
     moves(g).some((m) => m.san.endsWith('#') || (m.to === b && m.from !== r)) ||
@@ -239,14 +239,13 @@ generate(1, () => {
     return;
   const replies = moves(g);
   for (const rep of replies) {
-    if (rep.captured || rep.from === b) return;
+    if (rep.captured) return;
     play(g, u(rep));
     if (!play(g, z + b) || g.in_draw() || moves(g).some((m) => m.captured && m.captured !== 'p'))
       return;
     g.undo();
     g.undo();
   }
-  if (!replies.length) return;
   linesSeen.add(1 + a + z + b + target);
   const l = [a + z, u(replies[0]), z + b];
   add(1, f, l, 'Vezi linia dintre ' + r + ' și ' + k + '. Ce pion atacă piesa de pe ' + b + '?');
@@ -284,7 +283,7 @@ generate(3, () => {
     k = along(a, dir, n),
     q = along(a, dir, n + 2);
   const r = along(a, [-dir[1], dir[0]], pick([-1, 1]) * (1 + rand(5)));
-  if (!r || !k || !q) return;
+  if (!r || !q) return;
   const c = stage(3) >= 2 && rand(2) ? 'Q' : dir[0] * dir[1] ? 'B' : 'R';
   tactic(
     3,
@@ -327,15 +326,14 @@ function mateLines(f) {
 const counts = new Map();
 function mate(i, p, m, t, h, transform) {
   const transformText = (s) => s.replace(/[a-h][1-8]/g, transform);
-  if (p.some((piece) => piece.length !== 3) || m.length !== 4 || (t && t.length !== 4)) return;
   const f = fen(p.map(transformText));
   m = transformText(m);
   t = transformText(t);
   if (!f || seen.has(f) || linesSeen.has(i + m + t) || game(f, 'b').in_check()) return;
   const g = game(f);
   if (g.in_check() || (t && moves(g).some((a) => a.san.endsWith('#')))) return;
-  const a = play(g, m);
-  if (!a || !g.in_check()) return;
+  play(g, m);
+  if (!g.in_check()) return;
   const d = moves(g).map((a) => [u(a)]);
   if (t && (d.length !== 1 || !play(g, d[0][0]) || !play(g, t))) return;
   if (!g.in_checkmate()) return;
@@ -343,7 +341,6 @@ function mate(i, p, m, t, h, transform) {
     used = counts.get(sig) || 0;
   if (used >= (i === 4 ? 3 : 2)) return;
   const lines = t ? mateLines(f) : {};
-  if (t && !lines[m]) throw Error(f);
   linesSeen.add(i + m + t);
   counts.set(sig, used + 1);
   // A mate in one has no reply to defend with.
@@ -353,9 +350,9 @@ function mate(i, p, m, t, h, transform) {
   delete lines[m];
   if (Object.keys(lines).length) last.alt = lines;
 }
-function orientation(i, pawns) {
+function orientation(pawns) {
   const mirror = rand(2),
-    turn = pawns || (i !== 4 && stage(i) < 2) ? 0 : rand(4);
+    turn = pawns ? 0 : rand(4);
   return (a) => {
     let x = files.indexOf(a[0]),
       y = +a[1] - 1;
@@ -391,7 +388,7 @@ generate(4, () => {
     r + 'e8',
     b + 'h7',
     'Calul de pe f6 apără h7. Atrage-l cu un șah de ' + (c === 'R' ? 'turn' : 'damă') + '!',
-    orientation(4, n === 4),
+    orientation(n === 4),
   );
 });
 generate(5, () => {
@@ -419,7 +416,7 @@ generate(5, () => {
     n
       ? 'Vezi coloana piesei de pe ' + a + '. Cine dă al doilea șah?'
       : 'Pionii închid regele. Cum ajunge ' + name(c) + ' pe ultima linie?',
-    orientation(5, true),
+    orientation(true),
   );
 });
 generate(6, () => {
@@ -469,7 +466,7 @@ generate(6, () => {
     tr(q) + tr('g8'),
     tr('h6') + tr('f7'),
     'Dă șah cu dama pe un câmp apărat de calul de pe ' + tr('h6') + '.',
-    orientation(6, !rotated),
+    orientation(!rotated),
   );
 });
 

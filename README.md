@@ -48,6 +48,7 @@ Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/ve
 | `tools/generate.cjs` | Generatorul de exerciții |
 | `tools/benchmark-elo.cjs` | Măsurarea Elo a robotului, cu Stockfish |
 | `tools/self-play.cjs` | Partide între nivelurile robotului |
+| `tools/mutate.cjs` | Măsurarea testelor: câte greșeli puse în cod observă |
 | `tests/` | Testele |
 
 `tests/test-structure.cjs` compară tabelul cu fișierele din proiect.

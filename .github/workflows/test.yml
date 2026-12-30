@@ -14,8 +14,31 @@ jobs:
         with:
           node-version: 24
       - run: npm test
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Open every screen and play a move in Chrome
+        shell: bash
+        run: |
+          run=smoke-$RANDOM
+          drive() { node .claude/skills/verify-sah-mat/drive.mjs "$run" "$@"; }
+          drive launch
+          for screen in acasa lectii deschideri progres parinte joaca; do drive open "$screen"; done
+          drive move e2e4
+          replied() { drive storage sahJoc | grep -E '1\. e4 [a-hN]'; }
+          for _ in {1..30}; do replied && break; sleep 1; done
+          replied
+          errors=$(drive errors)
+          echo "Errors: $errors"
+          test "$errors" = none
+          drive stop
   deploy:
-    needs: test
+    needs: [test, smoke]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

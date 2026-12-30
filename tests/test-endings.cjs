@@ -17,6 +17,7 @@ const boot = (Worker, saved = {}) => {
     storage = Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)])),
     timers = [],
     deadlines = new Set();
+  let time = 0;
   const element = (id) =>
     (elements[id] ??= {
       style: { setProperty() {} },
@@ -49,6 +50,8 @@ const boot = (Worker, saved = {}) => {
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    // The robot thinks for a limited time. Here time passes with its work, so a busy computer gives the same moves.
+    performance: { now: () => (time += 0.5) },
     queueMicrotask,
     setTimeout(f, ms) {
       if (ms >= 3000) deadlines.add(f);

@@ -45,12 +45,13 @@
   const ids = Object.keys(P),
     pc = (n, c = 'w') =>
       `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${c + n}"/></svg>`;
+  const lessons = [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS];
   const xp = () =>
     ids.reduce(
       (a, i) => a + (state.results[i] ? [0, 5, 10][Progress.first(state.results[i])] : 0),
       0,
     ) +
-    Object.keys(state.lessons).length * 10;
+    lessons.filter((x) => state.lessons[x.id]).length * 10;
   const LV = [
     ['Pion', 'p', 0],
     ['Cal', 'n', 150],
@@ -75,7 +76,7 @@
     return n;
   };
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    due = () => todo().filter((i) => !state.results[i].d || state.results[i].d <= ago(2));
+    due = () => ids.filter((i) => Progress.due(state.results[i], ago(0), ago(2)));
   const next = () => {
     for (const w of [0, 1])
       for (let d = 0; d < 5; d++)
@@ -115,7 +116,8 @@
     ['Turneu', '#eeeed2', '#769656'],
   ];
   const theme = () => {
-    const t = TH[state.options.board] || TH[0];
+    if (!TH[state.options.board]) state.options.board = 0;
+    const t = TH[state.options.board];
     document.documentElement.style.setProperty('--lt', t[1]);
     document.documentElement.style.setProperty('--dk', t[2]);
   };
@@ -152,6 +154,12 @@
           `<button data-go="${n[0]}" ${n[0] == id ? 'aria-current="page"' : ''}>${pc(n[2], n[0] == id ? 'b' : 'w')}${n[1]}</button>`,
       ).join('');
     scrollTo(0, 0);
+    // Tell a screen reader which screen this is. The first one keeps the browser's own focus.
+    const h = $('#m h1, #m h2');
+    document.title = `${id == 'acasa' ? 'Acasă' : h.textContent || 'Exerciții'} – Antrenament de șah`;
+    if (run == 1) return;
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
   };
   const wait = (f, ms) => {
     const k = run;
@@ -191,7 +199,7 @@
       };
       view(
         'acasa',
-        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ${l.next[2]} puncte` : `${l.x} puncte`}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
+        `<div class="me">${pc(l.n[1])}<div><p><b>${l.n[0]}</b><span>${l.next ? `${l.x} din ` : ''}${nr(l.next ? l.next[2] : l.x, 'punct', 'puncte')}</span></p><div class="bar"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div></div><p class="days7"><b>${nr(st, 'zi', 'zile')} la rând</b><span aria-hidden="true">${[6, 5, 4, 3, 2, 1, 0].map((k) => `<i class="${state.activity[ago(k)] ? 'on' : ''}"></i>`).join('')}</span></p></div>
  <section class="hero"><div>${
    n
      ? `<p>${D[n.w].n}, ziua ${n.d + 1}</p><h1>${topic(today)}</h1><p>${c ? `Ai făcut ${c} din ${today.p.length}` : `${today.p.length} probleme`}</p><button class="go" data-a="start">${c ? 'Mai departe' : 'Începe'}</button>`
@@ -285,7 +293,7 @@
           [
             'q',
             'Toate lecțiile',
-            [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS].every((x) => state.lessons[x.id]),
+            lessons.every((x) => state.lessons[x.id]),
           ],
           [
             'k',
@@ -297,7 +305,7 @@
         ];
       view(
         'progres',
-        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${l.x} puncte${l.next ? `. ${l.next[0]} vine la ${l.next[2]}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
+        `<h1>Nivel: ${l.n[0]}</h1><p class="dim" style="margin:4px 0 10px">${nr(l.x, 'punct', 'puncte')}${l.next ? `. ${l.next[0]} vine la ${l.next[2]}.` : '. Cel mai sus!'}</p><div class="bar" style="margin-bottom:26px"><i style="width:${l.next ? (l.x / l.next[2]) * 100 : 100}%"></i></div>
  <div class="stats"><p><b>${f(2)}</b>din prima</p><p><b>${f(1)}</b>din a doua sau cu ajutor</p><p><b>${f(0)}</b>greșite</p></div>
  <div class="cols"><section><h2>Pe feluri</h2><p class="dim">Din prima, din câte ai făcut</p>${K.map(
    ([n, t]) => {

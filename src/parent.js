@@ -4,7 +4,7 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
   return function parinte() {
     view(
       'parinte',
-      `<div class="plain"><h1>Pentru părinte</h1><div class="r" style="margin:16px 0 8px"><button class="go" data-a="copy">Copiază raportul</button><button data-a="wipe">Șterge rezultatele</button></div><p id="rep" style="white-space:pre-wrap;margin-bottom:22px" class="dim">Raportul include rezultatele săptămânale și progresul în fiecare capitol.</p>
+      `<div class="plain"><h1>Pentru părinte</h1><div class="r" style="margin:16px 0 8px"><button class="go" data-a="copy">Copiază raportul</button><button data-a="wipe">Șterge rezultatele</button></div><p id="rep" aria-live="polite" style="white-space:pre-wrap;margin-bottom:22px" class="dim">Raportul include rezultatele săptămânale și progresul în fiecare capitol.</p>
  <h2>Ce urmărești ca părinte</h2><div class="cols" style="margin:10px 0 26px"><div><h3>La probleme (Ivașcenko)</h3><ul><li>Rezolvă din privire, fără să mute piesele de probă?</li><li>Îți poate spune toată soluția, cu răspunsul adversarului, înainte să mute?</li><li>În Progres, uită-te la „din prima”. Dacă apar multe indicii sau ratări, rămâneți la probleme mai ușoare.</li></ul></div>
  <div><h3>După partidă (Botvinnik)</h3><ul><li>Copilul explică primul partida. Tu doar întrebi: „La ce te-ai gândit aici?”</li><li>Găsește mutarea la care s-a schimbat partida?</li><li>Analizați și partidele pierdute, nu doar victoriile.</li><li>Jucați acasă cu ceas. Se grăbește sau rămâne fără timp?</li></ul></div>
  <div><h3>Ce ar trebui să știe (școlile de șah)</h3><ul><li>Dă mat regelui singur cu dama, apoi cu turnul. Exersează în Lecții, la „Mat regelui singur”.</li><li>La rege și pion contra rege, știe când se câștigă și când e remiză. Îți explică opoziția și regula pătratului. Exersează în Lecții, la „Rege și pion”.</li><li>Își notează singur partida.</li><li>La concursul de probleme lucrează singur. Nu îl ajuta.</li></ul></div></div>
@@ -17,17 +17,19 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
     );
     let arm = 0;
     setActions({
-      snd: () => {
+      // Change the buttons in place: a new screen would lose the focus and the scroll position.
+      snd: (v, b) => {
         state.options.sound = state.options.sound ? 0 : 1;
         store('sahOpt', state.options);
-        parinte();
+        b.setAttribute('aria-pressed', !!state.options.sound);
+        b.textContent = 'Sunet ' + (state.options.sound ? 'pornit' : 'oprit');
         snd.ok();
       },
       brd: (i) => {
         state.options.board = +i;
         store('sahOpt', state.options);
         theme();
-        parinte();
+        TH.forEach((t, k) => $(`[data-a="brd:${k}"]`).setAttribute('aria-pressed', k == i));
       },
       copy: async () => {
         const t =
@@ -52,9 +54,7 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
                             : r.o
                               ? 'rezolvată (versiunea veche)'
                               : ['ratată', 'a doua/indiciu', 'din prima'][Progress.first(r)] +
-                                ' ' +
-                                r.t +
-                                's') +
+                                (r.t == null ? '' : ' ' + r.t + 's')) +
                           (u ? ` (în curs: greșeli ${u.errors} · indicii ${u.hints})` : '')
                         );
                       })
@@ -105,7 +105,8 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
         try {
           localStorage.removeItem('mat2s1');
         } catch (e) {}
-        parinte();
+        arm = 0;
+        b.textContent = 'Șterge rezultatele';
         $('#rep').textContent = 'Rezultatele au fost șterse.';
       },
     });

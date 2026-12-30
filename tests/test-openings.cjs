@@ -436,6 +436,7 @@ const OPINIONS = new Set([
   'O capcană din Caro-Kann',
   'Capcana are risc.',
   'Joac-o rar.',
+  'Nu e cea mai bună mutare.',
 ]);
 let claims = 0,
   opinions = 0;

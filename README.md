@@ -51,10 +51,11 @@ Cel mai simplu este să adaugi o deschidere:
 1. Copiază o intrare din `data/openings.js` și dă-i un `id` nou. Câmpurile cu nume scurt sunt explicate la începutul fișierului.
 2. Scrie mutările din `m` în notația engleză. Linia se termină cu mutarea elevului.
 3. Pune în `t` câte o explicație pentru fiecare mutare a elevului.
-4. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
-5. Rulează `npm test`.
+4. Pentru fiecare propoziție nouă, adaugă o verificare în `FACTS`, în `tests/test-openings.cjs`. Dacă propoziția este un sfat sau o părere, pune-o în `OPINIONS`.
+5. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
+6. Rulează `npm test`.
 
-Lecțiile de pioni și maturile de bază sunt în `data/endings.js`. Un mat nou are nevoie și de o linie de joc în `LINES`, în `tests/test-endings.cjs`.
+Lecțiile de pioni și maturile de bază sunt în `data/endings.js`. Propozițiile lor se verifică în `tests/verify-endings.cjs`, în `FACTS` sau `ADVICE`. Un mat nou are nevoie și de o linie de joc în `LINES`, în `tests/test-endings.cjs`.
 
 Lecțiile de tactică sunt în `data/tactics.js`. O lecție nouă are nevoie și de reguli pentru 50 de exerciții în `tools/generate.cjs`.
 

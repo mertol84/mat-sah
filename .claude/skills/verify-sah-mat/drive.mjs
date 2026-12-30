@@ -26,6 +26,7 @@ const HELP = `node drive.mjs <run> <command>
   size <width>x<height>  change the viewport (default 1280x900)
   open <route>           load #route in the address bar
   reload                 reload the page; saved progress stays
+  layout                 check play, training and a lesson at every screen size
   errors                 uncaught exceptions since launch
   stop                   close this run's Chrome and server; evidence stays`;
 
@@ -294,6 +295,35 @@ function describe() {
   return lines.join('\n');
 }
 
+const SIZES =
+  '320x568 360x640 390x844 430x932 480x320 568x320 740x360 844x390 896x414 768x1024 1024x768 1280x720 1366x768 1920x1080 2560x1440';
+const PLAY_BUTTONS = ['Ușor', 'Mediu', 'Greu', 'Joc nou: alb', 'Joc nou: negru'];
+
+// What a student cannot see without scrolling. The menu covers the bottom of the page when it is fixed.
+function layoutProblems(names) {
+  scrollTo(0, 0);
+  const nav = document.querySelector('nav');
+  const covered = nav.checkVisibility() && getComputedStyle(nav).position === 'fixed';
+  const bottom = covered ? nav.getBoundingClientRect().top : innerHeight;
+  const hidden = (el) => {
+    const r = el.getBoundingClientRect();
+    return !r.width || r.top < -1 || r.left < -1 || r.bottom > bottom + 1 || r.right > innerWidth + 1;
+  };
+  const board = document.querySelector('#bd');
+  const problems = [];
+  if (hidden(board)) problems.push('board is cut');
+  const share = board.getBoundingClientRect().width / Math.min(innerWidth, innerHeight);
+  if (share < 0.6) problems.push(`board takes only ${Math.round(share * 100)}% of the short side`);
+  if (hidden(document.querySelector('#msg'))) problems.push('message is cut');
+  if (document.documentElement.scrollWidth > innerWidth) problems.push('page scrolls sideways');
+  const buttons = [...document.querySelectorAll('main button')];
+  for (const name of names) {
+    const button = buttons.find((b) => b.textContent.trim() === name);
+    if (!button || hidden(button)) problems.push(`"${name}" is cut`);
+  }
+  return problems;
+}
+
 const checked = (found) => (found.error ? fail(found.error) : found);
 const checkMove = (move) =>
   /^([a-h][1-8]){2}$/.test(move ?? '') ? move : fail('Give a move such as e2e4');
@@ -511,6 +541,37 @@ const commands = {
       fs.writeFileSync(file, data, 'base64');
       return file;
     }),
+  layout: () =>
+    withPage(async (page) => {
+      const lines = [];
+      for (const [screen, route, path, names] of [
+        ['play', 'joaca', [], PLAY_BUTTONS],
+        ['training', 'acasa', ['.hero .go'], ['Ajutor']],
+        ['lesson', 'lectii', ['main .row', '[data-a=demo]'], []],
+      ]) {
+        await page.evaluate((r) => void (location.hash = r), route);
+        for (const selector of [...path, '#bd'])
+          await until(
+            () =>
+              page.evaluate((s) => {
+                const el = document.querySelector(s);
+                if (el && s !== '#bd') el.click();
+                return !!el;
+              }, selector),
+            5,
+            `No ${selector} on the ${screen} screen`,
+          );
+        for (const size of SIZES.split(' ')) {
+          const [width, height] = size.split('x').map(Number);
+          await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+          // The slide animation lasts 220 ms.
+          await sleep(300);
+          const problems = await page.evaluate(layoutProblems, names);
+          lines.push(`${problems.length ? 'FAIL' : 'OK  '} ${screen} ${size} ${problems.join(', ')}`.trimEnd());
+        }
+      }
+      return lines.join('\n');
+    }),
   open: () =>
     withPage(async (page) => {
       await page.send('Page.navigate', { url: `${readState().url}#${args[0] ?? ''}` });
@@ -544,7 +605,7 @@ else {
     const output = await (commands[command] ?? (() => fail(HELP)))();
     record(output);
     console.log(output);
-    if (command === 'doctor' && output.includes('FAIL')) process.exitCode = 1;
+    if (['doctor', 'layout'].includes(command) && output.includes('FAIL')) process.exitCode = 1;
   } catch (error) {
     record(`ERROR ${error.message}`);
     console.error(`ERROR ${error.message}`);

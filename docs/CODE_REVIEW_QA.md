@@ -72,15 +72,21 @@ Răspunsul dublu al robotului a fost reprodus numai în teste. În Chrome real n
 - **Două file care salvează în aceeași clipă.** Cealaltă filă află de salvare în cel mult 5 ms. Recitirea înainte de scriere nu ajută, pentru că întoarce tot valoarea veche.
 - **Listele de niveluri din unelte.** Numele vin deja din `RobotGame.LEVELS`; se repetă numai indicii.
 - **Tipurile de exerciții.** Listele au texte diferite pentru același cod, deci nu sunt o copie.
+- **Descrierile din harta README.** Testul verifică dacă fiecare fișier are un rând, nu și dacă descrierea este adevărată. Un test automat nu poate judeca un text. Descrierile au fost comparate de mână cu fișierele și nu s-a găsit niciuna greșită.
 
-### Rămase deschise
+### Ultimele puncte deschise, închise pe ramura `fix/qa-remaining`
 
-- Pe ecrane de 320x568 și 360x640, butoanele de nivel și de joc nou cer derulare. Ecranele culcate mai înguste de 560 px păstrează aranjarea veche.
-- Aranjarea pe ecrane joase nu are test automat.
-- Două greșeli puse în `src/ai.js` pot schimba jocul și nu sunt observate de teste: pionul liber de pe coloanele g și h (linia 79) și semnul scorului la 32 de semimutări (linia 476).
-- Testul hărții din README nu verifică dacă descrierile sunt adevărate.
+| Punct | Remediere |
+|---|---|
+| Pe 320x568 și 360x640, nivelurile și jocul nou cereau derulare | Pe telefoane, tabla, nivelurile și butoanele de joc nou încap fără derulare. La fel la 390x844 și 896x414, unde problema nu era în raport. În schimb, pe telefoanele scurte, meniul din ecranul de joc cere derulare |
+| Ecranele culcate mai înguste de 560 px păstrau aranjarea veche | Aranjarea pentru ecrane joase începe acum de la 480 px |
+| Aranjarea nu avea test automat | `drive.mjs layout` verifică jocul, antrenamentul și o lecție la 15 mărimi de ecran și rulează pe GitHub înainte de publicare. Cu stilurile vechi găsește 9 probleme, cu cele noi niciuna |
+| Pionul liber de pe coloanele g și h din `src/ai.js` | Are test. Trei greșeli puse în acea condiție sunt observate |
+| Semnul scorului la 32 de semimutări din `src/ai.js` | Limita a fost ștearsă. Pe 122 de poziții, cea mai adâncă linie a avut 17 semimutări, iar răspunsurile au rămas aceleași |
 
-**Neverificat:** Firefox, Safari, telefoane reale, un cititor de ecran real, schimbarea reală a orei, un disc cu adevărat plin, `benchmark-elo.cjs`, nouă din cele 11 lecții de finaluri într-un Chrome real și dacă un copil înțelege textele.
+Toate cele 129 de teste trec. Toate cele 11 lecții de finaluri au fost jucate până la capăt, prin clicuri, într-un Chrome real. În Edge, aranjarea este bună la toate mărimile, iar robotul răspunde și partida se salvează.
+
+**Neverificat:** Firefox, Safari, telefoane reale, un cititor de ecran real, schimbarea reală a orei, un disc cu adevărat plin, `benchmark-elo.cjs` și dacă un copil înțelege textele.
 
 ---
 

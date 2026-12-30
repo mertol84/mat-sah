@@ -479,10 +479,7 @@ const ChessEngine = {};
             if (pos.attacked(side)) continue;
             legal++;
             if (skip) break;
-            score =
-              ply >= 32
-                ? -evaluate(pos.board, G.turn())
-                : -(yield* this.visit(d - 1, -beta, -alpha, ply + 1));
+            score = -(yield* this.visit(d - 1, -beta, -alpha, ply + 1));
           } finally {
             pos.undo();
           }

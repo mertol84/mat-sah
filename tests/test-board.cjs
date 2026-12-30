@@ -50,8 +50,9 @@ function table(fen, { flip = false, bad = true } = {}) {
     getBoundingClientRect: () => ({ left: 100, top: 50, width: 720, height: 720 }),
     querySelector: (s) => pieces.find((p) => s === `[data-p=${p.q}]`) ?? null,
     appendChild: (p) => pieces.push(...pieces.splice(pieces.indexOf(p), 1)),
-    setPointerCapture() {
+    setPointerCapture(id) {
       if (!t.capture) throw Error('no such pointer');
+      t.captured = id;
     },
   };
   const board = Board(el, {
@@ -222,6 +223,15 @@ for (const flip of [false, true]) {
   t.tap('e4');
   assert.deepEqual(t.moves, []);
   assert.equal(t.refused, 0);
+}
+
+// A chosen piece keeps the pointer, so a drop outside the board is seen too.
+{
+  const t = table();
+  t.down('e5', { pointerId: 7 });
+  assert.equal(t.captured, undefined);
+  t.down('e2', { pointerId: 7 });
+  assert.equal(t.captured, 7);
 }
 
 // Drag: the piece follows the pointer above the others, then lands on the square under it.

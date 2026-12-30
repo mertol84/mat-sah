@@ -87,7 +87,10 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
       addEventListener: (name, f) => (page[name] = f),
       currentScript: { src: 'https://example.test/src/app.js?v=1' },
     },
-    addEventListener: (name, f) => (page[name] = f),
+    addEventListener(name, f) {
+      const before = page[name];
+      page[name] = (e) => (before?.(e), f(e));
+    },
     history: {
       replaceState(state, title, address) {
         addresses.push(address);
@@ -575,6 +578,13 @@ const from = (fen, me = 'w') => game(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me);
   s.pass(1000);
   assert(s.message().startsWith('Vezi calul de pe g1'));
 
+  // A search that breaks is like a search without an answer.
+  vm.runInContext('ChessEngine.search = function* () { yield; throw Error(); }', s.context);
+  s.press('new:w');
+  s.press('tip');
+  s.pass(1000);
+  assert.match(s.message(), /Mai încercăm\?$/);
+
   for (const way of ['move', 'undo', 'new:w', 'tip']) {
     find(null);
     s.press('new:w');
@@ -649,6 +659,31 @@ const from = (fen, me = 'w') => game(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me);
   s.press('redo');
   s.move(p.m);
   assert.deepEqual(s.slides, [`[data-p=${p.m.slice(2, 4)}]`]);
+}
+// The game goes on in another tab: this one shows it and forgets its own hint and its own question.
+{
+  const s = start({ hash: '#joaca' });
+  const other = (pgn) => {
+    s.storage.sahJoc = JSON.stringify({ pgn, me: 'w', lv: 0, over: false, tab: 2 });
+    s.page.storage({ key: 'sahJoc' });
+    const G = new Chess();
+    G.load_pgn(pgn);
+    assert.equal(s.position(), board(G));
+    assert.equal(s.message(), YOURS);
+  };
+  s.press('tip');
+  s.pass(1000);
+  s.answer('g1f3');
+  assert.match(s.message(), /^Vezi calul/);
+  other('1. e4 e5');
+  s.move('d2d4');
+  s.pass(1000);
+  assert.equal(s.message(), THINKS);
+  other('1. d4 d5');
+  const { id } = s.robots[0].sent.at(-1);
+  s.robots[0].onmessage?.({ data: { id, ...squares('e5d4') } });
+  s.pass(5000);
+  assert.equal(s.find('#mv').textContent, '1. d4 d5');
 }
 // The robot in the page takes over after three seconds, not earlier.
 {
@@ -1210,6 +1245,11 @@ for (const list of LISTS)
       assert(s.heard().startsWith(m.captured ? SOUND.capture : SOUND.quiet), L.id + ' ' + m.san);
     });
     assert(s.message().startsWith(L.end) || L.end.startsWith(s.message()), L.id);
+    if (list !== TACTICS) {
+      const played = G.history().map((san, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + roman(san));
+      const checks = (text) => text.replace(/[+#]/g, '');
+      assert(checks(s.message()).endsWith(checks(` Toate mutările: ${played.join(' ')}`)), L.id);
+    }
     assert.equal(s.mood(), 'good');
     assert.equal(parseFloat(s.find('#pg').style.width), 100);
     assert.equal(s.stored('sahLec')[L.id], date());
@@ -1278,6 +1318,18 @@ for (const list of LISTS)
   s.press('demo');
   s.move(L.l[0]);
   assert.equal(s.slides.length, 1);
+}
+// The same against the lone king. His answer always slides.
+{
+  const s = start({ hash: '#lectii', motion: true });
+  s.data.ENDINGS[0].f = '7k/8/8/8/8/8/8/KR6';
+  s.press('mat:' + ENDINGS[0].id);
+  s.drag('b1b2');
+  assert.deepEqual(s.slides, []);
+  s.pass(1000);
+  assert.equal(s.slides.length, 1);
+  s.move('b2b3');
+  assert.equal(s.slides.length, 2);
 }
 // Mate against the lone king.
 for (const [i, L] of ENDINGS.entries()) {
@@ -1611,6 +1663,10 @@ for (const [n, text] of [
     assert.deepEqual([0, 1, 2].map((k) => s.button('brd:' + k).on), [0, 1, 2].map((k) => k === i));
     assert(s.button('brd:' + i).html.includes('background:' + style['--dk']), 'the sample has the color of the board');
     seen.add(style['--lt'] + style['--dk']);
+    const [light, dark] = ['--lt', '--dk'].map((k) =>
+      style[k].match(/[\da-f]{2}/g).reduce((sum, c) => sum + parseInt(c, 16), 0),
+    );
+    assert(light > dark + 100, 'light squares are lighter');
     const again = start({ saved: { sahOpt: s.stored('sahOpt') } });
     assert.equal(again.find('html').style['--dk'], style['--dk'], 'the color is remembered');
     assert.equal(again.find('html').style['--lt'], style['--lt']);

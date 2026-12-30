@@ -65,12 +65,22 @@ for (const [name, start, ...accepted] of [
   ['pawn: the only winning move', '8/8/8/8/8/3k4/PK6/8 w - - 0 1', 'b2b3'],
   ['pawn: the only winning move', '8/8/8/8/3k4/1K6/P7/8 w - - 0 1', 'b3b4'],
   ['pawn: the king helps, and the pawn moves on the last of the 50', '8/3kP3/5K2/8/8/8/8/8 w - - 97 90', 'f6f7'],
+  ['pawn: the king steps aside or in front, the push is a draw', '4k2K/8/7P/8/8/8/8/8 w - - 0 1', 'h8g8', 'h8g7'],
+  ['pawn: the king goes first, the push is a draw', '8/8/4k3/2K5/8/8/P7/8 w - - 0 1', 'c5c6', 'c5b6'],
   ['pawn: the only drawing move', '8/8/8/8/8/K1k5/P7/8 b - - 0 1', 'c3c4'],
 ])
   for (const [fen, moves] of both(start, accepted)) {
     const { move } = ask(fen);
     assert(moves.includes(move), `${name}, ${fen}: ${move}`);
   }
+
+// The game is over after 50 moves, a third repetition, or with too few pieces: the robot does not move.
+for (const [fen, previous = []] of [
+  ['7k/8/8/3p4/8/8/P2QK3/8 w - - 100 90'],
+  ['4k3/8/8/8/8/8/4K3/5B2 w - - 0 1'],
+  ['7k/8/8/3p4/8/8/P2QK3/8 w - - 0 1', Array(2).fill(new Chess('7k/8/8/3p4/8/8/P2QK3/8 w - - 0 1').searchPosition().key())],
+])
+  assert.equal(search({ id: 1, fen, level: 0, previous }).next().value, null, fen);
 
 // A third repetition is a draw: the winner avoids it and the loser takes it. A second one is not.
 for (const start of ['7k/8/8/3p4/8/8/P2QK3/8 w - - 0 1', '4k3/8/8/8/2b5/8/3RK3/3R4 w - - 0 1']) {

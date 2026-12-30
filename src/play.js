@@ -183,13 +183,13 @@ function createPlay({
         return 'Scoate o piesă în joc.';
       return 'Privește ce câmpuri controlează piesa de pe ' + m.to + '.';
     }
-    const ui = () => {
+    const render = () => {
       $('#lv').innerHTML = LN.map(
         (x, i) => `<button data-a="lv:${i}" aria-pressed="${i == lv}">${x}</button>`,
       ).join('');
 
       $('#hintBtn').textContent = hint ? 'Arată mutarea' : 'Sfat';
-      $('#hintBtn').disabled = think || over() || G.turn() !== me || !!promotion;
+      $('#hintBtn').disabled = over() || G.turn() !== me || !!promotion;
       $('#retryBot').hidden = !error;
       $('#promotion').innerHTML = promotion
         ? ['q', 'r', 'b', 'n', 'cancel']
@@ -239,6 +239,13 @@ function createPlay({
                 ? 'Ești în șah! Apără regele.'
                 : 'E rândul tău. Ce vrea robotul?'),
         );
+    };
+    const ui = () => {
+      // Rendering can drop the focused button. Its new copy or the board takes the focus.
+      const name = document.activeElement?.dataset?.a;
+      render();
+      if (name)
+        ($(`[data-a="${name}"]:enabled:not([hidden])`) ?? $('#bd')).focus({ preventScroll: true });
     };
     const reply = () => {
       if (over() || G.turn() === me || think) return ui();

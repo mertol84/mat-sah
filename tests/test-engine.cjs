@@ -349,4 +349,18 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
     process.exitCode = 1;
   });
 }
-console.log('Silent worker and late copy passed');
+
+// Rendering keeps the keyboard focus on the same button, or gives it to the board.
+{
+  const s = screen({ saved: position('8/P6k/8/8/8/8/8/K7 w - - 0 1') });
+  s.press('lv:1');
+  assert.equal(s.focus(), 'lv:1');
+  s.press('tip');
+  assert.equal(s.focus(), 'tip');
+  s.settle();
+  assert.equal(s.focus(), 'tip');
+  s.move('a7a8');
+  s.press('promote:q');
+  assert.equal(s.focus(), 'board');
+}
+console.log('Silent worker, late copy and focus passed');

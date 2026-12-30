@@ -32,11 +32,13 @@ function createTrainer({
   return function session(list, info) {
     const { results: R, unfinished } = state;
     let k = list.findIndex((i) => !R[i]);
+    // O zi întreruptă continuă: la sfârșit se numără și ce e deja făcut.
+    const res = {};
+    if (k >= 0) for (const i of list) if (R[i]) res[i] = Progress.first(R[i]);
     if (k < 0 && info.lesson) k = list.findIndex((i) => !R[i].s);
     if (k < 0) k = 0;
-    const x0 = xp(),
-      t0 = Date.now(),
-      res = {};
+    const x0 = xp() - Object.values(res).reduce((a, s) => a + 5 * s, 0),
+      t0 = Date.now();
     let S, cur, G;
     const contest = () => info.w == 1 && info.d == 4;
     view(

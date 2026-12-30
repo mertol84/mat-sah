@@ -119,6 +119,50 @@ const stats = (page) =>
   [...page.html('#m').matchAll(/<p><b>([^<]*)<\/b>([^<]*)<\/p>/g)].map(([, a, b]) => a + ' ' + b);
 const minute = 60000;
 
+// A day of 7 problems, interrupted twice: the end screen counts the whole day.
+{
+  const storage = {};
+  let page = load(storage);
+  const day = page.D[0].d[0].p;
+  assert.equal(day.length, 7);
+  page.go('acasa');
+  page.act('start');
+  solve(page, day[0]);
+  page.act('next');
+  page.move(wrong(day[1]));
+
+  page = load(storage);
+  page.go('acasa');
+  page.act('start');
+  assert.equal(page.position(), '2 din 7');
+  solve(page, day[1]);
+  assert.equal(page.html('#msg'), 'Bravo! Șah mat.');
+  for (const p of day.slice(2, 4)) {
+    page.act('next');
+    solve(page, p);
+  }
+
+  page = load(storage);
+  page.go('acasa');
+  page.act('start');
+  assert.equal(page.position(), '5 din 7');
+  for (const p of day.slice(4)) {
+    solve(page, p);
+    page.act('next');
+  }
+  assert.deepEqual(stats(page), ['6/7 din prima', '+65 de puncte', '1 minut']);
+
+  // Doing the finished day again gives no points and counts only the new attempt.
+  page.session(
+    day.map((p) => p.id),
+    { w: 0, d: 0 },
+  );
+  for (const p of day) {
+    solve(page, p);
+    page.act('next');
+  }
+  assert.equal(stats(page)[1], '+0 puncte');
+}
 // After a reload the second mistake is the last one, as without a reload.
 {
   const storage = {};

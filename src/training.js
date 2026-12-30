@@ -89,7 +89,8 @@ function createTrainer({
       S = {
         path: [],
         st: 0,
-        left: 2,
+        // Greșelile notate înainte de întrerupere au folosit deja șanse. Una rămâne mereu.
+        left: Math.max(1, 2 - (unfinished[cur.id]?.errors || 0)),
         hint: 0,
         lock: 0,
         end: 0,

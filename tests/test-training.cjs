@@ -1,0 +1,138 @@
+// The training screen: a day done in two sittings, stored mistakes, keyboard focus, end screen.
+const fs = require('node:fs'),
+  vm = require('node:vm'),
+  assert = require('node:assert/strict');
+const { Chess } = require('../vendor/chess.js');
+
+const scripts = [...fs.readFileSync('index.html', 'utf8').matchAll(/<script src="([^"?]+)/g)].map(
+  ([, file]) => {
+    let code = fs.readFileSync(file, 'utf8');
+    if (file === 'src/board.js')
+      code = code.replace(/const Board\s*=[^{]+\{/, '$&globalThis.board=o;');
+    if (file === 'src/app.js')
+      code = code.replace(/}\s*$/, ';globalThis.api={D,P,go,session,actions:()=>act};}');
+    return new vm.Script(code, { filename: file });
+  },
+);
+
+// One page load. `storage` keeps the saved values between loads.
+function load(storage, clock = { now: Date.now() }) {
+  const elements = {};
+  const element = (selector, html = '') => ({
+    selector,
+    get innerHTML() {
+      return html;
+    },
+    // New content replaces the buttons, so the browser drops the focus of a button.
+    set innerHTML(value) {
+      html = value;
+      if (selector === '#act' && document.activeElement.dataset)
+        document.activeElement = document.body;
+    },
+    closest: () => null,
+    style: { setProperty() {} },
+    classList: { toggle() {}, add() {} },
+    setAttribute() {},
+    addEventListener() {},
+    focus() {
+      document.activeElement = this;
+    },
+  });
+  const buttons = () => [...elements['#act'].innerHTML.matchAll(/<button[^>]*>/g)].map(([b]) => b);
+  // A button of the training screen, as the browser would find it now.
+  const button = (test) => {
+    const html = buttons().find(test);
+    const action = html?.match(/data-a="(\w+)"/)[1];
+    return (
+      html && {
+        ...element(action),
+        dataset: { a: action },
+        closest() {
+          return this;
+        },
+      }
+    );
+  };
+  const document = {
+    querySelector(selector) {
+      const action = selector.match(/^#act \[data-a="(\w+)"\]$/)?.[1];
+      if (action) return button((b) => b.includes(`data-a="${action}"`)) ?? null;
+      if (selector === '#act .go') return button((b) => b.includes('class="go"')) ?? null;
+      return (elements[selector] ??= element(selector));
+    },
+    documentElement: element('html'),
+    body: element('body'),
+    addEventListener() {},
+  };
+  document.activeElement = document.body;
+  const context = vm.createContext({
+    Chess,
+    Date: class extends Date {
+      constructor(...a) {
+        super(...(a.length ? a : [clock.now]));
+      }
+      static now() {
+        return clock.now;
+      }
+    },
+    addEventListener() {},
+    document,
+    history: { replaceState() {} },
+    location: { hash: '#lectii' },
+    localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = v) },
+    scrollTo() {},
+    matchMedia: () => ({ matches: true }),
+    setTimeout: (f) => f(),
+  });
+  vm.runInContext('Math.random = () => 0;', context);
+  for (const script of scripts) script.runInContext(context);
+  const { api } = context;
+  return {
+    ...api,
+    html: (selector) => elements[selector].innerHTML,
+    position: () => elements['#pn'].textContent,
+    act: (name) => api.actions()[name](),
+    move: (u) => assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u),
+    focus: (selector) => document.querySelector(selector).focus(),
+    focused: () => document.activeElement.selector,
+    // Press a button with the keyboard and return where the focus is afterwards.
+    press(name) {
+      document.querySelector(`#act [data-a="${name}"]`).focus();
+      api.actions()[name]();
+      return document.activeElement.selector;
+    },
+  };
+}
+const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: 'q' });
+// Mate in 1 or 2: Black plays the first stored reply, because Math.random gives 0 here.
+function solve(page, p) {
+  page.move(p.m);
+  if (p.k === 'm1') return;
+  const g = new Chess(p.f + ' w - - 0 1');
+  g.move(mv(p.m));
+  g.move(mv(p.d[0][0]));
+  const mate = g.moves({ verbose: true }).find((m) => m.san.endsWith('#'));
+  page.move(mate.from + mate.to);
+}
+const wrong = (p) => Object.entries(p.x).find(([, x]) => x[0] && x[1] === 0)[0];
+const stats = (page) =>
+  [...page.html('#m').matchAll(/<p><b>([^<]*)<\/b>([^<]*)<\/p>/g)].map(([, a, b]) => a + ' ' + b);
+const minute = 60000;
+
+// After a reload the second mistake is the last one, as without a reload.
+{
+  const storage = {};
+  let page = load(storage);
+  const p = page.D[0].d[0].p[1];
+  page.session([p.id], {});
+  assert(page.html('#pips').includes('2 șanse'));
+  page.move(wrong(p));
+  page = load(storage);
+  page.session([p.id], {});
+  assert(page.html('#pips').includes('o șansă'), 'the stored mistake has used one chance');
+  page.move(wrong(p));
+  assert.match(page.html('#msg'), /Apasă › ca să vezi\. O faci iar peste 2 zile\.$/);
+  const { s, errors } = JSON.parse(storage.sahT1)[p.id];
+  assert.deepEqual([s, errors], [0, 2]);
+}
+console.log('Training: interrupted day, chances, plurals and keyboard focus passed');

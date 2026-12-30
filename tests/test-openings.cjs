@@ -70,8 +70,35 @@ const pin = (g, from, square, target) =>
   attacks(g, from, square) &&
   !attacks(g, from, target) &&
   attacks(without(g, square), from, target);
-// Each move is legal when the other side passes: a plan like "Apoi joci e6 și rocada".
-const plan = (g, color, ...sans) => sans.every((san) => (g = turn(g, color)).move(san));
+// Each move is legal when the other side passes.
+const can = (g, color, ...sans) => sans.every((san) => (g = turn(g, color)).move(san));
+
+// Engine scores measured once and kept in the repo: the engine itself is not needed here.
+const position = (g) => g.fen().split(' ').slice(0, 4).join(' ');
+const SCORES = new Map(
+  fs
+    .readFileSync('tests/openings-scores.tsv', 'utf8')
+    .split(/\r?\n/)
+    .filter((row) => row && row[0] !== '#')
+    .map((row) => row.split('\t'))
+    .map(([fen, san, best, ours]) => [fen + ' ' + san, { ours: +ours, loss: best - ours }]),
+);
+const stale = new Set(SCORES.keys());
+function score(g, san) {
+  const key = position(g) + ' ' + san;
+  assert(SCORES.has(key), 'measure this move for tests/openings-scores.tsv: ' + key);
+  stale.delete(key);
+  return SCORES.get(key);
+}
+// A plan like "Apoi joci e6 și rocada": when the other side passes, no move makes yours the worse side.
+const plan = (g, color, ...sans) =>
+  can(g, color, ...sans) &&
+  sans.every((san) => {
+    g = turn(g, color);
+    const { ours } = score(g, san);
+    g.move(san);
+    return ours >= 0;
+  });
 const opens = (c, square) =>
   turn(c.now, c.me).moves({ square }).length > turn(c.was, c.me).moves({ square }).length;
 const castled = (g, color) => has(g, color + 'k', color === 'w' ? 'g1' : 'g8');
@@ -133,14 +160,14 @@ const FACTS = {
     'Nebunul fuge de pion.': ({ was, now, m }) =>
       attacks(was, 'b5', m.from) && !guards(now, m.to, 'b').length,
     'Acum vede f7.': ({ was, now }) => !attacks(was, 'a4', 'f7') && attacks(now, 'b3', 'f7'),
-    'Faci loc nebunului la c2.': ({ was, end }) => !plan(was, 'w', 'Bc2') && plan(end, 'w', 'Bc2'),
+    'Faci loc nebunului la c2.': ({ was, end }) => !can(was, 'w', 'Bc2') && can(end, 'w', 'Bc2'),
   },
   gambit: {
-    'Dai un pion pentru centru': ({ at }) => plan(at(3), 'b', 'dxc4'),
+    'Dai un pion pentru centru': ({ at }) => can(at(3), 'b', 'dxc4'),
     'Pionul c atacă centrul negru dintr-o parte.': ({ at }) => attacks(at(3), 'c4', 'd5'),
     'Pionul damei ia centrul.': ({ m }) => m.from === 'd2' && m.to === 'd4',
     'Dama îl apără.': ({ now }) => attacks(now, 'd1', 'd4'),
-    'Dai un pion.': ({ now }) => plan(now, 'b', 'dxc4') && !guards(now, 'c4', 'w').length,
+    'Dai un pion.': ({ now }) => can(now, 'b', 'dxc4') && !guards(now, 'c4', 'w').length,
     'Dacă negrul îl ia, îl iei ușor înapoi.': ({ now }) => {
       // Qa4+ wins the pawn back at once, whatever Black replies.
       const g = play(now, 'dxc4', 'Qa4+');
@@ -171,7 +198,7 @@ const FACTS = {
     'Altfel pionul e3 i-ar închide drumul.': ({ was }) => {
       const g = turn(was, 'w');
       g.move('e3');
-      return plan(was, 'w', 'Bf4') && !plan(g, 'w', 'Bf4');
+      return can(was, 'w', 'Bf4') && !can(g, 'w', 'Bf4');
     },
     'Face loc celuilalt nebun.': (c) => opens(c, 'f1'),
     'Pionii c3, d4 și e3 fac un zid tare.': ({ now, end }) =>
@@ -195,7 +222,7 @@ const FACTS = {
     'Lovești centrul pe loc.': ({ now }) => attacks(now, 'd4', 'e5'),
     'Calul stă tare în centru.': ({ now }) =>
       has(now, 'wn', 'd4') && !guards(now, 'd4', 'b').some((q) => has(now, 'bp', q)),
-    'Schimbi caii.': ({ m, now }) => m.captured === 'n' && plan(now, 'b', 'bxc6'),
+    'Schimbi caii.': ({ m, now }) => m.captured === 'n' && can(now, 'b', 'bxc6'),
     'Negrul va avea doi pioni pe coloana c.': ({ now, end }) =>
       has(end, 'bp', 'c6', 'c7') && has(play(now, 'dxc6'), 'bp', 'c6', 'c7'),
     'Calul c3 e legat de rege.': ({ now }) =>
@@ -210,7 +237,7 @@ const FACTS = {
     'Faci loc nebunului c8.': (c) => opens(c, 'c8'),
     'Păzești e5.': ({ now, m }) => attacks(now, m.to, 'e5'),
     'Dai pionul c pentru pionul din centru.': ({ m, now }) =>
-      m.from === 'c5' && m.to === 'd4' && m.captured === 'p' && plan(now, 'w', 'Nxd4'),
+      m.from === 'c5' && m.to === 'd4' && m.captured === 'p' && can(now, 'w', 'Nxd4'),
     'Dacă vine un cal sau un nebun, îl iei.': ({ end }) =>
       ['Ndb5', 'Ncb5', 'Bb5+'].every((san) => play(end, san, 'axb5')),
   },
@@ -240,7 +267,7 @@ const FACTS = {
     'Vrei să joci d5.': ({ line }) => line[3] === 'd5',
     'Dacă albul ia, iei cu pionul.': ({ at }) => !!play(at(4), 'exd5', 'cxd5'),
     'Ataci pionul e4.': ({ now, m }) => has(now, 'wp', 'e4') && attacks(now, m.to, 'e4'),
-    'Schimbi pionul din centru.': ({ m, now }) => m.captured === 'p' && plan(now, 'w', 'Nxe4'),
+    'Schimbi pionul din centru.': ({ m, now }) => m.captured === 'p' && can(now, 'w', 'Nxe4'),
     'Nebunul iese și atacă calul.': ({ was, now }) =>
       has(was, 'bb', 'c8') && has(now, 'wn', 'e4') && attacks(now, 'f5', 'e4'),
     'Rămâne pe diagonală.': ({ now, end }) =>
@@ -254,7 +281,7 @@ const FACTS = {
     'Nebunul la g7 și rocada': ({ end }) => has(end, 'bb', 'g7') && castled(end, 'b'),
     'Lași albul să ia centrul.': ({ end }) => has(end, 'wp', 'd4', 'e4'),
     'Apoi îl ataci.': ({ end }) => attacks(end, 'e5', 'd4'),
-    'Faci loc nebunului pe diagonala mare.': (c) => opens(c, 'f8') && plan(c.now, 'b', 'Bg7'),
+    'Faci loc nebunului pe diagonala mare.': (c) => opens(c, 'f8') && can(c.now, 'b', 'Bg7'),
     'Nebunul stă pe diagonala mare.': ({ m, end }) => m.to === 'g7' && has(end, 'bb', 'g7'),
     'Calul f6 îi închide încă drumul.': ({ now, end }) =>
       [now, end].every((g) => has(g, 'bn', 'f6') && !attacks(g, 'g7', 'e5')),
@@ -268,9 +295,9 @@ const FACTS = {
   },
   slava: {
     'Aperi centrul.': ({ at }) => attacks(at(4), 'c6', 'd5'),
-    'Nu închizi nebunul c8.': ({ at }) => [4, 6, 8].every((n) => plan(at(n), 'b', 'Bf5')),
+    'Nu închizi nebunul c8.': ({ at }) => [4, 6, 8].every((n) => can(at(n), 'b', 'Bf5')),
     'Aperi pionul d5.': ({ now, m }) => has(now, 'bp', 'd5') && attacks(now, m.to, 'd5'),
-    'Nebunul c8 rămâne liber.': ({ at }) => [4, 6, 8].every((n) => plan(at(n), 'b', 'Bf5')),
+    'Nebunul c8 rămâne liber.': ({ at }) => [4, 6, 8].every((n) => can(at(n), 'b', 'Bf5')),
     'Acum iei pionul.': ({ m }) => m.captured === 'p' && m.to === 'c4',
     'Albul pierde timp ca să-l ia înapoi.': ({ end }) =>
       has(end, 'bp', 'c4') &&
@@ -325,13 +352,18 @@ const FACTS = {
     'Două piese atacă f7.': ({ now }) => guards(now, 'f7', 'w').join() === 'h5,c4',
     'Doar regele îl apără.': ({ now, end }) =>
       !guards(now, 'f7', 'b').some((q) => q !== 'e8') && has(end, 'bk', 'e8'),
-    'Negrul a uitat de f7.': ({ was }) => plan(was, 'w', 'Qxf7#'),
+    // A good reply leaves Black at least equal. The reply in the line allows the mate.
+    'Merge doar cu cei care abia învață.': ({ at }) => {
+      const { ours, loss } = score(at(5), 'Nf6');
+      return ours + loss >= 0 && loss >= 100;
+    },
+    'Negrul a uitat de f7.': ({ was }) => can(was, 'w', 'Qxf7#'),
     'În lecția următoare înveți să-l oprești.': ({ o }) =>
       OPENINGS[OPENINGS.indexOf(o) + 1].id === 'apara4',
   },
   apara4: {
     'Aperi f7 și câștigi timp': ({ end, line }) =>
-      !plan(end, 'w', 'Qxf7#') && line.filter((san) => /^Q/.test(san)).length === 2,
+      !can(end, 'w', 'Qxf7#') && line.filter((san) => /^Q/.test(san)).length === 2,
     'După prima mutare, scoți câte un cal sau gonești dama.': ({ at }) =>
       out(at(4), 'bn') === 1 && attacks(at(6), 'g6', 'h5') && out(at(8), 'bn') === 2,
     'Dama atacă pionul e5.': ({ was }) => has(was, 'bp', 'e5') && attacks(was, 'h5', 'e5'),
@@ -339,17 +371,17 @@ const FACTS = {
     'Închizi drumul damei spre f7.': ({ was, now }) =>
       attacks(was, 'h5', 'f7') && !attacks(now, 'h5', 'f7'),
     'O și ataci.': ({ now, m }) => has(now, 'wq', 'h5') && attacks(now, m.to, 'h5'),
-    'Dama vrea iar mat la f7.': ({ was }) => plan(was, 'w', 'Qxf7#'),
+    'Dama vrea iar mat la f7.': ({ was }) => can(was, 'w', 'Qxf7#'),
     'Calul îi închide drumul.': ({ now, m }) => m.piece === 'n' && !attacks(now, 'f3', 'f7'),
     'Dama albă a mutat de două ori degeaba.': ({ line, end }) =>
-      line.filter((san) => /^Q/.test(san)).length === 2 && !plan(end, 'w', 'Qxf7#'),
+      line.filter((san) => /^Q/.test(san)).length === 2 && !can(end, 'w', 'Qxf7#'),
     'Tu ai scos doi cai.': ({ end }) => out(end, 'bn') === 2,
   },
   legal: {
     'Lași dama și dai mat': ({ end }) =>
       end.in_checkmate() && !SQUARES.some((q) => has(end, 'wq', q)),
     'Calul pare legat.': ({ at }) => pin(at(8), 'g4', 'f3', 'd1'),
-    'Dar poate pleca, dacă apoi dai mat.': ({ at }) => plan(at(8), 'w', 'Nxe5'),
+    'Dar poate pleca, dacă apoi dai mat.': ({ at }) => can(at(8), 'w', 'Nxe5'),
     'Mai iese o piesă.': ({ m }) => m.piece === 'n' && m.from === 'b1',
     'Calul f3 pare legat de damă.': ({ now }) => pin(now, 'g4', 'f3', 'd1') && has(now, 'wq', 'd1'),
     'Calul pleacă!': ({ m }) => m.from === 'f3',
@@ -373,7 +405,12 @@ const FACTS = {
             )
           );
         });
-      return mates(play(at(9), 'Bxd1')) && !mates(play(at(9), 'dxe5'));
+      return (
+        mates(play(at(9), 'Bxd1')) &&
+        !mates(play(at(9), 'dxe5')) &&
+        score(at(9), 'Bxd1').loss >= 100 &&
+        score(at(9), 'dxe5').loss < 50
+      );
     },
   },
   sufocatck: {
@@ -384,7 +421,7 @@ const FACTS = {
     'Dama vine după cal, pe coloana regelui negru.': ({ now }) =>
       has(now, 'wq', 'e2') && has(now, 'wn', 'e4') && has(now, 'bk', 'e8'),
     'Pionul e7 e legat și nu poate lua calul.': ({ now }) =>
-      pin(now, 'e2', 'e7', 'e8') && !plan(now, 'b', 'exd6'),
+      pin(now, 'e2', 'e7', 'e8') && !can(now, 'b', 'exd6'),
     'Regele negru era închis de piesele lui.': ({ end }) => smothered(end),
     'Dacă negrul juca întâi e6, nu era mat.': ({ at }) =>
       !play(at(9), 'e6')
@@ -400,8 +437,11 @@ const FACTS = {
       end.in_checkmate(),
     // Bxf7+ is check, so Black has no time for Qxg2. After Nxf7 he has.
     'Albul a greșit când a luat și pionul f7 cu calul.': ({ at }) =>
-      plan(at(9), 'b', 'Qxg2') && !plan(play(at(8), 'Bxf7+'), 'b', 'Qxg2'),
-    'Lași un pion.': ({ at }) => plan(at(6), 'w', 'Nxe5') && !guards(at(6), 'e5', 'b').length,
+      can(at(9), 'b', 'Qxg2') &&
+      !can(play(at(8), 'Bxf7+'), 'b', 'Qxg2') &&
+      score(at(8), 'Nxf7').loss >= 100 &&
+      score(at(8), 'Bxf7+').loss < 50,
+    'Lași un pion.': ({ at }) => can(at(6), 'w', 'Nxe5') && !guards(at(6), 'e5', 'b').length,
     'Când albul îl ia, ataci cu dama.': ({ at }) =>
       attacks(at(8), 'g5', 'e5') && attacks(at(8), 'g5', 'g2'),
     'Capcana: lași pionul e5 fără paznic.': ({ now }) =>
@@ -413,7 +453,13 @@ const FACTS = {
     'Nebunul e legat.': ({ now }) => pin(now, 'e4', 'e2', 'e1') && has(now, 'wb', 'e2'),
     'Regele e închis de piesele lui.': ({ now }) => smothered(now),
     'Dacă albul schimbă caii la mutarea 4, nu câștigi nimic.': ({ at }) =>
-      material(play(at(6), 'Nxd4', 'exd4')) === 0,
+      material(play(at(6), 'Nxd4', 'exd4')) === 0 &&
+      score(play(at(6), 'Nxd4'), 'exd4').ours <= 0,
+    'Nu e cea mai bună mutare: albul poate schimba caii.': ({ was, now, m }) =>
+      score(was, m.san).loss >= 100 &&
+      score(now, 'Nxd4').ours >= 100 &&
+      !!play(now, 'Nxd4', 'exd4'),
+    'Capcana are risc.': ({ at }) => score(at(5), 'Nd4').ours <= -100,
   },
 };
 // No machine can check these: names, history, judgement and advice.
@@ -431,12 +477,9 @@ const OPINIONS = new Set([
   'Ca în franceză.',
   'Răspuns tare la gambitul damei',
   'Nu-i muta pe amândoi la început.',
-  'Merge doar cu cei care abia învață.',
   'Vezi șahurile înainte să iei o piesă!',
   'O capcană din Caro-Kann',
-  'Capcana are risc.',
   'Joac-o rar.',
-  'Nu e cea mai bună mutare.',
 ]);
 let claims = 0,
   opinions = 0;
@@ -483,10 +526,18 @@ for (const o of OPENINGS) {
   }
   check(o.sub, line.length, 'intro');
   check(o.idea, line.length, 'intro');
-  o.t.forEach((text, i) => check(text, 2 * i + (o.me === 'w' ? 1 : 2), 'move'));
+  o.t.forEach((text, i) => {
+    const ply = 2 * i + (o.me === 'w' ? 1 : 2);
+    check(text, ply, 'move');
+    assert(
+      score(at(ply - 1), line[ply - 1]).loss < 100 || text.includes('Nu e cea mai bună mutare: '),
+      `${o.id}: ${line[ply - 1]} loses a pawn or more, and the caption does not say why`,
+    );
+  });
   check(o.end, line.length, 'end');
   assert.equal([...unused].join(), '', o.id + ' has a stale check');
 }
+assert.equal([...stale].join(), '', 'stale rows in openings-scores.tsv');
 console.log(claims + ' caption claims match the board; ' + opinions + ' sentences are opinions');
 
 // Drive the actual board and navigation handlers in a simulated DOM.

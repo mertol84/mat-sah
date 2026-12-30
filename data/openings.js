@@ -274,7 +274,7 @@ const OPENINGS = [
     t: [
       'Pionul ia centrul.',
       'Calul apără pionul e5.',
-      'Capcana: lași pionul e5 fără paznic. Nu e cea mai bună mutare.',
+      'Capcana: lași pionul e5 fără paznic. Nu e cea mai bună mutare: albul poate schimba caii.',
       'Dama atacă și calul e5, și pionul g2.',
       'Lasă turnul! Dama intră la g2 și atacă turnul alb.',
       'Șah! Albul trebuie să se apere.',

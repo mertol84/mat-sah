@@ -1,25 +1,11 @@
-let warned;
 const load = (k, d) => {
-    try {
-      const v = JSON.parse(localStorage.getItem(k));
-      return v && typeof v == 'object' && !Array.isArray(v) ? v : d;
-    } catch (e) {
-      return d;
-    }
-  },
-  store = (k, v) => {
-    try {
-      localStorage.setItem(k, JSON.stringify(v));
-    } catch (e) {
-      if (warned) return;
-      warned = document.createElement('p');
-      warned.className = 'nosave';
-      warned.setAttribute('role', 'status');
-      document.body.prepend(warned);
-      // A screen reader announces only text that changes in a region it already knows.
-      setTimeout(() => (warned.textContent = 'Nu pot salva progresul, spune unui părinte.'), 200);
-    }
-  };
+  try {
+    const v = JSON.parse(localStorage.getItem(k));
+    return v && typeof v == 'object' && !Array.isArray(v) ? v : d;
+  } catch (e) {
+    return d;
+  }
+};
 const state = {};
 // Drop each broken value alone, so the good part of a save still counts.
 const number = (v) => (Number.isFinite(v) && v > 0 && v < 1e9 ? v : 0),
@@ -53,8 +39,31 @@ const RESULTS = {
     activity: 'sahLog',
     lessons: 'sahLec',
   },
-  KEYS = { ...RESULTS, options: 'sahOpt', game: 'sahJoc' },
-  save = (name) => store(KEYS[name], state[name]);
+  KEYS = { ...RESULTS, options: 'sahOpt', game: 'sahJoc' };
+const unsaved = new Set();
+let notice;
+const showNotice = () => {
+  const p = (notice = document.createElement('p'));
+  p.className = 'nosave';
+  p.setAttribute('role', 'status');
+  document.body.prepend(p);
+  // A screen reader announces only text that changes in a region it already knows.
+  setTimeout(() => (p.textContent = 'Nu pot salva progresul, spune unui părinte.'), 200);
+};
+// Each save also tries again what failed before. The notice stays until everything is saved.
+const save = (name) => {
+  unsaved.add(name);
+  for (const n of unsaved)
+    try {
+      localStorage.setItem(KEYS[n], JSON.stringify(state[n]));
+      unsaved.delete(n);
+    } catch (e) {
+      if (!notice) showNotice();
+    }
+  if (unsaved.size) return;
+  notice?.remove();
+  notice = null;
+};
 // Exercises solved in the first version of the app.
 const OLD_RESULTS = 'mat2s1';
 const readResults = () => {

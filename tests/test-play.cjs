@@ -1768,12 +1768,12 @@ for (const [n, text] of [
   // The saves without a page. The good values of a save stay as they are, and zero is a good value.
   const kept = { s: 2, first: 2, t: 0, review: false, d: date(), errors: 0, hints: 0, reveals: 0, solves: 1, seconds: 0 };
   const notices = [];
-  const { state, store } = new Function(
+  const { state, save } = new Function(
     'localStorage',
     'addEventListener',
     'document',
     'setTimeout',
-    fs.readFileSync('src/state.js', 'utf8') + ';return { state, store }',
+    fs.readFileSync('src/state.js', 'utf8') + ';return { state, save }',
   )(
     {
       getItem: (k) => (k === 'sahT1' ? JSON.stringify({ a: kept, b: { ...kept, first: 1, t: 'x' } }) : null),
@@ -1787,7 +1787,7 @@ for (const [n, text] of [
   );
   const { t, ...rest } = { ...kept, first: 1 };
   assert.deepEqual(state.results, { a: kept, b: rest });
-  store('sahT1', {});
+  save('results');
   assert(fs.readFileSync('styles.css', 'utf8').includes(`.${notices[0].className}{`), 'the warning has a style');
   console.log('Robot game, exercises, lessons, screens, report and reset passed');
 })();

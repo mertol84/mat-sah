@@ -64,6 +64,9 @@ const boot = ({
       if (!/^<button[^>]* disabled/.test(this.html)) context.document.focused = [this, options];
     },
     closest() {},
+    remove() {
+      added.splice(added.indexOf(this), 1);
+    },
     blur() {
       context.document.focused = undefined;
     },
@@ -900,6 +903,39 @@ test('a failed save is announced once and does not stop play', () => {
   app.session([id], { rev: 1 });
   app.play(m1[0].m);
   assert.equal(app.added.length, 0);
+});
+
+test('the notice of a failed save goes away only when everything is saved', () => {
+  const storage = {};
+  let refused = ['sahT1'];
+  const localStorage = {
+    getItem: (k) => storage[k] ?? null,
+    setItem(k, v) {
+      if (refused.includes(k)) throw new Error('QuotaExceededError');
+      storage[k] = v;
+    },
+    removeItem: (k) => delete storage[k],
+  };
+  const app = boot({ localStorage }),
+    notices = () => (app.flush(), app.added.map((notice) => notice.textContent)),
+    shown = ['Nu pot salva progresul, spune unui părinte.'];
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  assert(storage.sahLog, 'a smaller value is saved');
+  assert.deepEqual(notices(), shown, 'the result is not saved yet');
+  // Orice salvare o încearcă iar și pe cea care nu a mers.
+  refused = [];
+  app.session([m1[1].id], { rev: 1 });
+  app.do('hint');
+  assert.deepEqual(notices(), []);
+  assert(boot({ localStorage }).screen('acasa').includes('>10 din 150 '));
+  refused = ['sahPending'];
+  app.do('hint');
+  assert.deepEqual(notices(), shown, 'a later failure shows it again');
+  refused = [];
+  app.wipe();
+  assert.deepEqual(notices(), [], 'after deleting there is nothing left to save');
+  assert(boot({ localStorage }).screen('acasa').includes('>0 din 150 '));
 });
 
 // Anunțul e lipit de sus cât ține body. Cu body cât ecranul, el dispare pe un ecran lung derulat.

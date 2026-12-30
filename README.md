@@ -51,9 +51,10 @@ Cel mai simplu este să adaugi o deschidere:
 1. Copiază o intrare din `data/openings.js` și dă-i un `id` nou. Câmpurile cu nume scurt sunt explicate la începutul fișierului.
 2. Scrie mutările din `m` în notația engleză. Linia se termină cu mutarea elevului.
 3. Pune în `t` câte o explicație pentru fiecare mutare a elevului.
-4. Pentru fiecare propoziție nouă, adaugă o verificare în `FACTS`, în `tests/test-openings.cjs`. Dacă propoziția este un sfat sau o părere, pune-o în `OPINIONS`.
-5. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
-6. Rulează `npm test`.
+4. Pentru fiecare propoziție nouă, adaugă o verificare în `FACTS`, sub `id`-ul lecției, în `tests/test-openings.cjs`. La o explicație din `t`, cheia începe cu mutarea: `'Nc3: Calul apără pionul e4.'`. Dacă propoziția este un sfat sau o părere, pune-o în `OPINIONS`, sub `id`-ul lecției. Explicația apare înainte de mutare: ce se întâmplă mai târziu se spune la viitor. Numele deschiderii și mutările care o definesc se adaugă în `NAMES`.
+5. Măsoară fiecare mutare a elevului cu Stockfish 19 (`go depth 22`, apoi `go depth 22 searchmoves <mutarea>`) și adaugă un rând în `tests/openings-scores.tsv`. Dacă mutarea pierde 100 de puncte sau mai mult, explicația trebuie să spună de ce, cu „Nu e cea mai bună mutare: …”.
+6. Mărește numărul total de lecții în `tests/test-endings.cjs`: `all.length, 35` și `lessons(35)`.
+7. Rulează `npm test`.
 
 Lecțiile de pioni și maturile de bază sunt în `data/endings.js`. Propozițiile lor se verifică în `tests/verify-endings.cjs`, în `FACTS` sau `ADVICE`. Un mat nou are nevoie și de o linie de joc în `LINES`, în `tests/test-endings.cjs`.
 

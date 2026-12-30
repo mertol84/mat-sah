@@ -306,7 +306,7 @@ const ratio = (a, b) => {
 };
 const over = (top, under, opacity) => top.map((v, i) => v * opacity + under[i] * (1 - opacity));
 
-test('marks reach 3:1 on every board colour', () => {
+test('marks reach 3:1 and letters 4.5:1 on every board colour', () => {
   for (const board of [0, 1, 2]) {
     const app = start('#acasa', { sahOpt: { board } });
     // Pe fiecare câmp: culoarea lui, semnele desenate deasupra și literele.
@@ -340,10 +340,12 @@ test('marks reach 3:1 on every board colour', () => {
     };
     const check = (name, fen, state, on) => {
       const all = squares(fen, state);
-      for (const [q, { ground, marks }] of Object.entries(all)) {
+      for (const [q, { ground, marks, letters }] of Object.entries(all)) {
         const best = Math.max(0, ...marks.map((c) => ratio(c, ground)));
         if (on.includes(q))
           assert(best >= 3, `board ${board}, ${name} on ${q}: ${best.toFixed(2)}`);
+        for (const r of letters)
+          assert(r >= 4.5, `board ${board}, letter on ${q}: ${r.toFixed(2)}`);
       }
     };
     // Câte un câmp alb și unul negru pentru fiecare semn.

@@ -101,8 +101,9 @@ const Board = (el, o) => {
             `<path d="M${X + 1} ${Y + 11}v-10h10m23 0h10v10m0 23v10h-10m-23 0h-10v-10" fill="none" stroke="#2a2c30" stroke-width="2"/>`;
         if (ck && p && p.type == 'k' && p.color == ck)
           s += `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="21" fill="#e0877f" fill-opacity=".65" stroke="#7a1010" stroke-width="2"/>`;
-        if (x == 0) s += `<text x="${X + 2.5}" y="${Y + 11}">${q[1]}</text>`;
-        if (y == 7) s += `<text x="${X + 42.5}" y="${Y + 42.5}" text-anchor="end">${q[0]}</text>`;
+        if (x == 0) s += `<text x="${X + 2.5}" y="${Y + 11}" fill="#1c1d20">${q[1]}</text>`;
+        if (y == 7)
+          s += `<text x="${X + 42.5}" y="${Y + 42.5}" text-anchor="end" fill="#1c1d20">${q[0]}</text>`;
         if (L.includes(q))
           s += p
             ? `<circle cx="${X + 22.5}" cy="${Y + 22.5}" r="20" fill="none" stroke="#2a2c30" stroke-opacity=".8" stroke-width="4"/>`

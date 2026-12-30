@@ -89,36 +89,53 @@ function context(i, p) {
   if (n >= 4) p.push('P' + pick(files) + '2', 'p' + pick(files) + '7');
   return p;
 }
-function captureLines(f, target, main, pin = false) {
-  const g = game(f),
-    alt = {};
-  for (const first of g.raw()) {
-    g.push(first);
-    if ((pin ? first.piece === 'p' : g.in_check()) && fromTo(first) !== main) {
-      const branches = [];
-      for (const reply of g.raw()) {
-        g.push(reply);
-        const answers = [];
-        for (const capture of g.raw()) {
-          if (!capture.captured || fromTo(capture).slice(2) !== target) continue;
-          if (pin && capture.from !== first.to) continue;
-          g.push(capture);
-          if (!g.in_draw() && !g.raw().some((b) => b.captured && b.captured !== 'p'))
-            answers.push(fromTo(capture));
-          g.pop();
-        }
-        g.pop();
-        if (reply.captured || !answers.length) {
-          branches.length = 0;
-          break;
-        }
-        branches.push([fromTo(reply), answers]);
-      }
-      if (branches.length) alt[fromTo(first)] = branches;
-    }
+const worth = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const taken = (m) => (worth[m.captured] || 0) + (m.promotion ? worth[m.promotion] - 1 : 0);
+// The most the side to move can win by captures alone.
+function exchange(g) {
+  if (g.insufficient_material()) return g.turn() === 'b' ? 99 : -99;
+  let best = 0;
+  for (const m of g.raw()) {
+    if (!taken(m)) continue;
+    g.push(m);
+    best = Math.max(best, taken(m) - exchange(g));
     g.pop();
   }
-  return alt;
+  return best;
+}
+// Every first move that does the task: a check (`pin`: a pawn attack on the pinned piece), then
+// after each reply all captures that win the target, also when it has moved.
+function winningLines(f, target, [main, , capture], pin = false) {
+  const g = game(f),
+    lines = {};
+  for (const first of g.raw()) {
+    const move = fromTo(first);
+    g.push(first);
+    const attack = pin
+      ? first.piece === 'p' && [-1, 1].some((x) => offset(move.slice(2), x, 1) === target)
+      : g.in_check();
+    const branches = attack
+      ? g.raw().map((reply) => {
+          const r = fromTo(reply),
+            at = r.slice(0, 2) === target ? r.slice(2) : target;
+          g.push(reply);
+          const answers = g.raw().filter((m) => {
+            if (!m.captured || fromTo(m).slice(2) !== at) return;
+            g.push(m);
+            const won = taken(first) - taken(reply) + taken(m) - exchange(g);
+            const good = won >= 2 && !g.in_draw();
+            g.pop();
+            return good;
+          });
+          g.pop();
+          return [r, answers.map(fromTo).sort((a, b) => (b === capture) - (a === capture))];
+        })
+      : [];
+    g.pop();
+    if (branches.length && branches.every(([, answers]) => answers.length)) lines[move] = branches;
+  }
+  const { [main]: d, ...alt } = lines;
+  return { d, ...(Object.keys(alt).length && { alt }) };
 }
 function tactic(i, p, m, t, h) {
   if (m.length !== 4 || t.length !== 4 || linesSeen.has(i + m + t)) return;
@@ -129,13 +146,11 @@ function tactic(i, p, m, t, h) {
   if (g.in_check() || moves(g).some((a) => a.to === target || a.san.endsWith('#'))) return;
   const a = play(g, m);
   if (!a || !g.in_check()) return;
-  const replies = moves(g),
-    d = [];
+  const replies = moves(g);
   if (!replies.length) return;
   for (const r of replies) {
     if (r.captured) return;
     play(g, u(r));
-    const candidates = moves(g).filter((a) => a.to === target && a.captured && u(a) !== t);
     const c = play(g, t);
     if (
       !c ||
@@ -146,21 +161,14 @@ function tactic(i, p, m, t, h) {
     )
       return;
     g.undo();
-    const answers = [t];
-    for (const z of candidates) {
-      play(g, u(z));
-      if (!g.in_draw() && !moves(g).some((b) => b.captured && b.captured !== 'p'))
-        answers.push(u(z));
-      g.undo();
-    }
     g.undo();
-    d.push([u(r), answers]);
   }
   linesSeen.add(i + m + t);
-  add(i, f, [m, d[0][0], t], h, d);
-  const alt = captureLines(f, target, m);
-  if (Object.keys(alt).length) bank.at(-1).alt = alt;
-  bank.at(-1).task = 'Dă șah și ia piesa de pe ' + target;
+  const l = [m, u(replies[0]), t];
+  add(i, f, l, h);
+  Object.assign(bank.at(-1), winningLines(f, target, l), {
+    task: 'Dă șah și câștigă piesa de pe ' + target,
+  });
 }
 generate(0, () => {
   const a = pick(all),
@@ -233,28 +241,22 @@ generate(1, () => {
     !play(g, a + z)
   )
     return;
-  const d = [];
-  for (const rep of moves(g)) {
+  const replies = moves(g);
+  for (const rep of replies) {
     if (rep.captured || rep.from === b) return;
     play(g, u(rep));
     if (!play(g, z + b) || g.in_draw() || moves(g).some((m) => m.captured && m.captured !== 'p'))
       return;
     g.undo();
     g.undo();
-    d.push([u(rep), [z + b]]);
   }
-  if (!d.length) return;
+  if (!replies.length) return;
   linesSeen.add(1 + a + z + b + target);
-  add(
-    1,
-    f,
-    [a + z, d[0][0], z + b],
-    'Vezi linia dintre ' + r + ' și ' + k + '. Ce pion atacă piesa de pe ' + b + '?',
-    d,
-  );
-  const alternatives = captureLines(f, b, a + z, true);
-  if (Object.keys(alternatives).length) bank.at(-1).alt = alternatives;
-  bank.at(-1).task = 'Atacă piesa legată cu un pion';
+  const l = [a + z, u(replies[0]), z + b];
+  add(1, f, l, 'Vezi linia dintre ' + r + ' și ' + k + '. Ce pion atacă piesa de pe ' + b + '?');
+  Object.assign(bank.at(-1), winningLines(f, b, l, true), {
+    task: 'Atacă piesa legată cu un pion și câștig-o',
+  });
 });
 generate(2, () => {
   const a = pick(all),
@@ -561,7 +563,7 @@ generate(7, () => {
     let a = g.board().flat();
     const pos = (t) => a.findIndex((q) => q && q.type === t && q.color === 'w') ^ 56;
     let r = moves(g).find((q) => q.captured || !win[key(pos('p'), pos('k'), all.indexOf(q.to), 0)]);
-    if (r) x[m] = [u(r), 0];
+    if (r) x[m] = u(r);
   }
   const pawn =
     all[
@@ -571,14 +573,71 @@ generate(7, () => {
         .findIndex((q) => q?.type === 'p') ^ 56
     ];
   const dest = l[0].slice(2);
+  const offFile = (square) => Math.abs(square.charCodeAt(0) - pawn.charCodeAt(0));
+  // "In front of the pawn" must not point to a square that throws the win away.
+  const misleads = bad.some(
+    (m) =>
+      m.slice(0, 2) === l[0].slice(0, 2) && m[3] > pawn[1] && offFile(m.slice(2)) <= offFile(dest),
+  );
   const hint =
     dest[1] === l[0][1]
       ? 'Fă un pas într-o parte. Pe unde trece pionul de pe ' + pawn + '?'
-      : dest[1] > pawn[1]
+      : dest[1] > pawn[1] && dest[0] === pawn[0] && !misleads
         ? 'Treci cu regele în fața pionului de pe ' + pawn + '.'
         : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
   add(7, f, l, hint, undefined, 'regele și pionul', x);
 });
+// Here the rook stands behind the king, so the bishop attacks through the king.
+Object.assign(
+  bank.find((p) => p.id === 'furculita-v2-33'),
+  { h: 'Vezi linia de la c3 la e1. Dă șah cu nebunul din partea cealaltă.', th: 'atac prin rege' },
+);
+// One more white pawn. Without it Black could give the queen for a draw with bare kings,
+// and moves that do the task would win nothing.
+for (const [id, pawn] of [
+  ['furculita-v2-5', 'h3'],
+  ['descoperit-v2-8', 'a2'],
+  ['descoperit-v2-20', 'h2'],
+]) {
+  const p = bank.find((q) => q.id === id),
+    g = game(p.f);
+  g.put({ type: 'p', color: 'w' }, pawn);
+  p.f = g.fen().split(' ')[0];
+  Object.assign(p, winningLines(p.f, p.l[2].slice(2), p.l));
+}
+// The generated hint leads to one move. These exercises accept others too, so the hint
+// must hold for each of them (tests/verify-exercises.cjs plays them all).
+for (const [n, text] of [
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17].map((n) => [n, 'Fă-l să plece de acolo!']),
+  ...[11, 15, 18, 22, 26, 35, 36, 40, 44, 46, 47, 48, 49].map((n) => [n, 'Caută toate șahurile!']),
+]) {
+  const p = bank.find((q) => q.id === 'aparator-v2-' + n);
+  p.h = p.h.replace(/Atrage-l.*/, text);
+}
+// Here Black's king stands between the bishop and the queen, so the bishop must wait for it to move.
+bank.find((q) => q.id === 'descoperit-v2-8').h =
+  'Mută calul cu șah. Regele pleacă. Ce poate lua apoi nebunul?';
+for (const id of [
+  'furculita-v2-3',
+  'furculita-v2-5',
+  'furculita-v2-41',
+  'furculita-v2-42',
+  'descoperit-v2-6',
+  'descoperit-v2-29',
+  'descoperit-v2-37',
+  'frigare-v2-37',
+]) {
+  const p = bank.find((q) => q.id === id),
+    target = p.l[2].slice(2);
+  p.h =
+    'Caută toate șahurile. După care câștigi ' +
+    name(game(p.f).get(target).type) +
+    ' de pe ' +
+    target +
+    '?';
+}
+bank.find((p) => p.id === 'sufocat-v2-30').h = 'Dă un șah cu dama. Cum răspunde negrul?';
+bank.find((p) => p.id === 'sufocat-v2-43').h = 'Ia o piesă cu dama. Ce poate face apoi negrul?';
 // Shuffle only the display order after generation, keeping IDs and the
 // positions attached to saved results stable across regeneration.
 for (const group of groups) {

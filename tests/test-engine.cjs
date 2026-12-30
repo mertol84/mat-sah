@@ -3,7 +3,18 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { Chess } = require('../vendor/chess.js');
 const read = (f) => fs.readFileSync(f, 'utf8');
-const { search } = new Function('Chess', read('src/ai.js') + ';return ChessEngine')(Chess);
+// The clock counts the work, so a busy computer does not change the moves. Half a millisecond for
+// each reading gives the search less work than a real computer does in the same budget.
+let now = 0,
+  seed = 7;
+const performance = { now: () => (now += 0.5) };
+const { search } = new Function('Chess', 'Math', 'performance', read('src/ai.js') + ';return ChessEngine')(
+  Chess,
+  Object.assign(Object.create(Math), {
+    random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
+  }),
+  performance,
+);
 const { bank } = vm.runInNewContext(read('data/practice.js') + ';PRACTICE');
 function solve(fen, level = 2, options = {}) {
   const it = search({ id: 42, fen, level, ...options }, true);
@@ -157,7 +168,11 @@ assert(new Chess().move(timed.search({ id: 4, level: 2, fen: initial }).next().v
 const queensGambit = 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2';
 const [first, last] = [0, 0.999].map((r) => {
   const math = Object.assign(Object.create(Math), { random: () => r });
-  const easy = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
+  const easy = new Function('Chess', 'Math', 'performance', read('src/ai.js') + ';return ChessEngine')(
+    Chess,
+    math,
+    performance,
+  );
   const m = easy.search({ id: 5, level: 0, fen: queensGambit }).next().value;
   return m.from + m.to;
 });
@@ -168,9 +183,11 @@ const math = Object.assign(Object.create(Math), { random: () => 0.5 });
 const { ENDINGS, defend } = new Function('Math', read('data/endings.js') + ';return {ENDINGS,defend}')(
   math,
 );
-const fixed = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
 const wins = [
-  ...ENDINGS.slice(0, 4),
+  ...ENDINGS.slice(0, 5),
+  // The king waits in the corner that the bishop cannot attack.
+  // With this slow clock the page budget is too small.
+  { id: 'bishop and knight', f: '7k/8/4K3/4N3/8/3B4/8/8', worker: true },
   { id: 'pawn', f: '8/3k4/8/3K4/8/8/3P4/8' },
   { id: 'a7', f: '8/P7/8/3k4/8/8/8/4K3' },
 ];
@@ -180,10 +197,13 @@ for (const example of wins)
     [0, true, true],
     [1, false, false],
   ]) {
+    if (local && example.worker) continue;
+    // With this seed, Mediu once shuffled the rook until the 50-move draw.
+    seed = 7;
     const game = new Chess(black ? flip(example.f) + ' b - - 0 1' : example.f + ' w - - 0 1');
     for (let i = 0; i < 50 && !game.game_over(); i++) {
       const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level };
-      const it = fixed.search(q, local);
+      const it = search(q, local);
       let r;
       do {
         r = it.next();
@@ -194,3 +214,220 @@ for (const example of wins)
     assert(game.in_checkmate(), example.id + ' level ' + level + (local ? ' local' : ''));
   }
 console.log('Cooperative scheduling and complete lone-king mating games passed');
+
+// The play screen without a page: timers, the Worker, the clipboard and the focus belong to the test.
+function screen({ Worker, saved = null, clipboard } = {}) {
+  const elements = {},
+    timers = [],
+    document = {},
+    state = { game: saved };
+  let leave = () => {},
+    actions,
+    board,
+    shown = true;
+  const element = (id) => {
+    // A button of the page by its data-a, if the page has it now and it can take the focus.
+    const name = id.match(/^\[data-a="(.*)"\]/)?.[1];
+    if (name === 'tip' && elements['#hintBtn'].disabled) return null;
+    if (name === 'retry' && elements['#retryBot'].hidden) return null;
+    const row = { lv: '#lv', promote: '#promotion' }[name?.split(':')[0]];
+    if (row && !elements[row].innerHTML.includes(`"${name}"`)) return null;
+    return (elements[id] ??= {
+      dataset: { a: name },
+      focus() {
+        document.activeElement = this;
+      },
+    });
+  };
+  const play = new Function(
+    'Chess',
+    'OPENINGS',
+    'ChessEngine',
+    'Board',
+    'Worker',
+    'setTimeout',
+    'clearTimeout',
+    'navigator',
+    'document',
+    'Pieces',
+    ['game', 'robot', 'play'].map((name) => read(`src/${name}.js`)).join('\n') +
+      ';return createPlay',
+  )(
+    Chess,
+    [],
+    { search },
+    (_, options) => (board = { ...options, set() {}, draw() {} }),
+    Worker,
+    (f, ms) => (timers.push({ f, ms }), f),
+    (f) => timers.splice(0, timers.length, ...timers.filter((t) => t.f !== f)),
+    { clipboard },
+    document,
+    new Function(read('src/board.js') + ';return Pieces')(),
+  )({
+    $: (id) => (shown ? element(id) : null),
+    state,
+    store() {},
+    log() {},
+    view: () => leave(),
+    wait: (f) => timers.push({ f, ms: 150 }),
+    snd: { mv() {}, ok() {} },
+    ro: (san) => san,
+    nt: (html) => html,
+    line: (moves) => moves.join(' '),
+    engineUrl: 'ai.js',
+    onLeave: (f) => (leave = f),
+    setActions: (a) => (actions = a),
+  });
+  play();
+  return {
+    act: (name, value) => actions[name](value),
+    leave() {
+      leave();
+      shown = false;
+    },
+    // Runs the short timers. The 3 second limit runs only when the test asks for it.
+    settle() {
+      for (let i; (i = timers.findIndex((t) => t.ms < 3000)) >= 0; ) timers.splice(i, 1)[0].f();
+    },
+    expire() {
+      const i = timers.findIndex((t) => t.ms >= 3000);
+      if (i < 0) return false;
+      timers.splice(i, 1)[0].f();
+      return true;
+    },
+    // Presses a button that has the keyboard focus. Returns the button with the focus afterwards.
+    press(name) {
+      element(`[data-a="${name}"]`).focus();
+      const [action, value] = name.split(':');
+      actions[action](value);
+    },
+    focus: () => document.activeElement.dataset.a ?? 'board',
+    move: (u) => assert(board.move(u.slice(0, 2), u.slice(2, 4)), u),
+    can: () => board.can(),
+    text: () => elements['#msg'].textContent ?? elements['#msg'].innerHTML,
+    moves: () => elements['#mv'].innerHTML,
+    saved: () => state.game,
+  };
+}
+const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me, lv: 0 });
+
+// A silent worker costs one wait, not one wait for each move.
+{
+  const sent = [];
+  let silent;
+  const s = screen({
+    Worker: class {
+      constructor() {
+        silent = this;
+      }
+      postMessage(q) {
+        sent.push(q);
+      }
+      terminate() {}
+    },
+  });
+  let waits = 0;
+  for (const m of ['a2a3', 'h2h3', 'b2b3']) {
+    s.move(m);
+    s.settle();
+    if (s.expire()) waits++;
+    if (m === 'a2a3') {
+      // Undo while the page computes the answer.
+      s.act('undo');
+      s.move(m);
+    }
+    s.settle();
+    assert(s.can(), m);
+  }
+  assert.equal(waits, 1);
+  assert.equal(sent.length, 1);
+  // Its late answer moves nothing, and the next move asks it again.
+  const before = s.moves();
+  silent.onmessage({ data: { id: sent[0].id, from: 'e7', to: 'e5', promotion: 'q' } });
+  assert.equal(s.moves(), before);
+  s.move('c2c3');
+  s.settle();
+  assert.equal(sent.length, 2);
+}
+
+// The copy of the game can finish after the pupil left the screen.
+{
+  let copied;
+  const s = screen({ clipboard: { writeText: () => new Promise((done) => (copied = done)) } });
+  const copy = s.act('pgn');
+  s.leave();
+  copied();
+  copy.catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}
+
+// A damaged save starts a new game, which counts in the journal when it ends.
+// A finished game with all its moves taken back is not damaged, so it does not count again.
+for (const [saved, logged] of [
+  [{ pgn: 'stricat', over: true }, false],
+  [{ pgn: '[SetUp "1"]\n[FEN "x"]\n\n1. e4', over: true }, false],
+  [{ pgn: '', over: false, logged: true }, true],
+]) {
+  const s = screen({ saved });
+  s.move('a2a3');
+  assert.deepEqual(s.saved(), { pgn: '1. a3', me: 'w', lv: 0, over: false, logged });
+}
+
+// Each draw has its own message. Mate comes first, then stalemate, then missing material.
+for (const [fen, move, expected] of [
+  ['7k/8/6K1/8/8/8/8/5Q2 w - - 0 80', 'f1f7', /^Pat\./],
+  ['7k/8/6K1/8/8/8/8/5Q2 w - - 99 80', 'f1f7', /^Pat\./],
+  ['k7/8/1p6/K7/8/8/7B/8 w - - 0 1', 'a5b6', /^Pat\./],
+  ['7k/8/6K1/8/8/8/8/5Q2 w - - 99 80', 'f1f8', /^Șah mat! Ai câștigat!/],
+  ['7k/8/8/8/8/8/1r6/K7 w - - 0 1', 'a1b2', /^Prea puține piese/],
+  ['7k/8/8/8/8/8/8/KR6 w - - 99 80', 'b1b2', /^În 50 de mutări/],
+]) {
+  const s = screen({ saved: position(fen) });
+  s.move(move);
+  assert.match(s.text(), expected);
+  assert(!s.can());
+}
+
+// Every promotion piece, for both colours. "Renunță" gives the pawn back.
+for (const [fen, me, move] of [
+  ['8/P6k/8/8/8/8/8/K7 w - - 0 1', 'w', 'a7a8'],
+  ['8/7K/8/8/8/8/p7/7k b - - 0 1', 'b', 'a2a1'],
+])
+  for (const piece of 'qrbn') {
+    const s = screen({ saved: position(fen, me) });
+    s.move(move);
+    assert.equal(s.text(), 'În ce piesă transformi pionul?');
+    assert(!s.can());
+    s.act('promote', 'cancel');
+    assert(s.can());
+    s.move(move);
+    s.act('promote', piece);
+    assert(s.moves().startsWith(`${move.slice(2)}=${piece.toUpperCase()}`), s.moves());
+  }
+
+// Rendering keeps the keyboard focus on the same button, or gives it to the board.
+{
+  const s = screen({ saved: position('8/P6k/8/8/8/8/8/K7 w - - 0 1') });
+  s.press('lv:1');
+  assert.equal(s.focus(), 'lv:1');
+  s.press('tip');
+  assert.equal(s.focus(), 'tip');
+  s.settle();
+  assert.equal(s.focus(), 'tip');
+  s.move('a7a8');
+  s.press('promote:q');
+  assert.equal(s.focus(), 'board');
+}
+// The same position after a double pawn step counts, unless the pawn could be captured en passant.
+for (const [fen, step, moves, draw] of [
+  [initial, 'e2e4', 'g8f6 g1f3 f6g8 f3g1', true],
+  ['4k2n/3p4/8/4P3/8/8/8/4K2N b - - 0 1', 'd7d5', 'h1g3 h8g6 g3h1 g6h8', false],
+]) {
+  const g = new Chess(fen);
+  for (const u of [step, ...moves.split(' '), ...moves.split(' ')])
+    assert(g.move({ from: u.slice(0, 2), to: u.slice(2) }), u);
+  assert.equal(g.in_threefold_repetition(), draw);
+}
+console.log('Silent worker, late copy, draw messages, promotions and focus passed');

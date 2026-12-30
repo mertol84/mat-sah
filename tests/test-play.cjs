@@ -772,7 +772,7 @@ const solve = (s, p) =>
     s.move(u);
     s.pass(1000);
   });
-const TASKS = { m1: /mat în 1/, m2: /mat în 2/, m3: /mat în 3/, t: /câștigă o piesă/, e: /^Final/ };
+const TASKS = { m1: /mat în 1/, m2: /mat în 2/, m3: /mat în 3/, t: /câștigă (o piesă|dama)/i, e: /^Final/ };
 {
   const s = start();
   const day = WEEKS[0].d[0].p;
@@ -860,20 +860,19 @@ for (const [bad, icon, minutes] of [
 }
 // Wrong moves. The message follows from what Black can do.
 {
-  const wrong = (kind, sort, extra = () => true) => {
+  const wrong = (kind, answered = true) => {
     for (const p of WEEKLY)
       if (p.k === kind)
-        for (const [u, x] of Object.entries(p.x)) {
-          const G = new Chess(p.f + ' w - - 0 1');
-          G.move(squares(u));
-          if (x[1] === sort && !!x[0] && extra(G)) return { p, u, x };
-        }
+        for (const { from, to } of new Chess(p.f + ' w - - 0 1').moves({ verbose: true }))
+          if (from + to !== p.m && !!p.x[from + to] === answered) return { p, u: from + to, reply: p.x[from + to] };
   };
-  for (const [{ p, u, x }, text] of [
-    [wrong('m2', 0), /^După .+ negrul joacă .+ și scapă\./],
-    [wrong('e', 0), /^După .+ e remiză\./],
-    [wrong('m2', 1), /e bună\. Dar e una mai tare\./],
-    [wrong('m2', 2), /dă mat, dar mai târziu\./],
+  for (const [{ p, u, reply }, text] of [
+    [wrong('m1'), /^\S+ nu e mat\. Negrul joacă \S+\./],
+    [wrong('m1', false), /^\S+ nu e mat\. Mai/],
+    [wrong('m2'), /^\S+ nu dă mat în 2\. Negrul joacă \S+\./],
+    [wrong('m3'), /^\S+ nu dă mat în 3\. Negrul joacă \S+\./],
+    [wrong('t'), /^După \S+ negrul joacă \S+\. Nu câștigi o piesă la mutarea următoare\./],
+    [wrong('e'), /^După \S+ \S+ e remiză\./],
   ]) {
     const s = practice([p.id]);
     const G = new Chess(p.f + ' w - - 0 1');
@@ -881,7 +880,7 @@ for (const [bad, icon, minutes] of [
     const m = G.move(squares(u));
     s.move(u);
     assert.equal(s.heard().startsWith(m.captured ? SOUND.capture : SOUND.quiet), true);
-    if (!x[1]) {
+    if (reply) {
       assert.equal(s.message(), `${roman(m.san)}... negrul mută.`);
       assert.equal(s.position(), board(G));
       assert.equal(s.last(), [u.slice(0, 2), u.slice(2, 4)].sort().join(' '));
@@ -889,7 +888,7 @@ for (const [bad, icon, minutes] of [
       s.press('give');
       assert.equal(s.stored('sahPending')[p.id].hints, 0, 'no help while Black moves');
       s.pass(1000);
-      const r = G.move(squares(x[0]));
+      const r = G.move(squares(reply));
       assert(s.message().includes(roman(r.san)), s.message());
       assert.equal(s.last(), [r.from, r.to].sort().join(' '));
       assert(s.heard().startsWith(r.captured ? SOUND.capture : SOUND.quiet));
@@ -941,9 +940,9 @@ for (const [bad, icon, minutes] of [
   assert.match(s.message(), /^Dg6 e pat\. E remiză!/);
   s.press('retry');
   s.move('g1g5');
-  assert.match(s.message(), /^Dg5 nu e destul\./);
+  assert.match(s.message(), /^Dg5 nu e mat\. Apasă/);
   // Black's pawn becomes the piece that the exercise names.
-  Object.assign(known, { f: 'k7/8/8/8/8/8/K6p/8', x: { a2b2: ['h2h1n', 0] } });
+  Object.assign(known, { f: 'k7/8/8/8/8/8/K6p/8', x: { a2b2: 'h2h1n' } });
   s.press('redo');
   s.move('a2b2');
   s.pass(1000);

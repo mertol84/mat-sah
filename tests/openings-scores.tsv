@@ -1,0 +1,110 @@
+# Stockfish 19 (npm stockfish 19.0.2, single thread, 128 MB hash) at depth 22, in centipawns for the side to move.
+# A mate in n moves is 10000 - n. Each row: go depth 22, then go depth 22 searchmoves <move>.
+# position	move	best score	score of the move	best move
+rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -	e4	17	17	e4
+rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6	Nf3	30	30	Nf3
+r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -	Bc4	18	21	Bb5
+r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq -	c3	23	19	O-O
+r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq -	d3	24	24	d3
+r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R w KQkq -	O-O	22	22	O-O
+r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -	Bb5	18	18	Bb5
+r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq -	Ba4	28	28	Ba4
+r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq -	O-O	34	34	O-O
+r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 w kq -	Re1	30	30	Re1
+r1bqk2r/2ppbppp/p1n2n2/1p2p3/B3P3/5N2/PPPP1PPP/RNBQR1K1 w kq b6	Bb3	34	34	Bb3
+r1bqk2r/2p1bppp/p1np1n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 w kq -	c3	41	41	c3
+rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -	d4	17	18	e4
+rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6	c4	26	26	c4
+rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq -	Nc3	20	20	Nc3
+rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq -	Bg5	22	15	cxd5
+rnbqk2r/ppp1bppp/4pn2/3p2B1/2PP4/2N5/PP2PPPP/R2QKBNR w KQkq -	e3	24	24	e3
+rnbq1rk1/ppp1bppp/4pn2/3p2B1/2PP4/2N1P3/PP3PPP/R2QKBNR w KQ -	Nf3	17	17	Nf3
+rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq d6	Bf4	26	14	c4
+rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR w KQkq -	e3	11	11	e3
+rnbqkb1r/ppp2ppp/4pn2/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR w KQkq -	Nf3	13	13	Nf3
+rnbqkb1r/pp3ppp/4pn2/2pp4/3P1B2/4PN2/PPP2PPP/RN1QKB1R w KQkq c6	c3	14	16	Nbd2
+r1bqkb1r/pp3ppp/2n1pn2/2pp4/3P1B2/2P1PN2/PP3PPP/RN1QKB1R w KQkq -	Nbd2	19	19	Nbd2
+r1bqk2r/pp3ppp/2nbpn2/2pp4/3P1B2/2P1PN2/PP1N1PPP/R2QKB1R w KQkq -	Bg3	18	18	Bg3
+r1bq1rk1/pp3ppp/2nbpn2/2pp4/3P4/2P1PNB1/PP1N1PPP/R2QKB1R w KQ -	Bd3	23	23	Bd3
+r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -	d4	18	10	Bb5
+r1bqkbnr/pppp1ppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq -	Nxd4	7	7	Nxd4
+r1bqkb1r/pppp1ppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq -	Nc3	8	10	Nxc6
+r1bqk2r/pppp1ppp/2n2n2/8/1b1NP3/2N5/PPP2PPP/R1BQKB1R w KQkq -	Nxc6	15	15	Nxc6
+r1bqk2r/p1pp1ppp/2p2n2/8/1b2P3/2N5/PPP2PPP/R1BQKB1R w KQkq -	Bd3	14	14	Bd3
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3	c5	-25	-28	e5
+rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -	d6	-31	-43	Nc6
+rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq d3	cxd4	-29	-29	cxd4
+rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq -	Nf6	-36	-36	Nf6
+rnbqkb1r/pp2pppp/3p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R b KQkq -	a6	-26	-26	a6
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3	e6	-25	-39	e5
+rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3	d5	-39	-39	d5
+rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq -	c5	-36	-36	c5
+rnbqkbnr/pp3ppp/4p3/2ppP3/3P4/2P5/PP3PPP/RNBQKBNR b KQkq -	Nc6	-28	-28	Nc6
+r1bqkbnr/pp3ppp/2n1p3/2ppP3/3P4/2P2N2/PP3PPP/RNBQKB1R b KQkq -	Qb6	-30	-43	Bd7
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3	c6	-25	-37	e5
+rnbqkbnr/pp1ppppp/2p5/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3	d5	-22	-22	d5
+rnbqkbnr/pp2pppp/2p5/3p4/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq -	dxe4	-44	-44	dxe4
+rnbqkbnr/pp2pppp/2p5/8/3PN3/8/PPP2PPP/R1BQKBNR b KQkq -	Bf5	-19	-21	Nf6
+rn1qkbnr/pp2pppp/2p5/5b2/3P4/6N1/PPP2PPP/R1BQKBNR b KQkq -	Bg6	-37	-37	Bg6
+rn1qkbnr/pp2pppp/2p3b1/8/3P4/5NN1/PPP2PPP/R1BQKB1R b KQkq -	Nd7	-36	-36	Nd7
+rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3	Nf6	-24	-24	Nf6
+rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3	g6	-25	-34	e6
+rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq -	Bg7	-38	-52	d5
+rnbqk2r/ppppppbp/5np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR b KQkq e3	d6	-52	-52	d6
+rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP3PPP/R1BQKB1R b KQkq -	O-O	-48	-48	O-O
+rnbq1rk1/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP2BPPP/R1BQK2R b KQ -	e5	-51	-51	e5
+rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3	d5	-24	-25	Nf6
+rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3	c6	-24	-25	e6
+rnbqkbnr/pp2pppp/2p5/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R b KQkq -	Nf6	-31	-31	Nf6
+rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq -	dxc4	-23	-44	e6
+rnbqkb1r/pp2pppp/2p2n2/8/P1pP4/2N2N2/1P2PPPP/R1BQKB1R b KQkq a3	Bf5	-31	-56	e6
+rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR b KQkq -	e5	72	72	e5
+rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3	Qh4#	9999	9999	Qh4#
+rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6	Qh5	30	-27	Nf3
+r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq -	Bc4	-24	-24	Bc4
+r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq -	Qxf7#	9999	9999	Qxf7#
+rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3	e5	-25	-25	e5
+rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq -	Nc6	33	33	Nc6
+r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq -	g6	26	26	g6
+r1bqkbnr/pppp1p1p/2n3p1/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq -	Nf6	37	37	Nf6
+rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -	Bc4	83	22	d4
+rn1qkbnr/ppp2ppp/3p4/4p3/2B1P1b1/5N2/PPPP1PPP/RNBQK2R w KQkq -	Nc3	102	54	h3
+rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq -	Nxe5	257	257	Nxe5
+rn1qkbnr/ppp2p1p/3p2p1/4N3/2B1P3/2N5/PPPP1PPP/R1BbK2R w KQkq -	Bxf7+	9998	9998	Bxf7+
+rn1q1bnr/ppp1kB1p/3p2p1/4N3/4P3/2N5/PPPP1PPP/R1BbK2R w KQ -	Nd5#	9999	9999	Nd5#
+rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -	d4	32	32	d4
+rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq d6	Nc3	28	38	e5
+rnbqkbnr/pp2pppp/2p5/8/3Pp3/2N5/PPP2PPP/R1BQKBNR w KQkq -	Nxe4	23	23	Nxe4
+r1bqkbnr/pp1npppp/2p5/8/3PN3/8/PPP2PPP/R1BQKBNR w KQkq -	Qe2	44	28	Bd3
+r1bqkb1r/pp1npppp/2p2n2/8/3PN3/8/PPP1QPPP/R1B1KBNR w KQkq -	Nd6#	9999	9999	Nd6#
+rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -	Nc6	-23	-23	Nc6
+r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq -	Nd4	-12	-140	Bc5
+r1bqkbnr/pppp1ppp/8/4N3/2BnP3/8/PPPP1PPP/RNBQK2R b KQkq -	Qg5	59	59	Qg5
+r1b1kbnr/pppp1Npp/8/6q1/2BnP3/8/PPPP1PPP/RNBQK2R b KQkq -	Qxg2	823	823	Qxg2
+r1b1kbnr/pppp1Npp/8/8/2BnP3/8/PPPP1PqP/RNBQKR2 b Qkq -	Qxe4+	902	902	Qxe4+
+r1b1kbnr/pppp1Npp/8/8/3nq3/8/PPPPBP1P/RNBQKR2 b Qkq -	Nf3#	9999	9999	Nf3#
+# A plan. position	move	then for each reply: reply, best score, score of the move
+r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQK2R b KQkq -	O-O	Rb8 58 50	Qe7 43 40	Kf8 187 187	Ke7 298 190	Rg8 245 170	Rf8 170 173	a6 25 22	a5 25 25	b6 176 92	d6 22 22	g6 153 144	g5 308 125	h6 34 19	h5 143 143	Nb8 282 181	Ne7 200 87	Ng8 211 152	Nh5 549 260	Bb6 20 20	Bd6 99 64	Be7 48 48	Bf8 183 74	O-O 22 22
+r1bqk2r/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 b kq -	d4	Rb8 70 52	Ra7 83 83	Bd7 46 46	Be6 49 34	Bf5 682 63	Bg4 53 17	Bh3 668 56	Bb7 53 53	Qd7 67 67	Kf8 231 158	Kd7 515 264	Rg8 222 222	Rf8 248 248	Bf8 427 91	g6 124 124	g5 262 140	h6 55 55	h5 95 95	a5 58 66	Na7 91 91	Nb8 43 43	Nb4 759 103	Na5 41 -7	d5 183 51	Nd7 65 65	Ng8 100 97	Nh5 132 101	Ng4 88 88	Nxe4 585 28	Nd5 833 77	b4 100 95	O-O 29 23
+r1bqk2r/p1pp1ppp/2p2n2/8/1b2P3/2NB4/PPP2PPP/R1BQK2R b KQkq -	O-O	Rb8 89 83	Bb7 291 117	Ba6 662 68	Qe7 42 42	Kf8 195 195	Ke7 368 232	Rg8 338 230	Rf8 292 226	a6 202 129	a5 118 118	d6 48 48	d5 12 -9	g6 142 115	g5 437 407	h6 207 76	h5 138 138	c5 411 166	Ng8 181 181	Nh5 734 234	Ng4 718 46	Nxe4 571 -24	Nd5 709 0	Ba5 169 80	Bc5 172 101	Bd6 137 94	Be7 143 66	Bf8 245 138	Ba3 713 289	O-O 6 6
+rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -	d5	e5 -1 -25	a3 -15 -15	a4 1 1	b3 13 13	b4 43 12	c3 -18 -18	c4 -25 -25	d3 -24 -27	d4 -22 -22	f3 -16 -16	f4 -10 -10	g3 7 7	g4 62 62	h3 -2 -2	h4 10 10	Na3 7 -1	Nc3 -25 -25	Qe2 2 2	Qf3 16 -6	Qg4 37 26	Qh5 59 44	Ke2 106 106	Be2 -27 -27	Bd3 10 10	Bc4 28 28	Bb5 685 61	Ba6 760 74	Ne2 1 1	Nf3 -23 -23	Nh3 55 55
+rn1qkb1r/pp2pppp/2p2n2/5b2/P1pP4/2N2N2/1P2PPPP/R1BQKB1R w KQkq -	e6	a5 0 0	Nb1 106 106	Na2 72 27	Ng1 216 75	b4 401 401	g3 43 -25	h3 47 -18	h4 73 48	Ra2 242 121	Ra3 165 165	Rb1 474 165	Bd2 22 -7	Be3 78 31	Qd2 46 41	Kd2 251 204	Rg1 124 114
+# Moves that a caption names.
+rnbqkbnr/ppp1pppp/8/8/2pP4/8/PP2PPPP/RNBQKBNR w KQkq -	e3	32	24	Nf3
+r1bqk2r/pp3ppp/2n1pn2/2pp4/3P4/2P1PNb1/PP1N1PPP/R2QKB1R w KQkq -	hxg3	22	22	hxg3
+r1bq1rk1/pp3ppp/2n1pn2/2pp4/3P4/2PBPNb1/PP1N1PPP/R2QK2R w KQ -	hxg3	40	40	hxg3
+rnbqkbnr/pp2pppp/2p5/3P4/3P4/8/PPP2PPP/RNBQKBNR b KQkq -	cxd5	-23	-23	cxd5
+rnbqkbnr/pp2pppp/2p5/3P4/2P5/8/PP1P1PPP/RNBQKBNR b KQkq -	cxd5	-20	-13	Nf6
+rnbqkbnr/pp2pppp/2p5/3P4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq -	cxd5	4	4	cxd5
+rnbqkbnr/pp2pppp/2p5/3P4/8/5N2/PPPP1PPP/RNBQKB1R b KQkq -	cxd5	-19	-19	cxd5
+r2qkbnr/pp1npppp/2p3b1/8/3P3P/5NN1/PPP2PP1/R1BQKB1R b KQkq h3	h6	-32	-32	h6
+r2qkbnr/pp1nppp1/2p3bp/7P/3P4/5NN1/PPP2PP1/R1BQKB1R b KQkq -	Bh7	-38	-38	Bh7
+rnbqkb1r/1p2pppp/p2p1n2/1N6/4P3/2N5/PPP2PPP/R1BQKB1R b KQkq -	axb5	583	583	axb5
+rnbqkb1r/1p2pppp/p2p1n2/1N6/3NP3/8/PPP2PPP/R1BQKB1R b KQkq -	axb5	606	606	axb5
+rnbqkb1r/1p2pppp/p2p1n2/1B6/3NP3/2N5/PPP2PPP/R1BQK2R b KQkq -	axb5	553	553	axb5
+r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq -	Nf6	26	-9999	g6
+rn1qkbnr/ppp2p1p/3p2p1/4N3/2B1P1b1/2N5/PPPP1PPP/R1BQK2R b KQkq -	dxe5	-258	-258	dxe5
+r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq -	Nxd4	140	140	Nxd4
+r1bqkbnr/pppp1ppp/8/4p3/2BNP3/8/PPPP1PPP/RNBQK2R b KQkq -	exd4	-140	-140	exd4
+r1b1kbnr/pppp1ppp/8/4N1q1/2BnP3/8/PPPP1PPP/RNBQK2R w KQkq -	Nxf7	-55	-807	O-O
+r1b1kbnr/pppp1ppp/8/4N1q1/2BnP3/8/PPPP1PPP/RNBQK2R w KQkq -	Bxf7+	-55	-67	O-O

@@ -67,7 +67,14 @@ for (const [name, start, ...accepted] of [
   ['pawn: the king helps, and the pawn moves on the last of the 50', '8/3kP3/5K2/8/8/8/8/8 w - - 97 90', 'f6f7'],
   ['pawn: the king steps aside or in front, the push is a draw', '4k2K/8/7P/8/8/8/8/8 w - - 0 1', 'h8g8', 'h8g7'],
   ['pawn: the king goes first, the push is a draw', '8/8/4k3/2K5/8/8/P7/8 w - - 0 1', 'c5c6', 'c5b6'],
+  ['pawn: the king goes first, the push is a draw', '6k1/8/8/3P4/8/4K3/8/8 w - - 0 1', 'e3d4'],
   ['pawn: the only drawing move', '8/8/8/8/8/K1k5/P7/8 b - - 0 1', 'c3c4'],
+  ['pawn: the only drawing move, no double step from a3', '8/8/8/8/8/P7/K1k5/8 b - - 0 1', 'c2c3'],
+  ['pawn: the only drawing move, in front of the pawn', '8/2k5/8/8/2K5/3P4/8/8 b - - 0 1', 'c7c6'],
+  ['pawn: the king stops a pawn on its last square', '8/3P4/1k6/8/8/8/8/K7 b - - 0 1', 'b6c7'],
+  ['pawn: the king takes the free pawn', '8/8/8/3P4/2k5/8/8/K7 b - - 0 1', 'c4d5'],
+  ['pawn: the only king move in time for a push', '8/8/5k2/K2P4/8/8/8/8 w - - 95 90', 'a5b6'],
+  ['pawn: the king holds until the 50 moves pass', '4k3/8/8/2KP4/8/8/8/8 b - - 92 90', 'e8d7'],
 ])
   for (const [fen, moves] of both(start, accepted)) {
     const { move } = ask(fen);
@@ -191,11 +198,13 @@ step = 1;
   ask(mating);
   assert(now - start > 250 && now - start <= 750, `lone king: ${now - start} ms`);
 }
-// With no time at all, the robot still takes the piece that hangs or makes the queen.
+// With no time at all, the robot still gives mate, takes the piece that hangs or makes the queen.
 step = 5000;
 for (const [start, move] of [
   ['r4rk1/pp3ppp/8/3n4/2q1P3/1P3N2/P4PPP/R2Q1RK1 w - - 0 1', 'b3c4'],
   ['r2nr1k1/1P3ppp/8/3n4/4P3/1P3N2/P4PPP/R2Q1RK1 w - - 0 1', 'b7a8q'],
+  // Mate in one comes before the free knight.
+  ['6k1/5ppp/8/8/8/2n5/1P3PPP/R5K1 w - - 0 1', 'a1a8'],
 ])
   for (const [fen, [best]] of both(start, [move])) assert.equal(ask(fen).move, best, fen);
 // An error in the search reaches the caller. It does not look like the end of the time.

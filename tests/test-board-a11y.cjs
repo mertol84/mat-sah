@@ -97,6 +97,7 @@ function start(hash, saved = {}) {
       during(() =>
         page.click({ target: { closest: () => ({ dataset: { a }, disabled: false }) } }),
       ),
+    level: (value) => during(() => find('#lv').onchange({ target: { value } })),
     focus: (byKeyboard) => {
       keyboard = byKeyboard;
       return during(() => bd().on.focus?.());
@@ -193,7 +194,7 @@ test('both sides of a robot game are read', async () => {
   assert.equal(m.color, 'b');
   assert.equal(count(said, `de pe ${m.from} pe ${m.to}`), 1);
   assert.match((await app.click('undo'))[0], /poziție/, 'taking a move back is read');
-  assert.deepEqual(await app.click('lv:1'), [], 'nothing moved, nothing is read');
+  assert.deepEqual(await app.level('1'), [], 'nothing moved, nothing is read');
 });
 
 test('a move taken back is read with the move that is now the last', async () => {

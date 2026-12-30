@@ -5,7 +5,7 @@ The student plays a normal game against the computer, with White or Black, on on
 ## Sub-features
 
 - `reply`: the robot answers each move.
-- `level`: `1` to `9`, then `Mare maestru`.
+- `level`: the list `Nivel` has `1` to `9`, then `Mare maestru`.
 - `hint`: `Sfat` names a piece, then `Arată mutarea` shows the move and the reason.
 - `undo`: `Înapoi` returns to the student's previous turn, also while the robot thinks.
 - `new-game`: `Joc nou: alb` or `Joc nou: negru`. With Black, the board is turned and the robot starts.
@@ -23,12 +23,12 @@ The student plays a normal game against the computer, with White or Black, on on
 Preconditions: new run, no saved game.
 
 - **Open:** `drive open joaca`. The message is "E rândul tău. Ce vrea robotul?" and White is at the bottom.
-- **Level:** `drive click 3`.
+- **Level:** `drive focus-board`, `drive key Tab`, `drive key ArrowDown 2` selects level 3. On a Mac the arrow keys open the list instead.
 - **Play:** `drive move e2e4` shows "Robotul se gândește...". `drive wait "E rândul tău"` then shows one black move after "1. e4".
 - **Hint:** `drive click Sfat`, `drive wait "Unde poate merge"`, `drive click "Arată mutarea"`. The message has a move and a reason, for example "d4 · Ocupă centrul tablei."
 - **Resume:** `drive reload` keeps the position and the moves. `drive click Acasă` shows "Ai una începută". `drive click "Joacă o partidă"` returns to the same position.
 - **Undo:** `drive click Înapoi`. The move list says "Mutările apar aici." and the pawn is on e2.
-- **Undo while the robot thinks:** `drive click "Mare maestru"`, `drive move e2e4`, and immediately `drive click Înapoi`. The board is in the start position and stays there.
+- **Undo while the robot thinks:** select `Mare maestru` with `ArrowDown 9`, `drive move e2e4`, and immediately `drive click Înapoi`. The board is in the start position and stays there.
 - **Play Black:** `drive click "Joc nou: negru"`, `drive wait "E rândul tău"`. The state says "Black at the bottom" and White has made one move.
 - **Copy:** `drive click "Copiază partida"`, `drive wait "Partida e copiată"`.
 - **Phone:** `drive size 390x844`, `drive move e7e5`, `drive shot phone`. The board fits the width and the menu is at the bottom. Restore with `drive size 1280x900`.

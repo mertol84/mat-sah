@@ -571,7 +571,7 @@ for (const sahOpt of [{ sound: 1 }, { board: 7 }, 5]) boot(undefined, { sahOpt }
   s.settle();
   assert.equal(s.game().length, 2);
   assert(s.context.board.can());
-  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">1<'));
+  assert.equal(s.elements['#lv'].value, 0);
 }
 
 // Partida salvată revine cu aceeași culoare și același nivel; sfârșitul se notează o dată.
@@ -582,7 +582,7 @@ const logged = (s) =>
   s.api.go('joaca');
   assert.equal(s.game().length, 3);
   assert.equal(s.context.shown.flip, true);
-  assert(s.elements['#lv'].innerHTML.includes('aria-pressed="true">8<'));
+  assert.equal(s.elements['#lv'].value, 7);
   s.play('d8h4');
   assert.equal(s.text(), 'Șah mat! Ai câștigat!');
   assert.equal(logged(s), 1);

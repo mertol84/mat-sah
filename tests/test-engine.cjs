@@ -231,8 +231,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     const name = id.match(/^\[data-a="(.*)"\]/)?.[1];
     if (name === 'tip' && elements['#hintBtn'].disabled) return null;
     if (name === 'retry' && elements['#retryBot'].hidden) return null;
-    const row = { lv: '#lv', promote: '#promotion' }[name?.split(':')[0]];
-    if (row && !elements[row].innerHTML.includes(`"${name}"`)) return null;
+    if (name?.startsWith('promote:') && !elements['#promotion'].innerHTML.includes(`"${name}"`)) return null;
     return (elements[id] ??= {
       dataset: { a: name },
       focus(options) {
@@ -494,8 +493,8 @@ for (const [fen, me, move] of [
 // Rendering keeps the keyboard focus on the same button, or gives it to the board.
 {
   const s = screen({ saved: position('8/P6k/8/8/8/8/8/K7 w - - 0 1') });
-  s.press('lv:1');
-  assert.equal(s.focus(), 'lv:1');
+  s.press('undo');
+  assert.equal(s.focus(), 'undo');
   assert(s.still(), 'the page does not scroll');
   s.press('tip');
   assert.equal(s.focus(), 'tip');

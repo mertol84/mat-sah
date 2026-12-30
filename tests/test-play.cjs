@@ -1247,8 +1247,7 @@ for (const list of LISTS)
     assert(s.message().startsWith(L.end) || L.end.startsWith(s.message()), L.id);
     if (list !== TACTICS) {
       const played = G.history().map((san, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + roman(san));
-      const checks = (text) => text.replace(/[+#]/g, '');
-      assert(checks(s.message()).endsWith(checks(` Toate mutările: ${played.join(' ')}`)), L.id);
+      assert(s.message().endsWith(` Toate mutările: ${played.join(' ')}`), `${L.id}: ${s.message()}`);
     }
     assert.equal(s.mood(), 'good');
     assert.equal(parseFloat(s.find('#pg').style.width), 100);

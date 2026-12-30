@@ -116,7 +116,7 @@ const PAWNS = [
     sub: 'Acum tu ești regele',
     idea: 'Regele alb e departe. Regele tău intră în pătratul pionului? Îl prinde. Mergi pe diagonală, e drumul scurt.',
     f: '8/8/8/8/3k3P/8/K7/8',
-    m: 'h5 Ke5 h6 Kf6 h7 Kg7 h8=Q Kxh8',
+    m: 'h5 Ke5 h6 Kf6 h7 Kg7 h8=Q+ Kxh8',
     t: [
       'Pătratul pionului de pe h5 începe la coloana e. Intră în el!',
       'Pionul a mers și pătratul e mai mic. Intră iar în el.',

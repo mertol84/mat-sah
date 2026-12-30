@@ -185,6 +185,7 @@ const w = boot(
     postMessage(q) {
       jobs.push(q);
     }
+    terminate() {}
   },
 );
 const answer = (q) => {
@@ -258,6 +259,7 @@ for (const mode of ['timeout', 'invalid', 'send', 'decode']) {
         request = data;
         if (mode === 'send') throw Error('offline');
       }
+      terminate() {}
     },
   );
   sim.api.go('joaca');
@@ -290,6 +292,7 @@ const sim = boot(
     postMessage(q) {
       delayed.push(q);
     }
+    terminate() {}
   },
 );
 sim.api.go('joaca');

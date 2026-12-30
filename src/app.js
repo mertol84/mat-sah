@@ -69,6 +69,13 @@
     }
     return n;
   };
+  // Din zilele notate, oricând au fost notate: ceasul se poate întoarce. `best` vine din salvări vechi.
+  const threeDays = () =>
+    state.activity.best >= 3 ||
+    Object.keys(state.activity)
+      .sort()
+      .map((d) => Date.parse(d) / 864e5)
+      .some((d, i, days) => days[i + 2] === d + 2);
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
     // O greșeală revine după 2 zile.
     reviewDates = () => ({ today: ago(0), cutoff: ago(2) }),
@@ -292,7 +299,7 @@
         B = [
           ['p', 'Prima problemă', ids.some((i) => R[i])],
           ['n', '10 din prima', ids.filter((i) => Progress.atFirst(R[i])).length >= 10],
-          ['b', '3 zile la rând', (state.activity.best || 0) >= 3 || streak() >= 3],
+          ['b', '3 zile la rând', threeDays()],
           ['r', 'Săptămâna 2 gata', D[1].d.every(done)],
           ['q', 'Toate lecțiile', lessons.every((x) => state.lessons[x.id])],
           ['k', 'Concurs fără greș', contest.p.every((p) => Progress.atFirst(R[p.id]))],
@@ -318,7 +325,6 @@
   const log = () => {
     const t = ago(0);
     state.activity[t] = (state.activity[t] || 0) + 1;
-    state.activity.best = Math.max(state.activity.best || 0, streak());
     store('sahLog', state.activity);
   };
   const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });

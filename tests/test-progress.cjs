@@ -3,7 +3,8 @@
 //    10 pentru fiecare lecție nouă. Reluările nu schimbă punctajul inițial.
 //    Un exercițiu are două șanse: a treia încercare, după o întrerupere, nu mai aduce puncte.
 // 2. Niveluri: Pion 0, Cal 150, Nebun 500, Turn 1200, Damă 2200, Rege 3600.
-// 3. Zile la rând: zilele consecutive cu activitate, până azi sau până ieri. Insigna rămâne câștigată.
+// 3. Zile la rând: zilele consecutive cu activitate, până azi sau până ieri.
+//    Insigna vine din zilele notate, în orice ordine, și rămâne câștigată.
 // 4. O greșeală revine la 2 zile după ultima greșeală sau ultimul indiciu. O rezolvare curată
 //    la termen scoate exercițiul din listă; înainte de termen îl lasă în listă, cu același termen.
 // 5. Ziua este cea locală, la terminarea exercițiului.
@@ -241,6 +242,7 @@ const streakOf = (days, today) => {
   while (days.has(n--)) count++;
   return count;
 };
+const threeInARow = (days) => [...days].some((d) => days.has(d + 1) && days.has(d + 2));
 const check = (app, model, where) => {
   const today = serial(day(app.clock.now)),
     rows = Object.values(model.attempts).map(expected),
@@ -277,12 +279,12 @@ const check = (app, model, where) => {
   for (const [badge, won] of [
     ['Prima problemă', rows.length > 0],
     ['10 din prima', count(2) >= 10],
-    ['3 zile la rând', Math.max(model.best, streak) >= 3],
+    ['3 zile la rând', threeInARow(model.days)],
   ])
     assert(progress.includes(`${badge}</b><br>${won ? 'O ai' : 'Încă nu'}`), `${where}: ${badge}`);
   assert(!/NaN|undefined|null|\[object/.test(home + progress), where);
 };
-const empty = () => ({ attempts: {}, open: {}, lessons: new Set(), days: new Set(), best: 0 });
+const empty = () => ({ attempts: {}, open: {}, lessons: new Set(), days: new Set() });
 const HOURS = [
   [0, 0, 0],
   [0, 0, 1],
@@ -303,11 +305,7 @@ test('the app follows the rules over random days, reloads and clock changes', ()
       app = boot({ clock: { now: at(...start, 12) } }),
       model = empty();
     const { clock, storage } = app;
-    const log = () => {
-      const today = serial(day(clock.now));
-      model.days.add(today);
-      model.best = Math.max(model.best, streakOf(model.days, today));
-    };
+    const log = () => model.days.add(serial(day(clock.now)));
     for (let n = 1; n <= 30; n++) {
       offset += r() < 0.1 ? -int(3) : r() < 0.2 ? 2 : int(2);
       clock.now = at(start[0], start[1], start[2] + offset, ...pick(HOURS));
@@ -397,7 +395,7 @@ test('each second around midnight and the clock changes belongs to its own day',
       app.session([id], { rev: 1 });
       app.do('give');
       assert.equal(app.saved('sahT1')[id].d, name);
-      assert.deepEqual(app.saved('sahLog'), { [name]: 1, best: 1 });
+      assert.deepEqual(app.saved('sahLog'), { [name]: 1 });
       app.clock.now = at(y, m, d + after + 1, 23, 59, 59);
       assert(app.screen('acasa').includes('Mai bine mâine'), name);
       app.clock.now += 1000;
@@ -876,6 +874,34 @@ test('each badge comes with its own condition', () => {
   assert(!won(all(week(1).slice(1), saved(2)), 'Săptămâna 2 gata'));
   assert(won(all(contest, saved(2)), 'Concurs fără greș'));
   assert(!won({ ...all(contest, saved(2)), [contest[0]]: saved(1) }, 'Concurs fără greș'));
+});
+
+test('the badge for 3 days stays, whatever the clock did', () => {
+  const won = (app) => app.screen('progres').includes('3 zile la rând</b><br>O ai'),
+    app = boot();
+  // Ziua 19 se notează ultima, cu ceasul dat înapoi.
+  for (const [date, want] of [
+    [20, false],
+    [21, false],
+    [19, true],
+  ]) {
+    app.clock.now = at(2026, 5, date, 12);
+    app.session([id], { rev: 1 });
+    app.do('give');
+    assert.equal(won(app), want, 'day ' + date);
+  }
+  app.clock.now = at(2026, 5, 25, 12);
+  assert(won(app), 'a few days later');
+  for (const [names, best, want] of [
+    // Peste schimbarea orei și peste capătul anului.
+    [['2026-03-28', '2026-03-29', '2026-03-30'], undefined, true],
+    [['2026-01-02', '2025-12-31', '2026-01-01'], undefined, true],
+    [['2026-01-01', '2026-01-02', '2026-01-04'], undefined, false],
+    // O salvare veche poate avea numai seria cea mai lungă.
+    [['2026-01-01'], 3, true],
+    [['2026-01-01'], 2, false],
+  ])
+    assert.equal(won(open({ sahLog: { ...all(names, 1), best } })), want, `${names} ${best}`);
 });
 
 test('the progress screen counts by kind and shows the last 14 days', () => {

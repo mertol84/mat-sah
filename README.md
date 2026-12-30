@@ -98,7 +98,7 @@ Progresul stă numai în browserul copilului, în `localStorage`. Nu schimba num
 | --- | --- |
 | `sahT1` | Rezultatele exercițiilor, cu punctajul primei încercări și data recapitulării |
 | `sahPending` | Greșelile și indiciile din exercițiile neterminate |
-| `sahLog` | Activitatea pe zile și cea mai lungă serie |
+| `sahLog` | Activitatea pe zile. Salvările vechi au și `best`, cea mai lungă serie |
 | `sahLec` | Lecțiile terminate |
 | `sahOpt` | Sunetul și culoarea tablei |
 | `sahJoc` | Partida salvată |

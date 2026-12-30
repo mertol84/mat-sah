@@ -878,6 +878,14 @@ test('a failed save is announced once and does not stop play', () => {
   assert.equal(app.added.length, 0);
 });
 
+// Anunțul e lipit de sus cât ține body. Cu body cât ecranul, el dispare pe un ecran lung derulat.
+test('the notice of a failed save stays on screen in a long page', () => {
+  const css = fs.readFileSync('styles.css', 'utf8');
+  assert.match(css, /\.nosave\{position:sticky;top:0;/);
+  for (const [, selector, rules] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    if (/(^|[\s,])(html|body)(?=[\s,]|$)/.test(selector)) assert.doesNotMatch(rules, /(^|;)height:/);
+});
+
 test('the parent screen announces its messages and keeps the pressed button', async () => {
   const app = boot();
   assert.match(app.screen('parinte'), /<p id="rep"[^>]* aria-live="polite"/);

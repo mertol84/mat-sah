@@ -1,16 +1,18 @@
 // Ecranul Joacă. Regulile partidei sunt în game.js, iar robotul în robot.js.
 const createPlay = ({ engineUrl, ...app }) => {
   const robot = new Robot(engineUrl);
-  return () => new PlayScreen(app, robot).open();
+  let screen;
+  const play = () => (screen = new PlayScreen(app, robot)).open();
+  // Altă filă a mutat: continuă partida de acolo.
+  play.sync = () => screen && !screen.left && screen.resume();
+  return play;
 };
 
 class PlayScreen {
   constructor(app, robot) {
     this.app = app;
     this.robot = robot;
-    this.game = new RobotGame(app.state.game);
     this.left = false;
-    this.clear();
   }
 
   // Uită sfatul, promovarea începută și mesajele.
@@ -35,9 +37,7 @@ class PlayScreen {
       can: () => !this.promotion && !this.robot.thinking && this.game.studentTurn,
       move: (from, to, dragged) => this.move(from, to, dragged),
     });
-    this.board.flip = this.game.me === 'b';
-    this.board.set(this.game.G, this.game.last);
-    this.reply();
+    this.resume();
     setActions({
       lv: (level) => {
         this.game.level = +level;
@@ -51,6 +51,16 @@ class PlayScreen {
       tip: () => this.help(),
       pgn: () => this.copy(),
     });
+  }
+
+  // Pune pe tablă partida salvată.
+  resume() {
+    this.stop();
+    this.clear();
+    this.game = new RobotGame(this.app.state.game);
+    this.board.flip = this.game.me === 'b';
+    this.board.set(this.game.G, this.game.last);
+    this.reply();
   }
 
   save() {

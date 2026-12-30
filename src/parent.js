@@ -97,7 +97,7 @@ class ParentScreen {
 
   // Șterge abia la a doua apăsare, în cel mult 4 secunde.
   wipe(button) {
-    const { $, state, store, wait } = this.app;
+    const { $, state, wait } = this.app;
     const arm = (sure) => {
       this.sure = sure;
       button.textContent = sure ? 'Sigur? Apasă din nou' : 'Șterge rezultatele';
@@ -107,11 +107,16 @@ class ParentScreen {
       wait(() => arm(false), 4000);
       return;
     }
-    for (const [key, name] of Object.entries(KEYS)) store(key, (state[name] = {}));
     try {
+      for (const key in KEYS) localStorage.setItem(key, '{}');
       localStorage.removeItem('mat2s1');
-    } catch (e) {}
+    } catch (e) {
+      // Mesajul de mai jos spune ce a rămas.
+    }
+    readResults();
     arm(false);
-    $('#rep').textContent = 'Rezultatele au fost șterse.';
+    $('#rep').textContent = Object.values(KEYS).some((name) => Object.keys(state[name]).length)
+      ? 'Nu am putut șterge toate rezultatele. Încearcă din nou.'
+      : 'Rezultatele au fost șterse.';
   }
 }

@@ -1,6 +1,7 @@
 // Regulile progresului, din README.md, ecranul „Pentru părinte” și textele aplicației:
 // 1. Puncte: 10 din prima, fără indiciu; 5 din a doua încercare sau cu indiciu; 0 dacă nu a reușit;
 //    10 pentru fiecare lecție nouă. Reluările nu schimbă punctajul inițial.
+//    Un exercițiu are două șanse: a treia încercare, după o întrerupere, nu mai aduce puncte.
 // 2. Niveluri: Pion 0, Cal 150, Nebun 500, Turn 1200, Damă 2200, Rege 3600.
 // 3. Zile la rând: zilele consecutive cu activitate, până azi sau până ieri. Insigna rămâne câștigată.
 // 4. O greșeală revine la 2 zile după ultima greșeală sau ultimul indiciu. O rezolvare curată
@@ -30,13 +31,20 @@ const scripts = [...fs.readFileSync('index.html', 'utf8').matchAll(/<script src=
 );
 const at = (...date) => new Date(...date).getTime();
 // O filă de browser cu ceas și localStorage controlate de test.
-const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage } = {}) => {
+// Filele din `tabs` primesc evenimentul `storage` la fiecare salvare a altei file.
+const boot = ({
+  storage = {},
+  clock = { now: at(2026, 5, 10, 12) },
+  localStorage,
+  tabs = [],
+} = {}) => {
   const elements = {},
     added = [],
     timers = [],
-    listeners = {};
+    listeners = {},
+    colours = {};
   const element = () => ({
-    style: { setProperty() {} },
+    style: { setProperty: (name, value) => (colours[name] = value) },
     classList: { toggle() {}, add() {} },
     attributes: {},
     setAttribute(k, v) {
@@ -67,7 +75,7 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
         return clock.now;
       }
     },
-    addEventListener: (type, f) => (listeners[type] = f),
+    addEventListener: (type, f) => (listeners[type] ??= []).push(f),
     document: {
       querySelector(s) {
         if (s !== '#m h1, #m h2') return (elements[s] ??= element());
@@ -83,8 +91,14 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
     location: { hash: '#lectii' },
     localStorage: localStorage ?? {
       getItem: (k) => storage[k] ?? null,
-      setItem: (k, v) => (storage[k] = v),
-      removeItem: (k) => delete storage[k],
+      setItem(k, v) {
+        storage[k] = v;
+        for (const tab of tabs) if (tab !== app) tab.storageEvent(k);
+      },
+      removeItem(k) {
+        delete storage[k];
+        for (const tab of tabs) if (tab !== app) tab.storageEvent(k);
+      },
     },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
@@ -92,16 +106,15 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
     setTimeout: (f) => timers.push(f),
     clearTimeout() {},
   });
-  for (const script of scripts) script.runInContext(context);
   const app = {
-    ...context.api,
     context,
     storage,
     clock,
     added,
     elements,
+    colours,
     flush: () => timers.splice(0).forEach((f) => f()),
-    storageEvent: (key) => listeners.storage?.({ key }),
+    storageEvent: (key) => listeners.storage.forEach((f) => f({ key })),
     saved: (k) => JSON.parse(storage[k]),
     do: (name, ...a) => context.api.actions()[name](...a),
     play(u) {
@@ -123,7 +136,9 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
       app.do('wipe', '', {});
     },
   };
-  return app;
+  for (const script of scripts) script.runInContext(context);
+  tabs.push(app);
+  return Object.assign(app, context.api);
 };
 const base = boot();
 const lessonIds = vm.runInContext(
@@ -167,7 +182,7 @@ const expected = (attempts) => {
   const sum = (f) => attempts.reduce((n, a) => n + Number(f(a)), 0);
   const [a] = attempts;
   return {
-    first: !a.ok ? 0 : a.errors || a.hints ? 1 : 2,
+    first: !a.ok || a.errors > 1 ? 0 : a.errors || a.hints ? 1 : 2,
     solved: attempts.some((x) => x.ok),
     mistake,
     errors: sum((x) => x.errors),
@@ -342,6 +357,28 @@ test('the app follows the rules over random days, reloads and clock changes', ()
       }
       check(app, model, where);
     }
+  }
+});
+
+test('leaving before the answer to the second mistake does not buy a paid third attempt', () => {
+  // Aici negrul răspunde după o pauză: atunci poate pleca elevul.
+  const p = m1.find((q) => Object.keys(q.x).length),
+    [u] = Object.keys(p.x);
+  for (const leave of ['the close button', 'a reload']) {
+    let app = boot();
+    app.session([p.id], { rev: 1 });
+    app.play(u);
+    app.do('retry');
+    // Fără flush: negrul încă nu a răspuns.
+    assert(app.context.board.move(u.slice(0, 2), u.slice(2, 4)));
+    if (leave === 'a reload') app = boot({ storage: app.storage });
+    else app.do('quit');
+    app.session([p.id], { rev: 1 });
+    app.play(p.m);
+    assert(app.elements['#msg'].textContent.startsWith('Bravo!'), leave);
+    assert(app.screen('acasa').includes('>0 din 150 '), leave);
+    assert(app.screen('acasa').includes('Mai bine poimâine'), leave);
+    assert(app.screen('progres').includes('<b>1</b>greșite'), leave);
   }
 });
 
@@ -525,28 +562,157 @@ test('deleting results during an open exercise', () => {
   for (const k of ['sahT1', 'sahPending', 'sahLog', 'sahLec']) assert.deepEqual(app.saved(k), {}, k);
 });
 
+test('deleting results tells the truth when the browser refuses', () => {
+  const storage = { sahT1: json({ [id]: { s: 2, t: 1, d: '2026-06-09' } }) };
+  const refuse = () => {
+    throw new Error('SecurityError');
+  };
+  const localStorage = { getItem: (k) => storage[k] ?? null, setItem: refuse, removeItem: refuse };
+  const app = boot({ localStorage });
+  app.wipe();
+  assert.equal(
+    app.elements['#rep'].textContent,
+    'Nu am putut șterge toate rezultatele. Încearcă din nou.',
+  );
+  assert(app.screen('acasa').includes('>10 din 150 '), 'the results are still there');
+  localStorage.setItem = (k, v) => (storage[k] = v);
+  localStorage.removeItem = (k) => delete storage[k];
+  app.wipe();
+  assert.equal(app.elements['#rep'].textContent, 'Rezultatele au fost șterse.');
+  assert(boot({ localStorage }).screen('acasa').includes('>0 din 150 '));
+});
+
 test('deleting results in another tab does not bring them back', () => {
   const storage = {},
-    first = boot({ storage });
+    tabs = [],
+    first = boot({ storage, tabs });
   first.session([m1[1].id], { rev: 1 });
   first.play(m1[1].m);
   first.session([id], { rev: 1 });
-  boot({ storage }).wipe();
-  for (const k of ['sahPending', 'sahT1', 'sahLog', 'sahLec']) first.storageEvent(k);
+  boot({ storage, tabs }).wipe();
   first.play(m1[0].m);
   assert.deepEqual(Object.keys(first.saved('sahT1')), [id]);
   assert(boot({ storage }).screen('acasa').includes('>10 din 150 '));
 });
 
+test('the end screen counts the points gained in this series', () => {
+  const storage = {},
+    tabs = [],
+    [a, b, c] = m1;
+  const [app, other] = [boot({ storage, tabs }), boot({ storage, tabs })],
+    end = () => {
+      app.do('next');
+      return app.elements['#m'].textContent;
+    };
+  app.session([a.id, b.id, c.id], {});
+  app.play(a.m);
+  app.do('quit');
+  // O zi reluată numără și ce era deja făcut în serie.
+  app.session([a.id, b.id, c.id], {});
+  app.play(b.m);
+  app.do('next');
+  app.do('hint');
+  app.play(c.m);
+  assert.match(end(), /3din prima.*\+25de puncte/);
+  // Reluarea nu aduce puncte. Ștergerea din altă filă nu le scade.
+  app.session([a.id, b.id], { rev: 1 });
+  app.play(a.m);
+  other.wipe();
+  app.do('next');
+  app.play(b.m);
+  assert.match(end(), /\+10puncte/);
+  assert(app.screen('acasa').includes('>10 din 150 '));
+});
+
 test('two open tabs keep the results of both', () => {
   const storage = {},
-    tabs = [boot({ storage }), boot({ storage })];
+    tabs = [];
+  for (const _ of 'ab') boot({ storage, tabs });
   tabs.forEach((tab, i) => tab.session([m1[i].id], { rev: 1 }));
-  tabs.forEach((tab, i) => {
-    tab.play(m1[i].m);
-    for (const k in storage) tabs[1 - i].storageEvent(k);
-  });
+  tabs.forEach((tab, i) => tab.play(m1[i].m));
   assert(boot({ storage }).screen('acasa').includes('>20 din 150 '));
+});
+
+test('two open tabs keep the settings of both', () => {
+  const storage = {},
+    tabs = [];
+  for (const _ of 'ab') boot({ storage, tabs }).go('parinte');
+  tabs[0].do('snd', undefined, tabs[0].context.document.createElement('button'));
+  tabs[1].do('brd', '1');
+  for (const tab of [...tabs, boot({ storage })]) {
+    const screen = tab.screen('parinte');
+    assert(screen.includes('Sunet oprit'));
+    assert(screen.includes('data-a="brd:1" aria-pressed="true"'));
+    assert.equal(tab.colours['--dk'], '#b58863');
+  }
+});
+
+test('two open tabs continue the same robot game', () => {
+  const storage = { sahJoc: JSON.stringify({ pgn: '1. e4 e5', me: 'w', lv: 0 }) },
+    tabs = [];
+  for (const _ of 'ab') boot({ storage, tabs }).go('joaca');
+  const [first, second] = tabs;
+  // Fără flush: robotul încă nu a răspuns.
+  assert(first.context.board.move('g1', 'f3'));
+  assert.match(second.elements['#mv'].textContent, /Cf3/, 'the other tab shows the move');
+  assert(!second.context.board.move('d2', 'd4'), 'the robot is to move there too');
+  second.do('lv', '1');
+  const { pgn, lv } = first.saved('sahJoc');
+  assert.match(pgn, /1\. e4 e5 2\. Nf3$/);
+  assert.equal(lv, 1);
+  second.go('acasa');
+  first.do('new', 'b');
+  assert.equal(second.context.document.title, 'Acasă – Antrenament de șah');
+  // Robotul albului mută doar în fila în care partida e deschisă.
+  for (let i = 0; i < 300; i++) second.flush();
+  assert.equal(first.saved('sahJoc').pgn, '');
+  second.go('joaca');
+  second.do('lv', '2');
+  assert.deepEqual([second.saved('sahJoc').me, second.saved('sahJoc').pgn], ['b', '']);
+});
+
+test('two open tabs count the chances of an exercise together', () => {
+  for (const [action, points] of [
+    [(tab) => tab.play(wrongMove(m1[0])), 5],
+    [(tab) => tab.do('hint'), 5],
+  ]) {
+    const storage = {},
+      tabs = [];
+    for (const _ of 'ab') boot({ storage, tabs }).session([id], { rev: 1 });
+    action(tabs[1]);
+    tabs[0].play(m1[0].m);
+    assert(tabs[0].elements['#msg'].textContent.startsWith('Bravo!'));
+    assert(tabs[0].screen('acasa').includes(`>${points} din 150 `));
+    assert.deepEqual(tabs[0].saved('sahPending'), {});
+  }
+});
+
+test('a mistake made before the results are deleted in another tab still counts', () => {
+  const storage = {},
+    tabs = [],
+    app = boot({ storage, tabs });
+  app.session([id], { rev: 1 });
+  app.play(wrongMove(m1[0]));
+  boot({ storage, tabs }).wipe();
+  app.do('retry');
+  app.play(m1[0].m);
+  assert(app.screen('acasa').includes('>5 din 150 '));
+});
+
+test('storage cleared in another tab clears this one', () => {
+  const app = boot();
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  for (const k in app.storage) delete app.storage[k];
+  app.storageEvent(null);
+  assert(app.screen('acasa').includes('>0 din 150 '));
+  app.storage.sahJoc = json({ pgn: '1. e4 e5', me: 'w', lv: 0 });
+  app.storageEvent('sahJoc');
+  app.go('joaca');
+  assert.match(app.elements['#mv'].textContent, /e4/);
+  delete app.storage.sahJoc;
+  app.storageEvent(null);
+  assert.doesNotMatch(app.elements['#mv'].textContent, /e4/);
 });
 
 test('a failed save is announced once and does not stop play', () => {
@@ -663,4 +829,209 @@ test('the report copied after leaving the parent screen raises no error', async 
   document.querySelector = (s) => (s === '#rep' ? null : find(s));
   copied();
   await copy;
+});
+
+// Ce văd copilul și părintele din rezultatele salvate.
+const { TACTICS, OPENINGS, WEEKS } = vm.runInContext('({ TACTICS, OPENINGS, WEEKS })', base.context);
+const TODAY = '2026-06-10';
+const saved = (first, more) => ({
+  first,
+  s: first,
+  t: 10,
+  d: TODAY,
+  review: first < 2,
+  errors: 0,
+  hints: 0,
+  reveals: 0,
+  solves: 1,
+  seconds: 10,
+  partial: false,
+  ...more,
+});
+const all = (ids, result) => Object.fromEntries(ids.map((x) => [x, result]));
+const open = (storage) =>
+  boot({ storage: Object.fromEntries(Object.entries(storage).map(([k, v]) => [k, json(v)])) });
+const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+test('each level starts at its own number of points', () => {
+  const ids = Object.keys(base.P);
+  LEVELS.slice(1).forEach(([name, from], i) => {
+    const level = (n) => open({ sahT1: all(ids.slice(0, n), saved(2)) }).screen('progres');
+    assert(level(from / 10).includes(`Nivel: ${name}<`), name);
+    assert(level(from / 10 - 1).includes(`Nivel: ${LEVELS[i][0]}<`), 'before ' + name);
+  });
+});
+
+test('each badge comes with its own condition', () => {
+  const contest = WEEKS[1].d[4].p.map((p) => p.id),
+    week = (w) => WEEKS[w].d.flatMap((d) => d.p.map((p) => p.id)),
+    ten = m1.slice(0, 10).map((p) => p.id),
+    won = (sahT1, name) => open({ sahT1 }).screen('progres').includes(`${name}</b><br>O ai`);
+  assert(won(all(ten, saved(2)), '10 din prima'));
+  assert(!won(all(ten.slice(1), saved(2)), '10 din prima'));
+  assert(!won({ ...all(ten, saved(2)), [ten[0]]: saved(1) }, '10 din prima'));
+  // Săptămâna e gata și cu greșeli. Concursul fără greș, nu.
+  assert(won(all(week(1), saved(0)), 'Săptămâna 2 gata'));
+  assert(!won(all(week(0), saved(2)), 'Săptămâna 2 gata'));
+  assert(!won(all(week(1).slice(1), saved(2)), 'Săptămâna 2 gata'));
+  assert(won(all(contest, saved(2)), 'Concurs fără greș'));
+  assert(!won({ ...all(contest, saved(2)), [contest[0]]: saved(1) }, 'Concurs fără greș'));
+});
+
+test('the progress screen counts by kind and shows the last 14 days', () => {
+  const [a, b, c] = m1.map((p) => p.id),
+    tactic = Object.values(base.P).find((p) => p.k === 't').id;
+  const app = open({
+    sahT1: { [a]: saved(2), [b]: saved(2), [c]: saved(1), [tactic]: saved(0) },
+    // 28 mai e a 14-a zi înapoi, cu tot cu azi. 27 mai nu mai apare.
+    sahLog: { [TODAY]: 3, '2026-06-08': 1, '2026-05-28': 2, '2026-05-27': 5 },
+  });
+  const screen = app.screen('progres');
+  const kinds = 'Mat în 1 2 din 3 Mat în 2 încă nimic Mat în 3 încă nimic Tactică 0 din 1';
+  assert(text(screen).includes(kinds));
+  const days = [...screen.matchAll(/<i class="(on|)" title="(\S+): (\d+)">/g)].map((m) => m.slice(1));
+  assert.equal(days.length, 14);
+  assert.deepEqual(days[0], ['on', '2026-05-28', '2']);
+  assert.deepEqual(days[13], ['on', TODAY, '3']);
+  assert.deepEqual(
+    days.filter(([on]) => on).map(([, name]) => name),
+    ['2026-05-28', '2026-06-08', TODAY],
+  );
+  assert(screen.includes('Azi: 3 lucruri făcute'));
+  // Acasă, ultimul punct din șapte e azi.
+  const [, dots] = app.screen('acasa').match(/la rând<\/b><span aria-hidden="true">(.*?)<\/span>/);
+  assert.equal(dots, ['', '', '', '', 'on', '', 'on'].map((c) => `<i class="${c}"></i>`).join(''));
+});
+
+test('a missed exercise counts as done in its day, but not in its lesson', () => {
+  const [first] = WEEKS[0].d,
+    lesson = TACTICS[0];
+  const app = open({
+    sahT1: { [first.p[0].id]: saved(0), [lesson.ex[0]]: saved(0), [lesson.ex[1]]: saved(1) },
+  });
+  const home = text(app.screen('acasa'));
+  assert(home.includes('Ai făcut 1 din 7'));
+  assert(home.includes(`Ziua 1 ${first.n} 1 din 7`));
+  assert(text(app.screen('lectii')).includes(`1 din ${lesson.ex.length} făcute`));
+});
+
+test('a finished lesson opens again at its first unsolved exercise', () => {
+  const { id: lesson, ex } = TACTICS[0],
+    sahT1 = { ...all(ex, saved(1)), [ex[2]]: saved(0) },
+    app = open({ sahT1 });
+  app.session(ex, { lesson });
+  assert.equal(app.elements['#pn'].textContent, `3 din ${ex.length}`);
+});
+
+test('the review opens only the exercises that are due', () => {
+  const [a, b] = m1,
+    app = open({ sahT1: { [a.id]: saved(0), [b.id]: saved(0, { d: '2026-06-08' }) } });
+  assert(app.screen('acasa').includes('1 problemă de refăcut'));
+  app.do('rev');
+  assert.equal(app.elements['#pn'].textContent, '1 din 1');
+  app.play(b.m);
+  assert(app.elements['#msg'].textContent.startsWith('Bravo!'));
+});
+
+test('the end screen tells a first try from a repeated one', () => {
+  const [a, b] = m1,
+    app = boot(),
+    series = (give) => {
+      app.session([a.id, b.id], { rev: 1 });
+      give ? app.do('give') : app.play(a.m);
+      app.do('next');
+      app.play(b.m);
+      app.do('next');
+      return text(app.elements['#m'].innerHTML);
+    };
+  assert.match(series(true), /1\/2 din prima \+10 puncte .*Mai ai de făcut la „Refă greșelile”\./);
+  app.clock.now = at(2026, 5, 12, 12);
+  assert.match(series(false), /0\/2 din prima \+0 puncte .*Acum ia o pauză\. Pe mâine!/);
+});
+
+test('an exercise left open for an hour counts 15 minutes', async () => {
+  const app = boot();
+  app.session([id], { rev: 1 });
+  app.clock.now += 3600e3;
+  app.play(m1[0].m);
+  assert((await app.report()).includes('1 din prima 900s'));
+});
+
+test('the copied report matches the saved results', async () => {
+  const lesson = TACTICS[0],
+    [w1, w2, w3, w4, w5] = WEEKS[0].d[0].p.map((p) => p.id),
+    [e1, e2, e3, e4] = lesson.ex;
+  const app = open({
+    sahT1: {
+      [w1]: saved(2),
+      [w2]: saved(1, { t: 20 }),
+      // Ratată prima dată, apoi rezolvată.
+      [w3]: saved(0, { s: 1, t: 30 }),
+      [e1]: saved(2),
+      // Salvare veche, fără numărul de rezolvări.
+      [e2]: { s: 2, t: 50, d: '2026-06-01' },
+      [e3]: saved(0, { s: 1, errors: 2, hints: 1, reveals: 1, seconds: 30 }),
+    },
+    mat2s1: { [w4]: 1, [w1]: 1 },
+    sahPending: { [w5]: { errors: 1, hints: 2 }, [e4]: { errors: 1, hints: 3 } },
+    sahLec: { [lesson.id]: TODAY, [OPENINGS[0].id]: TODAY },
+  });
+  const report = await app.report();
+  for (const part of [
+    'Ziua 1: 1 din prima 10s, 2 a doua/indiciu 20s, 3 ratată 30s, 4 rezolvată (versiunea veche), ' +
+      '5 nefăcută (în curs: greșeli 1 · indicii 2), 6 nefăcută',
+    `\nLecții: ${lesson.n}\nRege și pion: niciuna\nMat regelui singur: niciunul\nDeschideri: ${OPENINGS[0].n}\n`,
+    [
+      `${lesson.n} — 3/${lesson.ex.length} rezolvate`,
+      'Din prima 2/3 (67%)',
+      'Greșeli 2 · Indicii 1 · Soluții cerute 1',
+      'Timp mediu pe rezolvare 30 s · De reluat 1',
+      'Exerciții în curs 1 · Greșeli 1 · Indicii 3',
+      'Istoricul vechi nu include toate greșelile și indiciile.',
+    ].join('\n'),
+  ])
+    assert(report.includes(part), `${part}\n---\n${report}`);
+});
+
+test('the first version of the app keeps its points until the results are deleted', () => {
+  const [a, b] = m1.map((p) => p.id),
+    app = open({ sahT1: { [a]: saved(2) }, mat2s1: { [a]: 1, [b]: 1 } });
+  assert(app.screen('acasa').includes('>15 din 150 '));
+  app.storageEvent('sahOpt');
+  assert(app.screen('acasa').includes('>15 din 150 '), 'after another tab saved');
+  app.wipe();
+  assert(boot({ storage: app.storage }).screen('acasa').includes('>0 din 150 '));
+});
+
+test('a broken value from another tab or an old save does not stay', () => {
+  const app = open({ sahT1: { [id]: saved(2, { review: 'x' }) } });
+  assert(app.screen('acasa').includes('Nimic de refăcut'));
+  app.storage.sahT1 = json({ [id]: null, [m1[1].id]: saved(2) });
+  app.storageEvent('sahT1');
+  assert(app.screen('acasa').includes('>10 din 150 '));
+});
+
+test('the second press deletes only within 4 seconds', () => {
+  const app = open({ sahT1: { [id]: saved(2) } }),
+    button = {};
+  app.go('parinte');
+  app.do('wipe', '', button);
+  assert.equal(button.textContent, 'Sigur? Apasă din nou');
+  // flush: cele 4 secunde au trecut.
+  app.flush();
+  assert.equal(button.textContent, 'Șterge rezultatele');
+  app.do('wipe', '', button);
+  assert(app.screen('acasa').includes('>10 din 150 '));
+});
+
+test('the parent screen explains the points and the review as they are', () => {
+  const screen = text(boot().screen('parinte'));
+  for (const rule of [
+    '10 pentru o problemă rezolvată din prima, fără indiciu.',
+    '5 din a doua încercare sau cu indiciu.',
+    'Reluările nu schimbă punctajul inițial.',
+    '10 pentru fiecare lecție nouă.',
+    'Greșelile revin după 2 zile.',
+  ])
+    assert(screen.includes(rule), rule);
 });

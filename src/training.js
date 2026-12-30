@@ -17,7 +17,7 @@ class TrainingSession {
     if (this.index < 0 && info.lesson) this.index = list.findIndex((id) => !results[id].s);
     if (this.index < 0) this.index = 0;
     const before = Object.keys(this.scores).map((id) => results[id]);
-    this.startPoints = app.xp() - before.reduce((sum, r) => sum + Progress.points(r), 0);
+    this.points = before.reduce((sum, r) => sum + Progress.points(r), 0);
     this.startTime = Date.now() - 1000 * before.reduce((sum, r) => sum + (r.t || 0), 0);
   }
 
@@ -60,18 +60,18 @@ class TrainingSession {
   open() {
     const { $, P, state, fen, where } = this.app,
       exercise = (this.exercise = P[this.list[this.index]]),
-      notes = state.unfinished[exercise.id];
+      notes = { errors: 0, hints: 0, ...state.unfinished[exercise.id] };
     this.G = new Chess(fen(exercise.f));
     this.S = {
       path: [],
       st: 0,
       // Greșelile notate înainte de întrerupere au folosit deja șanse. Una rămâne mereu.
-      left: Math.max(1, 2 - (notes?.errors || 0)),
+      left: Math.max(1, 2 - notes.errors),
       hint: 0,
       lock: 0,
       end: 0,
       t: Date.now(),
-      notes: notes || { errors: 0, hints: 0 },
+      notes,
     };
     this.note(
       this.index == 0
@@ -232,11 +232,17 @@ class TrainingSession {
 
   // Sfârșitul exercițiului
 
+  // Greșelile și indiciile de până acum, și din altă filă.
+  notes() {
+    return { ...this.S.notes, ...this.app.state.unfinished[this.exercise.id] };
+  }
+
   // Un exercițiu întrerupt păstrează greșelile și indiciile.
   remember(type) {
-    const { state, store } = this.app;
-    this.S.notes[type]++;
-    state.unfinished[this.exercise.id] = this.S.notes;
+    const { state, store } = this.app,
+      notes = this.notes();
+    notes[type]++;
+    state.unfinished[this.exercise.id] = this.S.notes = notes;
     store('sahPending', state.unfinished);
   }
 
@@ -257,7 +263,7 @@ class TrainingSession {
   solved() {
     const { S, exercise } = this,
       { state, fen, mv, ro } = this.app,
-      { errors, hints } = S.notes,
+      { errors, hints } = this.notes(),
       first = !state.results[exercise.id] && !hints && !errors;
     this.finish(
       true,
@@ -291,10 +297,11 @@ class TrainingSession {
       ok,
       revealed,
       seconds: Math.min(900, Math.round((Date.now() - S.t) / 1000)),
-      ...S.notes,
+      ...this.notes(),
       ...reviewDates(),
     });
     state.results[id] = result;
+    this.points += Progress.points(result) - (old ? Progress.points(old) : 0);
     delete state.unfinished[id];
     store('sahT1', state.results);
     store('sahPending', state.unfinished);
@@ -372,13 +379,13 @@ class TrainingSession {
 
   // Ecranul de la sfârșitul seriei
   showEnd() {
-    const { state, xp, nr, pc, view, snd, setActions, practiceSets } = this.app,
+    const { state, nr, pc, view, snd, setActions, practiceSets } = this.app,
       { lesson } = this.info,
       scores = Object.values(this.scores),
       n = scores.length,
       clean = scores.filter((s) => s == 2).length,
       review = Object.keys(this.scores).some((id) => Progress.pending(state.results[id])),
-      points = nr(xp() - this.startPoints, 'punct', 'puncte'),
+      points = nr(this.points, 'punct', 'puncte'),
       minutes = Math.max(1, Math.round((Date.now() - this.startTime) / 60000)),
       stat = (text) => `<p><b>${text.replace(' ', '</b>')}</p>`;
     view(

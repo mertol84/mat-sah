@@ -141,7 +141,6 @@ function tactic(i, p, m, t, h) {
   const a = play(g, m);
   if (!a || !g.in_check()) return;
   const replies = moves(g);
-  if (!replies.length) return;
   for (const r of replies) {
     if (r.captured) return;
     play(g, u(r));

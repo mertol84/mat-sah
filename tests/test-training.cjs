@@ -119,7 +119,7 @@ function solve(page, p) {
   const mate = g.moves({ verbose: true }).find((m) => m.san.endsWith('#'));
   page.move(mate.from + mate.to);
 }
-const wrong = (p) => Object.entries(p.x).find(([, x]) => x[0] && x[1] === 0)[0];
+const wrong = (p) => Object.keys(p.x)[0];
 const stats = (page) =>
   [...page.html('#m').matchAll(/<p><b>([^<]*)<\/b>([^<]*)<\/p>/g)].map(([, a, b]) => a + ' ' + b);
 const minute = 60000;

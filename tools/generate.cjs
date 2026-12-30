@@ -563,7 +563,7 @@ generate(7, () => {
     let a = g.board().flat();
     const pos = (t) => a.findIndex((q) => q && q.type === t && q.color === 'w') ^ 56;
     let r = moves(g).find((q) => q.captured || !win[key(pos('p'), pos('k'), all.indexOf(q.to), 0)]);
-    if (r) x[m] = [u(r), 0];
+    if (r) x[m] = u(r);
   }
   const pawn =
     all[
@@ -605,32 +605,6 @@ for (const [id, pawn] of [
   p.f = g.fen().split(' ')[0];
   Object.assign(p, winningLines(p.f, p.l[2].slice(2), p.l));
 }
-// Moves that force mate or win a piece, but skip the task (code 3).
-// tests/verify-exercises.cjs searches for them and fails when this list misses one or has one too many.
-for (const [id, list] of Object.entries({
-  'furculita-v2-35': 'a3e7 a3c1',
-  'furculita-v2-39': 'e3h6 e4b7',
-  'furculita-v2-43': 'g1b6',
-  'legare-v2-15': 'a4a5',
-  'legare-v2-17': 'g2g3 g2g4 g2g1',
-  'legare-v2-21': 'a3a4 b2a1 b2c3 b2d4 e2e4 g3f2 g3f3 g3g2 g3h2 g3h3',
-  'legare-v2-26': 'c2b1 c2d3 c2e4 c2f5 c3c4 d7c6 d7c7 d7c8 d7d6 d7d8 d7e6 d7e7 d7e8',
-  'legare-v2-33': 'c3c4 d2b1 d2b3 d2c4 d2f1 e3d3 e3e2 e3f2 g2c6 g2d5 g2e4 g2f3 g2h1',
-  'legare-v2-34': 'b4a3 b4a4 b4b3 c3a1 c3b2 c3d4 c3e5 f1a6 f1b5 f1c4 f1d3 f1e2 f1g2 h3h4',
-  'legare-v2-40': 'b1a3 b1c3 b1d2 b3a2 b3c4 b3d5 g3f2 g3f3 g3f4 g3g2 g3g4 g3h2 g3h3 g3h4',
-  'legare-v2-42':
-    'a2a3 a2a4 b1a1 b1b2 b1c1 c2c4 f2d4 f2e3 f2g1 h3c8 h3d7 h3e6 h3f1 h3f5 h3g2 h3g4',
-  'legare-v2-48': 'a2b3 a2c4 a2d5 a2e6 b2a1 b2a3 b2b1 b2c1 b2c2 b2c3 d3d4 h1f2 h1g3 h2h3 h2h4',
-  'descoperit-v2-30': 'c4d4',
-  'frigare-v2-32': 'e8e3',
-  'frigare-v2-45':
-    'b6a7 b6b5 b6b7 b6c7 d2a5 d2b4 d2c3 d2e1 d2e3 d2g5 e2e4 e6d5 e6d7 e6e3 e6e4 e6e5 e6e7 e6f7 e6g6 e6g8 f2f3 f2f4',
-  'frigare-v2-46': 'c2d3 d7c6 d7c7',
-  'frigare-v2-50': 'c8h3',
-}))
-  bank.find((p) => p.id === id).x = Object.fromEntries(
-    list.split(' ').map((m) => [m, ['', 3]]),
-  );
 // The generated hint leads to one move. These exercises accept others too, so the hint
 // must hold for each of them (tests/verify-exercises.cjs plays them all).
 for (const [n, text] of [

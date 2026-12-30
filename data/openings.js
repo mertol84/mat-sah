@@ -75,7 +75,7 @@ const OPENINGS = [
       'Nebunul dă înapoi. Dacă negrul îl ia, iei cu pionul h.',
       'Nebunul vede rocada neagră.',
     ],
-    end: 'Caii și nebunii au ieșit. Dacă negrul nu atacă nimic nou, faci rocada mică.',
+    end: 'Caii și nebunii au ieșit. Drumul pentru rocada mică e liber.',
   },
   {
     id: 'scotiana',

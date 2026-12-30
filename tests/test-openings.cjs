@@ -282,8 +282,7 @@ const FACTS = {
       [now, end].every((g) => score(play(g, 'Bxg3'), 'hxg3').loss < 50),
     'Bd3: Nebunul vede rocada neagră.': ({ now }) => castled(now, 'b') && attacks(now, 'd3', 'h7'),
     'end: Caii și nebunii au ieșit.': ({ end }) => out(end, 'wn') === 2 && out(end, 'wb') === 2,
-    'end: Dacă negrul nu atacă nimic nou, faci rocada mică.': ({ end }) =>
-      holds(end, 'O-O', quiet(end)),
+    'end: Drumul pentru rocada mică e liber.': ({ end }) => can(end, 'w', 'O-O'),
   },
   scotiana: {
     'sub: Deschizi centrul repede': ({ line }) => line[4] === 'd4' && line[5] === 'exd4',

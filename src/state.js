@@ -20,14 +20,7 @@ const load = (k, d) => {
       setTimeout(() => (warned.textContent = 'Nu pot salva progresul, spune unui părinte.'), 200);
     }
   };
-const state = {
-  results: load('sahT1', {}),
-  activity: load('sahLog', {}),
-  lessons: load('sahLec', {}),
-  options: { sound: 1, board: 0, ...load('sahOpt', {}) },
-  game: load('sahJoc', null),
-  unfinished: load('sahPending', {}),
-};
+const state = {};
 // Drop each broken value alone, so the good part of a save still counts.
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 const clean = () => {
@@ -51,20 +44,23 @@ const clean = () => {
   }
   for (const k in state.activity) if (!count(state.activity[k])) delete state.activity[k];
 };
-clean();
-// Another tab saved or deleted. Refill the same objects, because an open exercise holds them.
 const KEYS = { sahPending: 'unfinished', sahT1: 'results', sahLog: 'activity', sahLec: 'lessons' };
-addEventListener('storage', ({ key }) => {
-  const own = state[KEYS[key]];
-  if (!own) return;
-  for (const k in own) delete own[k];
-  Object.assign(own, load(key, {}));
+const readResults = () => {
+  for (const key in KEYS) state[KEYS[key]] = load(key, {});
   clean();
-});
-// Drop a saved game that the Play screen cannot continue.
-if (state.game && !state.game.over) {
-  const g = new Chess(),
-    { pgn } = state.game;
-  const loads = typeof pgn == 'string' && (g.load_pgn(pgn) || g.history().length);
-  Object.assign(state.game, { pgn: loads ? pgn : '', over: g.game_over() });
-}
+  // Exercises solved in the first version of the app.
+  for (const id in load('mat2s1', {})) state.results[id] ??= { s: 1, o: 1 };
+};
+const readAll = () => {
+  readResults();
+  state.options = { sound: 1, board: 0, ...load('sahOpt', {}) };
+  const game = (state.game = load('sahJoc', null));
+  if (!game || game.over) return;
+  // Drop a saved game that the Play screen cannot continue.
+  const g = new Chess();
+  const loads = typeof game.pgn == 'string' && (g.load_pgn(game.pgn) || g.history().length);
+  Object.assign(game, { pgn: loads ? game.pgn : '', over: g.game_over() });
+};
+readAll();
+// Another tab saved or deleted. Each save writes a whole object, so this tab must not keep an old one.
+addEventListener('storage', readAll);

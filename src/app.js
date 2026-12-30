@@ -35,10 +35,6 @@
       }),
     ),
   );
-  {
-    const o = load('mat2s1', {});
-    for (const i in o) if (P[i] && !state.results[i]) state.results[i] = { s: 1, o: 1 };
-  }
   const ids = Object.keys(P),
     pc = (n, c = 'w') =>
       `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${c + n}"/></svg>`;
@@ -403,6 +399,10 @@
       cancelBot = stop;
     },
     setActions,
+  });
+  addEventListener('storage', ({ key }) => {
+    theme();
+    if (key === 'sahJoc' || key === null) play.sync();
   });
   go(location.hash.slice(1) || 'acasa');
 }

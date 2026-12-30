@@ -31,13 +31,20 @@ const scripts = [...fs.readFileSync('index.html', 'utf8').matchAll(/<script src=
 );
 const at = (...date) => new Date(...date).getTime();
 // O filă de browser cu ceas și localStorage controlate de test.
-const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage } = {}) => {
+// Filele din `tabs` primesc evenimentul `storage` la fiecare salvare a altei file.
+const boot = ({
+  storage = {},
+  clock = { now: at(2026, 5, 10, 12) },
+  localStorage,
+  tabs = [],
+} = {}) => {
   const elements = {},
     added = [],
     timers = [],
-    listeners = {};
+    listeners = {},
+    colours = {};
   const element = () => ({
-    style: { setProperty() {} },
+    style: { setProperty: (name, value) => (colours[name] = value) },
     classList: { toggle() {}, add() {} },
     attributes: {},
     setAttribute(k, v) {
@@ -68,7 +75,7 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
         return clock.now;
       }
     },
-    addEventListener: (type, f) => (listeners[type] = f),
+    addEventListener: (type, f) => (listeners[type] ??= []).push(f),
     document: {
       querySelector(s) {
         if (s !== '#m h1, #m h2') return (elements[s] ??= element());
@@ -84,8 +91,14 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
     location: { hash: '#lectii' },
     localStorage: localStorage ?? {
       getItem: (k) => storage[k] ?? null,
-      setItem: (k, v) => (storage[k] = v),
-      removeItem: (k) => delete storage[k],
+      setItem(k, v) {
+        storage[k] = v;
+        for (const tab of tabs) if (tab !== app) tab.storageEvent(k);
+      },
+      removeItem(k) {
+        delete storage[k];
+        for (const tab of tabs) if (tab !== app) tab.storageEvent(k);
+      },
     },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
@@ -93,16 +106,15 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
     setTimeout: (f) => timers.push(f),
     clearTimeout() {},
   });
-  for (const script of scripts) script.runInContext(context);
   const app = {
-    ...context.api,
     context,
     storage,
     clock,
     added,
     elements,
+    colours,
     flush: () => timers.splice(0).forEach((f) => f()),
-    storageEvent: (key) => listeners.storage?.({ key }),
+    storageEvent: (key) => listeners.storage.forEach((f) => f({ key })),
     saved: (k) => JSON.parse(storage[k]),
     do: (name, ...a) => context.api.actions()[name](...a),
     play(u) {
@@ -124,7 +136,9 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
       app.do('wipe', '', {});
     },
   };
-  return app;
+  for (const script of scripts) script.runInContext(context);
+  tabs.push(app);
+  return Object.assign(app, context.api);
 };
 const base = boot();
 const lessonIds = vm.runInContext(
@@ -550,12 +564,12 @@ test('deleting results during an open exercise', () => {
 
 test('deleting results in another tab does not bring them back', () => {
   const storage = {},
-    first = boot({ storage });
+    tabs = [],
+    first = boot({ storage, tabs });
   first.session([m1[1].id], { rev: 1 });
   first.play(m1[1].m);
   first.session([id], { rev: 1 });
-  boot({ storage }).wipe();
-  for (const k of ['sahPending', 'sahT1', 'sahLog', 'sahLec']) first.storageEvent(k);
+  boot({ storage, tabs }).wipe();
   first.play(m1[0].m);
   assert.deepEqual(Object.keys(first.saved('sahT1')), [id]);
   assert(boot({ storage }).screen('acasa').includes('>10 din 150 '));
@@ -563,13 +577,71 @@ test('deleting results in another tab does not bring them back', () => {
 
 test('two open tabs keep the results of both', () => {
   const storage = {},
-    tabs = [boot({ storage }), boot({ storage })];
+    tabs = [];
+  for (const _ of 'ab') boot({ storage, tabs });
   tabs.forEach((tab, i) => tab.session([m1[i].id], { rev: 1 }));
-  tabs.forEach((tab, i) => {
-    tab.play(m1[i].m);
-    for (const k in storage) tabs[1 - i].storageEvent(k);
-  });
+  tabs.forEach((tab, i) => tab.play(m1[i].m));
   assert(boot({ storage }).screen('acasa').includes('>20 din 150 '));
+});
+
+test('two open tabs keep the settings of both', () => {
+  const storage = {},
+    tabs = [];
+  for (const _ of 'ab') boot({ storage, tabs }).go('parinte');
+  tabs[0].do('snd', undefined, tabs[0].context.document.createElement('button'));
+  tabs[1].do('brd', '1');
+  for (const tab of [...tabs, boot({ storage })]) {
+    const screen = tab.screen('parinte');
+    assert(screen.includes('Sunet oprit'));
+    assert(screen.includes('data-a="brd:1" aria-pressed="true"'));
+    assert.equal(tab.colours['--dk'], '#b58863');
+  }
+});
+
+test('two open tabs continue the same robot game', () => {
+  const storage = { sahJoc: JSON.stringify({ pgn: '1. e4 e5', me: 'w', lv: 0 }) },
+    tabs = [];
+  for (const _ of 'ab') boot({ storage, tabs }).go('joaca');
+  const [first, second] = tabs;
+  // Fără flush: robotul încă nu a răspuns.
+  assert(first.context.board.move('g1', 'f3'));
+  assert.match(second.elements['#mv'].textContent, /Cf3/, 'the other tab shows the move');
+  assert(!second.context.board.move('d2', 'd4'), 'the robot is to move there too');
+  second.do('lv', '1');
+  const { pgn, lv } = first.saved('sahJoc');
+  assert.match(pgn, /1\. e4 e5 2\. Nf3$/);
+  assert.equal(lv, 1);
+  second.go('acasa');
+  first.do('new', 'b');
+  assert.equal(second.context.document.title, 'Acasă – Antrenament de șah');
+  second.go('joaca');
+  second.do('lv', '2');
+  assert.deepEqual([second.saved('sahJoc').me, second.saved('sahJoc').pgn], ['b', '']);
+});
+
+test('two open tabs count the chances of an exercise together', () => {
+  for (const [action, points] of [
+    [(tab) => tab.play(wrongMove(m1[0])), 5],
+    [(tab) => tab.do('hint'), 5],
+  ]) {
+    const storage = {},
+      tabs = [];
+    for (const _ of 'ab') boot({ storage, tabs }).session([id], { rev: 1 });
+    action(tabs[1]);
+    tabs[0].play(m1[0].m);
+    assert(tabs[0].elements['#msg'].textContent.startsWith('Bravo!'));
+    assert(tabs[0].screen('acasa').includes(`>${points} din 150 `));
+    assert.deepEqual(tabs[0].saved('sahPending'), {});
+  }
+});
+
+test('storage cleared in another tab clears this one', () => {
+  const app = boot();
+  app.session([id], { rev: 1 });
+  app.play(m1[0].m);
+  for (const k in app.storage) delete app.storage[k];
+  app.storageEvent(null);
+  assert(app.screen('acasa').includes('>0 din 150 '));
 });
 
 test('a failed save is announced once and does not stop play', () => {

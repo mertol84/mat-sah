@@ -18,6 +18,7 @@ button:disabled{opacity:.45;cursor:default}
 .r{display:flex;flex-wrap:wrap;gap:10px}
 .dim{color:var(--dim)}
 [hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;text-transform:none}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }

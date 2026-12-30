@@ -500,6 +500,42 @@ test('the home screen offers only a game that can continue', () => {
     assert(!shown(pgn), JSON.stringify(pgn));
 });
 
+test('deleting results during an open exercise', () => {
+  const app = boot();
+  app.session([m1[1].id], { rev: 1 });
+  app.play(m1[1].m);
+  app.session([id], { rev: 1 });
+  app.do('hint');
+  app.wipe();
+  app.flush();
+  assert(app.screen('acasa').includes('>0 din 150 '));
+  for (const k of ['sahT1', 'sahPending', 'sahLog', 'sahLec']) assert.deepEqual(app.saved(k), {}, k);
+});
+
+test('deleting results in another tab does not bring them back', () => {
+  const storage = {},
+    first = boot({ storage });
+  first.session([m1[1].id], { rev: 1 });
+  first.play(m1[1].m);
+  first.session([id], { rev: 1 });
+  boot({ storage }).wipe();
+  for (const k of ['sahPending', 'sahT1', 'sahLog', 'sahLec']) first.storageEvent(k);
+  first.play(m1[0].m);
+  assert.deepEqual(Object.keys(first.saved('sahT1')), [id]);
+  assert(boot({ storage }).screen('acasa').includes('>10 din 150 '));
+});
+
+test('two open tabs keep the results of both', () => {
+  const storage = {},
+    tabs = [boot({ storage }), boot({ storage })];
+  tabs.forEach((tab, i) => tab.session([m1[i].id], { rev: 1 }));
+  tabs.forEach((tab, i) => {
+    tab.play(m1[i].m);
+    for (const k in storage) tabs[1 - i].storageEvent(k);
+  });
+  assert(boot({ storage }).screen('acasa').includes('>20 din 150 '));
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

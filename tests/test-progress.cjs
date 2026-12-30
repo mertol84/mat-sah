@@ -375,6 +375,25 @@ test('a clock set backwards during an exercise does not save negative time', () 
   assert.equal(app.saved('sahT1')[id].seconds, 0);
 });
 
+test('old saves keep their points', () => {
+  const sahT1 = {
+    [m1[0].id]: { s: 2, t: 4, d: '2025-01-01' },
+    [m1[1].id]: { s: 1, t: 30, d: '2025-01-01' },
+  };
+  const app = boot({
+    storage: { sahT1: JSON.stringify(sahT1), mat2s1: JSON.stringify({ [m1[2].id]: 1, gone: 1 }) },
+  });
+  assert(app.screen('acasa').includes('>20 din 150 '));
+  assert(app.screen('acasa').includes('1 problemă de refăcut'));
+  // O reluare nu scade punctele, nici la un rezultat din mat2s1.
+  for (const p of m1.slice(0, 3)) {
+    app.session([p.id], { rev: 1 });
+    app.do('give');
+  }
+  assert(app.screen('acasa').includes('>20 din 150 '));
+  assert(boot({ storage: app.storage }).screen('acasa').includes('>20 din 150 '));
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

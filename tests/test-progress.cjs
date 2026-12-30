@@ -562,6 +562,26 @@ test('deleting results during an open exercise', () => {
   for (const k of ['sahT1', 'sahPending', 'sahLog', 'sahLec']) assert.deepEqual(app.saved(k), {}, k);
 });
 
+test('deleting results tells the truth when the browser refuses', () => {
+  const storage = { sahT1: json({ [id]: { s: 2, t: 1, d: '2026-06-09' } }) };
+  const refuse = () => {
+    throw new Error('SecurityError');
+  };
+  const localStorage = { getItem: (k) => storage[k] ?? null, setItem: refuse, removeItem: refuse };
+  const app = boot({ localStorage });
+  app.wipe();
+  assert.equal(
+    app.elements['#rep'].textContent,
+    'Nu am putut șterge toate rezultatele. Încearcă din nou.',
+  );
+  assert(app.screen('acasa').includes('>10 din 150 '), 'the results are still there');
+  localStorage.setItem = (k, v) => (storage[k] = v);
+  localStorage.removeItem = (k) => delete storage[k];
+  app.wipe();
+  assert.equal(app.elements['#rep'].textContent, 'Rezultatele au fost șterse.');
+  assert(boot({ localStorage }).screen('acasa').includes('>0 din 150 '));
+});
+
 test('deleting results in another tab does not bring them back', () => {
   const storage = {},
     tabs = [],

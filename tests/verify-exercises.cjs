@@ -699,7 +699,7 @@ const HINTS = {
   'Mută calul cu șah. Regele pleacă. Ce poate lua apoi nebunul?': (u, p) =>
     by(u) === 'N' &&
     check(u) &&
-    every(u, (r) => on(to(r)) === 'k' &&sees(find('B')[0], to(p.l[2]))),
+    every(u, (r) => on(to(r)) === 'k' && sees(find('B')[0], to(p.l[2]))),
 };
 // The practice hints share a few texts, with other squares and pieces.
 const LETTER = { calul: 'N', nebunul: 'B', turnul: 'R', dama: 'Q', turn: 'R', damă: 'Q' };

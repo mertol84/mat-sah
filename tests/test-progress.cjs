@@ -1281,10 +1281,10 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     return tabs;
   };
   const moved = () => {
-    const [first, second] = start();
-    second.go('joaca');
-    assert(first.context.board.move('g2', 'g4'));
-    return [first, second];
+    const tabs = start();
+    tabs[1].go('joaca');
+    assert(tabs[0].context.board.move('g2', 'g4'));
+    return tabs;
   };
   const once = (...tabs) => {
     for (const tab of tabs) {
@@ -1313,6 +1313,18 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     assert(!answer(second));
     second.flush(10000);
     assert(answer(second));
+    once(first, second);
+  });
+  await t.test('a tab that stopped for a while and answers late does not count the game again', () => {
+    const tabs = moved(),
+      [first, second] = tabs;
+    first.flush(200);
+    tabs.shift();
+    second.flush(10000);
+    second.flush(200);
+    // A doua filă răspunde între cele două salvări ale primei.
+    tabs[0] = { storageEvent: (key) => (second.storageEvent(key), answer(second)) };
+    assert(answer(first));
     once(first, second);
   });
   await t.test('the tab that changes the level', () => {

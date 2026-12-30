@@ -8,8 +8,8 @@ const LINES = {
   'mat-dt': 'a1a5 e1f2 d1f3',
   'mat-d': 'd1d7 e1e2 e2e3 e3f4 d7e7 f4f5 e7g5',
   'mat-t': 'a1a5 e1d1 d1d2 d2c3 c3d3 d3e3 e3f3 a5h5',
-  'mat-2n': 'c1b2 f1g2 g2d5 e1d2 d2d3 d5e6 d3e4 b2e5 e6f7 e5f4 e4f3 f4g5 f3f2 f7e6 g5f4 e6d5',
-  'mat-nc': 'd3c4 b6c6 c5d7 c6d6 c4a2 a2f7 d7c5 c5e6 d6c6 c6b6 f7e8 e8d7 e6c5 c5a6 d7c6',
+  'mat-2n': 'e3b6 e1e2 e2d3 d3c4 c4b5 b6c5 b5b6 a6b7 c5d6',
+  'mat-nc': 'c3b5 e1e2 e2e3 e3d4 d4c5 c5b6 b5a7 a6b7 a7c6',
 };
 // Pornește aplicația într-o pagină simulată. Fără Worker, motorul rulează în pagină.
 const boot = (Worker, saved = {}) => {

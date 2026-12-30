@@ -28,14 +28,16 @@ function createPlay({
     if (typeof saved?.pgn === 'string') {
       if (saved.me === 'b') me = 'b';
       if (LN[saved.lv]) lv = +saved.lv;
-      G.load_pgn(saved.pgn);
-      logged = !!(saved.logged || saved.over);
+      // A damaged save starts a new game. An empty one is a game with all its moves taken back.
+      if (G.load_pgn(saved.pgn) || G.history().length || !saved.pgn)
+        logged = !!(saved.logged || saved.over);
+      else G = new Chess();
       const h = G.history({ verbose: true }).pop();
       if (h) hi = [h.from, h.to];
     }
     view(
       'joaca',
-      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
+      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div class="les"><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div id="act"><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
     );
     const over = () => G.game_over();
     const save = () => {
@@ -57,13 +59,19 @@ function createPlay({
       serial++;
       if (pending) {
         clearTimeout(pending.timer);
-        pending.worker?.terminate?.();
-        if (ai === pending.worker) ai = undefined;
+        if (pending.worker) {
+          pending.worker.terminate?.();
+          ai = undefined;
+        }
         pending = null;
       }
       think = 0;
     };
-    onLeave(stop);
+    let left = false;
+    onLeave(() => {
+      left = true;
+      stop();
+    });
     function repertoire() {
       const played = G.history();
       return OPENINGS.filter(
@@ -139,7 +147,14 @@ function createPlay({
           if (Number.isInteger(data?.id) && data.id !== id) return;
           if (!accept(data)) local();
         };
-        job.timer = setTimeout(local, 3000);
+        job.timer = setTimeout(() => {
+          // Play on without this worker, but use it again if its late answer arrives.
+          worker.onmessage = () => {
+            ai = worker;
+          };
+          ai = job.worker = null;
+          local();
+        }, 3000);
         worker.postMessage(q);
       } catch (e) {
         if (!job.worker) ai = null;
@@ -170,13 +185,13 @@ function createPlay({
         return 'Scoate o piesă în joc.';
       return 'Privește ce câmpuri controlează piesa de pe ' + m.to + '.';
     }
-    const ui = () => {
+    const render = () => {
       $('#lv').innerHTML = LN.map(
         (x, i) => `<button data-a="lv:${i}" aria-pressed="${i == lv}">${x}</button>`,
       ).join('');
 
       $('#hintBtn').textContent = hint ? 'Arată mutarea' : 'Sfat';
-      $('#hintBtn').disabled = think || over() || G.turn() !== me || !!promotion;
+      $('#hintBtn').disabled = over() || G.turn() !== me || !!promotion;
       $('#retryBot').hidden = !error;
       $('#promotion').innerHTML = promotion
         ? ['q', 'r', 'b', 'n', 'cancel']
@@ -226,6 +241,13 @@ function createPlay({
                 ? 'Ești în șah! Apără regele.'
                 : 'E rândul tău. Ce vrea robotul?'),
         );
+    };
+    const ui = () => {
+      // Rendering can drop the focused button. Its new copy or the board takes the focus.
+      const name = document.activeElement?.dataset?.a;
+      render();
+      if (name)
+        ($(`[data-a="${name}"]:enabled:not([hidden])`) ?? $('#bd')).focus({ preventScroll: true });
     };
     const reply = () => {
       if (over() || G.turn() === me || think) return ui();
@@ -356,7 +378,7 @@ function createPlay({
         } catch (e) {
           tip = t;
         }
-        ui();
+        if (!left) ui();
       },
     };
     setActions(actions);

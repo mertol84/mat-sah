@@ -24,7 +24,8 @@ const ChessEngine = (() => {
       kings = [0, 0],
       material = [0, 0];
     let score = 0,
-      phase = 0;
+      phase = 0,
+      shade = 0;
     for (let s = 0; s < 120; s++) {
       if (s & 8) {
         s += 7;
@@ -44,7 +45,10 @@ const ChessEngine = (() => {
         pawns[c][f]++;
         front[c][f] = Math.min(front[c][f], rank);
       } else phase += values[p.type];
-      if (p.type === 'b') bishops[c]++;
+      if (p.type === 'b') {
+        bishops[c]++;
+        shade = (f + (s >> 4)) & 1;
+      }
     }
     const opening = Math.min(1, phase / 5000);
     for (let s = 0; s < 120; s++) {
@@ -101,7 +105,15 @@ const ChessEngine = (() => {
       let v = material[c] + (bishops[c] >= 2 ? 34 : 0);
       if (!material[enemy] && material[c] >= 500) {
         // Drive the lone king to the rim and bring our king up to support mate.
-        v += 35 * (6 - center(kings[enemy])) - 19 * distance(kings[c], kings[enemy]);
+        // Bishop and knight mate only in a corner of the bishop's colour.
+        const k = kings[enemy],
+          x = k & 7,
+          y = k >> 4;
+        const edge =
+          bishops[c] === 1 && material[c] === values.b + values.n
+            ? Math.abs(shade ? x - y : 7 - x - y)
+            : 6 - center(k);
+        v += 35 * edge - 19 * distance(kings[c], kings[enemy]);
       }
       score += (c ? -1 : 1) * v;
     }
@@ -220,10 +232,10 @@ const ChessEngine = (() => {
     const { id, fen } = request,
       G = new Chess(fen),
       pos = G.searchPosition();
-    // Depth 2 with random variety shuffles until the 50-move draw against a lone king.
+    // A low depth or random variety shuffles until the 50-move draw against a lone king.
     const lone = !(G.turn() === 'w' ? /[qrbnp]/ : /[QRBNP]/).test(fen.split(' ')[0]);
     const settings =
-      lone && !request.level ? { ...levels[1], variety: 0 } : levels[request.level] || levels[0];
+      lone && request.level !== 2 ? { ...levels[2], ms: 700 } : levels[request.level] || levels[0];
     const start = clock(),
       deadline = start + (local ? settings.local : settings.ms);
     let slice = start,

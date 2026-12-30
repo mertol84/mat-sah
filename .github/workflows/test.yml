@@ -33,6 +33,7 @@ jobs:
           replied() { drive storage sahJoc | grep -E '1\. e4 [a-hN]'; }
           for _ in {1..30}; do replied && break; sleep 1; done
           replied
+          drive layout
           errors=$(drive errors)
           echo "Errors: $errors"
           test "$errors" = none

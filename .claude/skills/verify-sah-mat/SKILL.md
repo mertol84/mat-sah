@@ -64,6 +64,7 @@ Read [features/README.md](features/README.md) first, then the file of the featur
 | `reload` | Reloads the page and keeps the saved progress |
 | `size 390x844` | Changes the viewport for all later commands |
 | `shot <name>` | Saves a screenshot |
+| `layout` | Opens the play screen, training and a lesson at 15 screen sizes. Checks that the board, the message and the main buttons show without scrolling. Exit code 1 means that a line says `FAIL` |
 | `errors` | Prints the uncaught exceptions since launch |
 
 `click`, `move`, `drag`, `key`, `wait`, `open` and `reload` print the new state, so a separate `state` is rarely necessary. A command that cannot do its job prints `ERROR` and exits with code 1.
@@ -83,7 +84,7 @@ A proof must meet these standards:
 - Use the path of a real user: buttons, board and menu. Do not call app functions and do not write to localStorage.
 - Show the action and the state after it, not only the last screen.
 - Check the side effect as well as the screen: read the saved key with `storage`, then `reload` and look again.
-- Children use the app on phones. For a layout change, repeat the proof at `size 390x844` and `size 320x568`: the message and the buttons under the board must be visible.
+- Children use the app on phones. For a layout change, run `layout`, then repeat the proof at `size 390x844` and `size 320x568`: the message and the buttons under the board must be visible.
 - Take a screenshot when the change is visual, and open it. The text output cannot show a wrong colour, an overlap or a wrong piece image.
 - Finish with `errors`. The expected output is `none`.
 - Do not mock the robot. It runs in the page and its answers are part of the behaviour.

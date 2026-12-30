@@ -562,6 +562,30 @@ test('a failed save is announced once and does not stop play', () => {
   assert.equal(app.added.length, 0);
 });
 
+test('the parent screen announces its messages and keeps the pressed button', async () => {
+  const app = boot();
+  assert.match(app.screen('parinte'), /<p id="rep"[^>]* aria-live="polite"/);
+  app.elements['#m'].innerHTML = 'same screen';
+  const button = app.context.document.createElement('button');
+  app.do('snd', undefined, button);
+  assert.equal(button.textContent, 'Sunet oprit');
+  assert.equal(button.attributes['aria-pressed'], false);
+  assert.equal(app.saved('sahOpt').sound, 0);
+  app.do('brd', '1');
+  assert.deepEqual(
+    [0, 1, 2].map((i) => app.elements[`[data-a="brd:${i}"]`].attributes['aria-pressed']),
+    [false, true, false],
+  );
+  assert.equal(app.saved('sahOpt').board, 1);
+  app.do('wipe', '', button);
+  app.do('wipe', '', button);
+  assert.equal(button.textContent, 'Șterge rezultatele');
+  assert.equal(app.elements['#rep'].textContent, 'Rezultatele au fost șterse.');
+  assert.equal(app.elements['#m'].innerHTML, 'same screen');
+  app.do('wipe', '', button);
+  assert.equal(button.textContent, 'Sigur? Apasă din nou');
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

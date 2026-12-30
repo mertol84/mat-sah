@@ -571,14 +571,25 @@ generate(7, () => {
         .findIndex((q) => q?.type === 'p') ^ 56
     ];
   const dest = l[0].slice(2);
+  const offFile = (square) => Math.abs(square.charCodeAt(0) - pawn.charCodeAt(0));
+  // "In front of the pawn" must not point to a square that throws the win away.
+  const misleads = bad.some(
+    (m) =>
+      m.slice(0, 2) === l[0].slice(0, 2) && m[3] > pawn[1] && offFile(m.slice(2)) <= offFile(dest),
+  );
   const hint =
     dest[1] === l[0][1]
       ? 'Fă un pas într-o parte. Pe unde trece pionul de pe ' + pawn + '?'
-      : dest[1] > pawn[1]
+      : dest[1] > pawn[1] && !misleads
         ? 'Treci cu regele în fața pionului de pe ' + pawn + '.'
         : 'Ajută pionul de pe ' + pawn + '. Încotro merge regele?';
   add(7, f, l, hint, undefined, 'regele și pionul', x);
 });
+// Here the rook stands behind the king, so the bishop attacks through the king.
+Object.assign(
+  bank.find((p) => p.id === 'furculita-v2-33'),
+  { h: 'Vezi linia de la c3 la e1. Dă șah cu nebunul din partea cealaltă.', th: 'atac prin rege' },
+);
 // Moves that force mate or win at least as much as the lesson move, but skip the task (code 3).
 // tests/verify-exercises.cjs searches for them and fails when this list misses one or has one too many.
 for (const [id, list] of Object.entries({

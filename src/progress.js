@@ -12,6 +12,10 @@ const Progress = (() => {
   const pending = (r) => !!r && (r.review ?? (!r.o && r.s < 2));
   // A date after today comes from a wrong clock: review it now, not in years.
   const due = (r, today, cutoff) => pending(r) && (!r.d || r.d <= cutoff || r.d > today);
+  // An older save counts one solution, has only its time, `t`, and may miss mistakes.
+  const solves = (r) => r?.solves ?? (r?.s && Number.isFinite(r.t) ? 1 : 0);
+  const solveTime = (r) => r?.seconds ?? (solves(r) && r.t) ?? 0;
+  const partial = (r) => !!r && (r.partial || r.errors == null);
   // After the last chance, an attempt after an interruption is only practice.
   const score = (ok, { errors, hints }) => (!ok || errors >= CHANCES ? 0 : errors || hints ? 1 : 2);
   function record(old, { ok, seconds, errors, hints, revealed, today, cutoff }) {
@@ -19,7 +23,6 @@ const Progress = (() => {
     const early = pending(old) && !due(old, today, cutoff);
     const review = now < 2 || early;
     seconds = Math.max(0, seconds);
-    const solveCount = old?.solves ?? (old?.s && Number.isFinite(old.t) ? 1 : 0);
     return {
       o: old?.o,
       first: old ? first(old) : now,
@@ -30,9 +33,9 @@ const Progress = (() => {
       errors: (old?.errors || 0) + errors,
       hints: (old?.hints || 0) + hints,
       reveals: (old?.reveals || 0) + Number(revealed),
-      solves: solveCount + Number(ok),
-      seconds: (old?.seconds ?? (solveCount && old.t) ?? 0) + (ok ? seconds : 0),
-      partial: !!old && (old.partial || old.errors == null),
+      solves: solves(old) + Number(ok),
+      seconds: solveTime(old) + (ok ? seconds : 0),
+      partial: partial(old),
     };
   }
   function report(lessons, results, unfinished = {}) {
@@ -41,13 +44,10 @@ const Progress = (() => {
       const started = l.ex.map((id) => unfinished[id]).filter(Boolean);
       const solved = rows.filter((r) => r.s).length;
       const clean = rows.filter(atFirst).length;
-      const sum = (field) => rows.reduce((n, r) => n + (r[field] || 0), 0);
+      const sum = (value) => rows.reduce((n, r) => n + (value(r) || 0), 0);
       const rate = rows.length ? Math.round((100 * clean) / rows.length) + '%' : '—';
-      const legacy = rows.filter((r) => r.solves == null && r.s && Number.isFinite(r.t));
-      const count = sum('solves') + legacy.length;
-      const time = sum('seconds') + legacy.reduce((n, r) => n + r.t, 0);
-      const avg = count ? Math.round(time / count) + ' s' : '—';
-      const partial = rows.some((r) => r.partial || r.errors == null);
+      const count = sum(solves);
+      const avg = count ? Math.round(sum(solveTime) / count) + ' s' : '—';
       return [
         l.n + ' — ' + solved + '/' + l.ex.length + ' rezolvate',
         rows.length
@@ -56,11 +56,11 @@ const Progress = (() => {
             ? ''
             : 'Nicio încercare',
         'Greșeli ' +
-          sum('errors') +
+          sum((r) => r.errors) +
           ' · Indicii ' +
-          sum('hints') +
+          sum((r) => r.hints) +
           ' · Soluții cerute ' +
-          sum('reveals'),
+          sum((r) => r.reveals),
         'Timp mediu pe rezolvare ' + avg + ' · De reluat ' + rows.filter(pending).length,
         started.length
           ? 'Exerciții în curs ' +
@@ -70,7 +70,7 @@ const Progress = (() => {
             ' · Indicii ' +
             started.reduce((n, u) => n + u.hints, 0)
           : '',
-        partial ? 'Istoricul vechi nu include toate greșelile și indiciile.' : '',
+        rows.some(partial) ? 'Istoricul vechi nu include toate greșelile și indiciile.' : '',
       ]
         .filter(Boolean)
         .join('\n');

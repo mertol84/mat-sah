@@ -1056,6 +1056,19 @@ test('the report does not count a failed exercise as solved', async () => {
   assert(report.includes(`${lesson.n} — 1/${lesson.ex.length} rezolvate\nDin prima 1/2 (50%)`));
 });
 
+test('the report and a new solution read a damaged save in the same way', async () => {
+  const a = TACTICS.flatMap((l) => l.ex).find((x) => base.P[x].k === 'm1');
+  // The first solution took 50 seconds. The broken field is lost.
+  for (const damage of [{ seconds: 'x' }, { solves: 'x' }]) {
+    const app = open({ sahT1: { [a]: { ...saved(2), t: 50, solves: 1, seconds: 50, ...damage } } });
+    assert((await app.report()).includes('Timp mediu pe rezolvare 50 s'), JSON.stringify(damage));
+    app.session([a], { rev: 1 });
+    app.clock.now += 10e3;
+    app.play(base.P[a].m);
+    assert((await app.report()).includes('Timp mediu pe rezolvare 30 s'), JSON.stringify(damage));
+  }
+});
+
 test('a finished game counts once in its day', () => {
   const before = '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6',
     today = (app) => text(app.screen('progres')).match(/Azi: (.*? făcute?)/)[1];

@@ -575,6 +575,35 @@ test('deleting results in another tab does not bring them back', () => {
   assert(boot({ storage }).screen('acasa').includes('>10 din 150 '));
 });
 
+test('the end screen counts the points gained in this series', () => {
+  const storage = {},
+    tabs = [],
+    [a, b, c] = m1;
+  const [app, other] = [boot({ storage, tabs }), boot({ storage, tabs })],
+    end = () => {
+      app.do('next');
+      return app.elements['#m'].textContent;
+    };
+  app.session([a.id, b.id, c.id], {});
+  app.play(a.m);
+  app.do('quit');
+  // O zi reluată numără și ce era deja făcut în serie.
+  app.session([a.id, b.id, c.id], {});
+  app.play(b.m);
+  app.do('next');
+  app.do('hint');
+  app.play(c.m);
+  assert.match(end(), /3din prima.*\+25de puncte/);
+  // Reluarea nu aduce puncte. Ștergerea din altă filă nu le scade.
+  app.session([a.id, b.id], { rev: 1 });
+  app.play(a.m);
+  other.wipe();
+  app.do('next');
+  app.play(b.m);
+  assert.match(end(), /\+10puncte/);
+  assert(app.screen('acasa').includes('>10 din 150 '));
+});
+
 test('two open tabs keep the results of both', () => {
   const storage = {},
     tabs = [];

@@ -340,7 +340,6 @@
     $,
     P,
     state,
-    xp,
     log,
     store,
     reviewDates,

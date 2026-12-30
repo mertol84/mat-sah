@@ -17,7 +17,7 @@ class TrainingSession {
     if (this.index < 0 && info.lesson) this.index = list.findIndex((id) => !results[id].s);
     if (this.index < 0) this.index = 0;
     const before = Object.keys(this.scores).map((id) => results[id]);
-    this.startPoints = app.xp() - before.reduce((sum, r) => sum + Progress.points(r), 0);
+    this.points = before.reduce((sum, r) => sum + Progress.points(r), 0);
     this.startTime = Date.now() - 1000 * before.reduce((sum, r) => sum + (r.t || 0), 0);
   }
 
@@ -291,6 +291,7 @@ class TrainingSession {
       ...reviewDates(),
     });
     state.results[id] = result;
+    this.points += Progress.points(result) - (old ? Progress.points(old) : 0);
     delete state.unfinished[id];
     store('sahT1', state.results);
     store('sahPending', state.unfinished);
@@ -368,13 +369,13 @@ class TrainingSession {
 
   // Ecranul de la sfârșitul seriei
   showEnd() {
-    const { state, xp, nr, pc, view, snd, setActions, practiceSets } = this.app,
+    const { state, nr, pc, view, snd, setActions, practiceSets } = this.app,
       { lesson } = this.info,
       scores = Object.values(this.scores),
       n = scores.length,
       clean = scores.filter((s) => s == 2).length,
       review = Object.keys(this.scores).some((id) => Progress.pending(state.results[id])),
-      points = nr(xp() - this.startPoints, 'punct', 'puncte'),
+      points = nr(this.points, 'punct', 'puncte'),
       minutes = Math.max(1, Math.round((Date.now() - this.startTime) / 60000)),
       stat = (text) => `<p><b>${text.replace(' ', '</b>')}</p>`;
     view(

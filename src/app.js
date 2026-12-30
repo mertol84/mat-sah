@@ -116,7 +116,8 @@
     ['Turneu', '#eeeed2', '#769656'],
   ];
   const theme = () => {
-    const t = TH[state.options.board] || TH[0];
+    if (!TH[state.options.board]) state.options.board = 0;
+    const t = TH[state.options.board];
     document.documentElement.style.setProperty('--lt', t[1]);
     document.documentElement.style.setProperty('--dk', t[2]);
   };

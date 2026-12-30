@@ -490,6 +490,16 @@ test('a broken board colour falls back to the first one', () => {
   assert(app.screen('parinte').includes('data-a="brd:0" aria-pressed="true"'));
 });
 
+test('the home screen offers only a game that can continue', () => {
+  const shown = (pgn) =>
+    boot({ storage: { sahJoc: JSON.stringify({ pgn, me: 'w', lv: 0 }) } })
+      .screen('acasa')
+      .includes('Ai una începută');
+  assert(shown('1. e4 e5'));
+  for (const pgn of [5, {}, [1], '', 'x', '1. e5', '1. f3 e5 2. g4 Qh4#'])
+    assert(!shown(pgn), JSON.stringify(pgn));
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

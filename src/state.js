@@ -40,3 +40,10 @@ for (const id in state.unfinished) {
   else delete state.unfinished[id];
 }
 for (const k in state.activity) if (!count(state.activity[k])) delete state.activity[k];
+// Drop a saved game that the Play screen cannot continue.
+if (state.game && !state.game.over) {
+  const g = new Chess(),
+    { pgn } = state.game;
+  const loads = typeof pgn == 'string' && (g.load_pgn(pgn) || g.history().length);
+  Object.assign(state.game, { pgn: loads ? pgn : '', over: g.game_over() });
+}

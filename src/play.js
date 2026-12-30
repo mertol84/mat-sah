@@ -93,9 +93,11 @@ class PlayScreen {
 
   save() {
     const { state, save, log, tab } = this.app;
-    if (this.game.countOnce()) log();
+    const first = this.game.countOnce();
     state.game = { ...this.game.save(), tab };
+    // Partida, apoi jurnalul: altă filă află de mat înainte să îl numere și ea.
     save('game');
+    if (first) log();
   }
 
   later(f, ms) {

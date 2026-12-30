@@ -912,6 +912,63 @@ test('each badge comes with its own condition', () => {
   assert(!won(all(week(1).slice(1), saved(2)), 'Săptămâna 2 gata'));
   assert(won(all(contest, saved(2)), 'Concurs fără greș'));
   assert(!won({ ...all(contest, saved(2)), [contest[0]]: saved(1) }, 'Concurs fără greș'));
+  // Toate înseamnă și pionii, și maturile, și deschiderile.
+  const learned = (ids) => text(open({ sahLec: all(ids, TODAY) }).screen('progres'));
+  assert.match(learned(lessonIds), /Toate lecțiile O ai/);
+  for (const x of lessonIds)
+    assert.match(learned(lessonIds.filter((y) => y !== x)), /Toate lecțiile Încă nu/, x);
+});
+
+test('a result that is not a number brings no points', () => {
+  assert(open({ sahT1: { [id]: saved(2, { s: '2' }) } }).screen('acasa').includes('>0 din 150 '));
+});
+
+test('results of the first version of the app stay out of the statistics', () => {
+  const screen = text(open({ mat2s1: { [id]: 1 } }).screen('progres'));
+  assert.match(screen, /5 puncte.* 0 din prima 0 din a doua sau cu ajutor 0 greșite/);
+  assert.match(screen, /Mat în 1 încă nimic/);
+});
+
+test('the report keeps the time of the first solution', async () => {
+  const app = boot(),
+    [p] = WEEKS[0].d[0].p;
+  for (const seconds of [10, 40, 5]) {
+    app.session([p.id], { rev: 1 });
+    app.clock.now += seconds * 1000;
+    app.play(p.m);
+    assert((await app.report()).includes('Ziua 1: 1 din prima 10s, 2 nefăcută'));
+  }
+});
+
+test('the report does not count a failed exercise as solved', async () => {
+  const [lesson] = TACTICS,
+    [a, b] = lesson.ex;
+  const report = await open({ sahT1: { [a]: saved(2), [b]: saved(0) } }).report();
+  assert(report.includes(`${lesson.n} — 1/${lesson.ex.length} rezolvate\nDin prima 1/2 (50%)`));
+});
+
+test('a finished game counts once in its day', () => {
+  const before = '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6',
+    today = (app) => text(app.screen('progres')).match(/Azi: (.*? făcute?)/)[1];
+  const mate = (app) => {
+    app.go('joaca');
+    assert(app.context.board.move('h5', 'f7'));
+    assert.match(app.elements['#msg'].textContent, /Ai câștigat/);
+  };
+  const app = open({ sahJoc: { pgn: before, me: 'w', lv: 0 } });
+  mate(app);
+  assert.equal(today(app), '1 lucru făcut');
+  app.go('joaca');
+  app.do('lv', '1');
+  app.do('undo');
+  mate(app);
+  assert.equal(today(app), '1 lucru făcut');
+  // O salvare veche spune doar că partida e gata, deci a fost deja numărată.
+  const old = open({ sahJoc: { pgn: before + ' 4. Qxf7#', me: 'w', lv: 0, over: true } });
+  old.go('joaca');
+  old.do('undo');
+  mate(old);
+  assert.equal(today(old), '0 lucruri făcute');
 });
 
 test('the badge for 3 days stays, whatever the clock did', () => {
@@ -1108,9 +1165,9 @@ test('the second press deletes only within 4 seconds', () => {
     button = {};
   app.go('parinte');
   app.do('wipe', '', button);
+  app.flush(3900);
   assert.equal(button.textContent, 'Sigur? Apasă din nou');
-  // flush: cele 4 secunde au trecut.
-  app.flush();
+  app.flush(4000);
   assert.equal(button.textContent, 'Șterge rezultatele');
   app.do('wipe', '', button);
   assert(app.screen('acasa').includes('>10 din 150 '));
@@ -1226,10 +1283,10 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     return tabs;
   };
   const moved = () => {
-    const [first, second] = start();
-    second.go('joaca');
-    assert(first.context.board.move('g2', 'g4'));
-    return [first, second];
+    const tabs = start();
+    tabs[1].go('joaca');
+    assert(tabs[0].context.board.move('g2', 'g4'));
+    return tabs;
   };
   const once = (...tabs) => {
     for (const tab of tabs) {
@@ -1260,6 +1317,18 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     assert(answer(second));
     once(first, second);
   });
+  await t.test('a tab that stopped for a while and answers late does not count the game again', () => {
+    const tabs = moved(),
+      [first, second] = tabs;
+    first.flush(200);
+    tabs.shift();
+    second.flush(10000);
+    second.flush(200);
+    // A doua filă răspunde între cele două salvări ale primei.
+    tabs[0] = { storageEvent: (key) => (second.storageEvent(key), answer(second)) };
+    assert(answer(first));
+    once(first, second);
+  });
   await t.test('the tab that changes the level', () => {
     const [first, second] = moved();
     second.do('lv', '1');
@@ -1274,6 +1343,20 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     assert(!answer(second));
     assert(answer(first));
     once(first, second);
+  });
+  await t.test('a tab that leaves changes nothing in the game of the other one', () => {
+    // Matul e salvat, dar a doua filă încă nu a aflat.
+    const [, second] = moved(),
+      mate = json({ ...GAME, pgn: '1. f3 e5 2. g4 Qh4#', over: true, logged: true, tab: 1 });
+    second.storage.sahJoc = mate;
+    second.go('acasa');
+    assert.equal(second.storage.sahJoc, mate);
+    // La mutarea elevului, promovarea începută în cealaltă filă rămâne.
+    const [first, other] = start({ pgn: '1. h4 g5 2. hxg5 h6 3. gxh6 a6 4. h7 a5', me: 'w', lv: 0 });
+    other.go('joaca');
+    assert(other.context.board.move('h7', 'g8'));
+    first.go('acasa');
+    assert.match(other.elements['#msg'].textContent, /În ce piesă/);
   });
   await t.test('a saved game goes on where it is opened', () => {
     const [first, second] = start({ ...GAME, pgn: '1. f3 e5 2. g4' });

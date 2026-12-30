@@ -149,6 +149,19 @@ const material = (g) =>
       sum + (p ? { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }[p.type] * (p.color === 'w' ? 1 : -1) : 0)
     );
   }, 0);
+// The side to move gives a check that allows mate on the next move, whatever the reply.
+const forcesMate = (g) =>
+  g.moves().some((san) => {
+    const b = play(g, san);
+    return (
+      b.in_check() &&
+      b.moves().every((reply) =>
+        play(b, reply)
+          .moves()
+          .some((x) => x.endsWith('#')),
+      )
+    );
+  });
 
 // Checks for the other sentences. The key of a move caption starts with the move. c.was and c.now are
 // the boards around the pupil move c.m, and c.end is the last board: a plan must still work there.
@@ -349,11 +362,23 @@ const FACTS = {
     'c6: Aperi pionul d5.': ({ now, m }) => has(now, 'bp', 'd5') && attacks(now, m.to, 'd5'),
     'c6: Nebunul c8 rămâne liber.': ({ at }) => [4, 6, 8].every((n) => can(at(n), 'b', 'Bf5')),
     'dxc4: Acum iei pionul.': ({ m }) => m.captured === 'p' && m.to === 'c4',
-    'dxc4: Albul pierde timp ca să-l ia înapoi.': ({ end }) =>
-      has(end, 'bp', 'c4') &&
-      !turn(end, 'w')
-        .moves({ verbose: true })
-        .some((m) => m.to === 'c4'),
+    // Any move that prepares to take on c4 allows b5. White needs a4 first, then one more move.
+    'dxc4: Albul pierde timp ca să-l ia înapoi.': ({ now }) => {
+      const takes = (g) =>
+        turn(g, 'w')
+          .moves({ verbose: true })
+          .some((m) => m.to === 'c4');
+      const later = play(now, 'a4', 'Bf5');
+      return (
+        !takes(now) &&
+        now.moves().every((san) => {
+          const g = play(now, san);
+          return !takes(g) || (can(g, 'b', 'b5') && attacks(play(g, 'b5'), 'b5', 'c4'));
+        }) &&
+        !takes(later) &&
+        takes(play(later, 'e3', 'e6'))
+      );
+    },
     'Bf5: Nebunul iese în fața pionilor.': ({ now }) =>
       has(now, 'bb', 'f5') && has(now, 'bp', 'e7', 'f7'),
     'Nebunul tău e liber.': ({ end }) => turn(end, 'b').moves({ square: 'f5' }).length > 5,
@@ -440,38 +465,22 @@ const FACTS = {
     'Lași dama și dai mat': ({ end }) =>
       end.in_checkmate() && !SQUARES.some((q) => has(end, 'wq', q)),
     'Calul pare legat.': ({ at }) => pin(at(8), 'g4', 'f3', 'd1'),
-    'Dar poate pleca, dacă apoi dai mat.': ({ at }) => can(at(8), 'w', 'Nxe5'),
+    // Every move of the knight gives up the queen. Only one of them mates for it.
+    'Dar poate pleca, dacă apoi dai mat.': ({ at }) =>
+      at(8)
+        .moves({ square: 'f3' })
+        .every((san) => forcesMate(play(at(8), san, 'Bxd1')) === (san === 'Nxe5')),
     'Nc3: Mai iese o piesă.': ({ m }) => m.piece === 'n' && m.from === 'b1',
     'Nc3: Calul f3 pare legat de damă.': ({ now }) =>
       pin(now, 'g4', 'f3', 'd1') && has(now, 'wq', 'd1'),
     'Nxe5: Calul pleacă!': ({ m }) => m.from === 'f3',
-    'Nxe5: Dacă negrul ia dama, dai mat.': ({ now }) => {
-      const g = play(now, 'Bxd1', 'Bxf7+');
-      return g.moves().every((san) => play(g, san, 'Nd5#').in_checkmate());
-    },
+    'Nxe5: Dacă negrul ia dama, dai mat.': ({ now }) => forcesMate(play(now, 'Bxd1')),
     'Bxf7+: Regele are un singur câmp.': ({ now }) => now.moves().join() === 'Ke7',
     'Nd5#: Al doilea cal dă mat.': ({ m, now }) => m.from === 'c3' && now.in_checkmate(),
-    // Taking the queen allows mate in two by checks. Taking the knight does not.
-    'Negrul trebuia să ia calul, nu dama.': ({ at }) => {
-      const mates = (g) =>
-        g.moves().some((san) => {
-          const b = play(g, san);
-          return (
-            b.in_check() &&
-            b.moves().every((reply) =>
-              play(b, reply)
-                .moves()
-                .some((x) => x.endsWith('#')),
-            )
-          );
-        });
-      return (
-        mates(play(at(9), 'Bxd1')) &&
-        !mates(play(at(9), 'dxe5')) &&
-        score(at(9), 'Bxd1').loss >= 100 &&
-        score(at(9), 'dxe5').loss < 50
-      );
-    },
+    'Negrul trebuia să ia calul, nu dama.': ({ at }) =>
+      forcesMate(play(at(9), 'Bxd1')) &&
+      !forcesMate(play(at(9), 'dxe5')) &&
+      score(at(9), 'dxe5').loss < 50,
   },
   sufocatck: {
     'Mat sufocat în 6 mutări': ({ line, end }) => line.length === 11 && smothered(end),

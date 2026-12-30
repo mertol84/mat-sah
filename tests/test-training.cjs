@@ -34,6 +34,9 @@ function load(storage, clock = { now: Date.now() }) {
     classList: { toggle() {}, add() {} },
     setAttribute() {},
     addEventListener() {},
+    insertAdjacentHTML() {
+      this.nextElementSibling = { nextElementSibling: {} };
+    },
     focus() {
       document.activeElement = this;
     },
@@ -82,6 +85,7 @@ function load(storage, clock = { now: Date.now() }) {
     localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    queueMicrotask,
     setTimeout: (f) => f(),
   });
   vm.runInContext('Math.random = () => 0;', context);

@@ -43,6 +43,9 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
       this.attributes[k] = v;
     },
     addEventListener() {},
+    insertAdjacentHTML() {
+      this.nextElementSibling = { nextElementSibling: {} };
+    },
     focus(options) {
       context.document.focused = [this, options];
     },
@@ -85,6 +88,7 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
     },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    queueMicrotask,
     setTimeout: (f) => timers.push(f),
     clearTimeout() {},
   });

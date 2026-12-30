@@ -24,6 +24,9 @@ const boot = (Worker, saved = {}) => {
       setAttribute() {},
       focus() {},
       addEventListener() {},
+      insertAdjacentHTML() {
+        this.nextElementSibling = { nextElementSibling: {} };
+      },
       get textContent() {
         return this.innerHTML;
       },
@@ -46,6 +49,7 @@ const boot = (Worker, saved = {}) => {
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    queueMicrotask,
     setTimeout(f, ms) {
       if (ms >= 3000) deadlines.add(f);
       else timers.push(f);

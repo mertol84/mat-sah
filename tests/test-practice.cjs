@@ -11,6 +11,9 @@ const element = (id) =>
     setAttribute() {},
     focus() {},
     addEventListener() {},
+    insertAdjacentHTML() {
+      this.nextElementSibling = { nextElementSibling: {} };
+    },
   });
 const env = {
   addEventListener() {},
@@ -21,6 +24,7 @@ const env = {
   localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
   scrollTo() {},
   matchMedia: () => ({ matches: true }),
+  queueMicrotask,
   setTimeout: (f) => f(),
 };
 const tags = Array.from(

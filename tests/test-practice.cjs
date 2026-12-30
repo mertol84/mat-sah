@@ -319,6 +319,20 @@ for (const [id, first, quiet, capture] of [
   assert(equal > 0);
   console.log(equal, 'equally strong moves are not counted as mistakes');
 }
+// The answer line names the theme only for the lesson move: 1. c5a5 b7a6 2. a5a6 is no smothered mate.
+{
+  const q = P['sufocat-v2-30'];
+  for (const [first, last, named] of [
+    [q.m, q.l[2], true],
+    ['c5a5', 'a5a6', false],
+  ]) {
+    session([q.id], { rev: 1 });
+    clickMove(first);
+    clickMove(last);
+    assert(message().endsWith('Șah mat.'), first);
+    assert.equal(elements['#line'].innerHTML.includes('(mat sufocat)'), named, first);
+  }
+}
 // A refuted move is saved as an error before Black's delayed reply is shown.
 {
   const q = Object.values(P).find((q) => Object.values(q.x || {}).some((x) => x[0] && x[1] < 1));

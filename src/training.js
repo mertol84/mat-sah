@@ -128,7 +128,13 @@ function createTrainer({
       store('sahPending', unfinished);
       if (ok && cur.k !== 'e') {
         const replay = new Chess(fen(cur.f));
-        cur = { ...cur, l: S.path, s: S.path.map((u) => ro(replay.move(mv(u)).san)) };
+        // Tema descrie mutarea din lecție: altă primă mutare bună poate câștiga altfel.
+        cur = {
+          ...cur,
+          l: S.path,
+          s: S.path.map((u) => ro(replay.move(mv(u)).san)),
+          th: S.path[0] === cur.m && cur.th,
+        };
       } else if (ok) S.at = 1;
       if (res[cur.id] == null) res[cur.id] = s;
       log();

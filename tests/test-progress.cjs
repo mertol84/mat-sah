@@ -648,3 +648,19 @@ test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   ])
     assert(screen(n, 'progres').includes(`>${points}. `), points);
 });
+
+test('the report copied after leaving the parent screen raises no error', async () => {
+  const app = boot();
+  let copied;
+  app.context.navigator = {
+    clipboard: { writeText: () => new Promise((done) => (copied = done)) },
+  };
+  app.go('parinte');
+  const copy = app.do('copy');
+  app.go('acasa');
+  const { document } = app.context,
+    find = document.querySelector;
+  document.querySelector = (s) => (s === '#rep' ? null : find(s));
+  copied();
+  await copy;
+});

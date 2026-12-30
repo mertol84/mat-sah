@@ -53,13 +53,13 @@ class ParentScreen {
   }
 
   async copy() {
-    const { $ } = this.app,
+    const rep = this.app.$('#rep'),
       report = this.report();
     try {
       await navigator.clipboard.writeText(report);
-      $('#rep').textContent = 'Raport copiat.';
+      rep.textContent = 'Raport copiat.';
     } catch (e) {
-      $('#rep').textContent = report;
+      rep.textContent = report;
     }
   }
 

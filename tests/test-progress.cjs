@@ -808,3 +808,200 @@ test('the report copied after leaving the parent screen raises no error', async 
   copied();
   await copy;
 });
+
+// Ce văd copilul și părintele din rezultatele salvate.
+const { TACTICS, OPENINGS, WEEKS } = vm.runInContext('({ TACTICS, OPENINGS, WEEKS })', base.context);
+const TODAY = '2026-06-10';
+const saved = (first, more) => ({
+  first,
+  s: first,
+  t: 10,
+  d: TODAY,
+  review: first < 2,
+  errors: 0,
+  hints: 0,
+  reveals: 0,
+  solves: 1,
+  seconds: 10,
+  partial: false,
+  ...more,
+});
+const all = (ids, result) => Object.fromEntries(ids.map((x) => [x, result]));
+const open = (storage) =>
+  boot({ storage: Object.fromEntries(Object.entries(storage).map(([k, v]) => [k, json(v)])) });
+const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+test('each level starts at its own number of points', () => {
+  const ids = Object.keys(base.P);
+  LEVELS.slice(1).forEach(([name, from], i) => {
+    const level = (n) => open({ sahT1: all(ids.slice(0, n), saved(2)) }).screen('progres');
+    assert(level(from / 10).includes(`Nivel: ${name}<`), name);
+    assert(level(from / 10 - 1).includes(`Nivel: ${LEVELS[i][0]}<`), 'before ' + name);
+  });
+});
+
+test('each badge comes with its own condition', () => {
+  const contest = WEEKS[1].d[4].p.map((p) => p.id),
+    week = (w) => WEEKS[w].d.flatMap((d) => d.p.map((p) => p.id)),
+    ten = m1.slice(0, 10).map((p) => p.id),
+    won = (sahT1, name) => open({ sahT1 }).screen('progres').includes(`${name}</b><br>O ai`);
+  assert(won(all(ten, saved(2)), '10 din prima'));
+  assert(!won(all(ten.slice(1), saved(2)), '10 din prima'));
+  assert(!won({ ...all(ten, saved(2)), [ten[0]]: saved(1) }, '10 din prima'));
+  // Săptămâna e gata și cu greșeli. Concursul fără greș, nu.
+  assert(won(all(week(1), saved(0)), 'Săptămâna 2 gata'));
+  assert(!won(all(week(0), saved(2)), 'Săptămâna 2 gata'));
+  assert(!won(all(week(1).slice(1), saved(2)), 'Săptămâna 2 gata'));
+  assert(won(all(contest, saved(2)), 'Concurs fără greș'));
+  assert(!won({ ...all(contest, saved(2)), [contest[0]]: saved(1) }, 'Concurs fără greș'));
+});
+
+test('the progress screen counts by kind and shows the last 14 days', () => {
+  const [a, b, c] = m1.map((p) => p.id),
+    tactic = Object.values(base.P).find((p) => p.k === 't').id;
+  const app = open({
+    sahT1: { [a]: saved(2), [b]: saved(2), [c]: saved(1), [tactic]: saved(0) },
+    // 28 mai e a 14-a zi înapoi, cu tot cu azi. 27 mai nu mai apare.
+    sahLog: { [TODAY]: 3, '2026-06-08': 1, '2026-05-28': 2, '2026-05-27': 5 },
+  });
+  const screen = app.screen('progres');
+  const kinds = 'Mat în 1 2 din 3 Mat în 2 încă nimic Mat în 3 încă nimic Tactică 0 din 1';
+  assert(text(screen).includes(kinds));
+  const days = [...screen.matchAll(/<i class="(on|)" title="(\S+): (\d+)">/g)].map((m) => m.slice(1));
+  assert.equal(days.length, 14);
+  assert.deepEqual(days[0], ['on', '2026-05-28', '2']);
+  assert.deepEqual(days[13], ['on', TODAY, '3']);
+  assert.deepEqual(
+    days.filter(([on]) => on).map(([, name]) => name),
+    ['2026-05-28', '2026-06-08', TODAY],
+  );
+  assert(screen.includes('Azi: 3 lucruri făcute'));
+  // Acasă, ultimul punct din șapte e azi.
+  const [, dots] = app.screen('acasa').match(/la rând<\/b><span aria-hidden="true">(.*?)<\/span>/);
+  assert.equal(dots, ['', '', '', '', 'on', '', 'on'].map((c) => `<i class="${c}"></i>`).join(''));
+});
+
+test('a missed exercise counts as done in its day, but not in its lesson', () => {
+  const [first] = WEEKS[0].d,
+    lesson = TACTICS[0];
+  const app = open({
+    sahT1: { [first.p[0].id]: saved(0), [lesson.ex[0]]: saved(0), [lesson.ex[1]]: saved(1) },
+  });
+  const home = text(app.screen('acasa'));
+  assert(home.includes('Ai făcut 1 din 7'));
+  assert(home.includes(`Ziua 1 ${first.n} 1 din 7`));
+  assert(text(app.screen('lectii')).includes(`1 din ${lesson.ex.length} făcute`));
+});
+
+test('the review opens only the exercises that are due', () => {
+  const [a, b] = m1,
+    app = open({ sahT1: { [a.id]: saved(0), [b.id]: saved(0, { d: '2026-06-08' }) } });
+  assert(app.screen('acasa').includes('1 problemă de refăcut'));
+  app.do('rev');
+  assert.equal(app.elements['#pn'].textContent, '1 din 1');
+  app.play(b.m);
+  assert(app.elements['#msg'].textContent.startsWith('Bravo!'));
+});
+
+test('the end screen tells a first try from a repeated one', () => {
+  const [a, b] = m1,
+    app = boot(),
+    series = (give) => {
+      app.session([a.id, b.id], { rev: 1 });
+      give ? app.do('give') : app.play(a.m);
+      app.do('next');
+      app.play(b.m);
+      app.do('next');
+      return text(app.elements['#m'].innerHTML);
+    };
+  assert.match(series(true), /1\/2 din prima \+10 puncte .*Mai ai de făcut la „Refă greșelile”\./);
+  app.clock.now = at(2026, 5, 12, 12);
+  assert.match(series(false), /0\/2 din prima \+0 puncte .*Acum ia o pauză\. Pe mâine!/);
+});
+
+test('an exercise left open for an hour counts 15 minutes', async () => {
+  const app = boot();
+  app.session([id], { rev: 1 });
+  app.clock.now += 3600e3;
+  app.play(m1[0].m);
+  assert((await app.report()).includes('1 din prima 900s'));
+});
+
+test('the copied report matches the saved results', async () => {
+  const lesson = TACTICS[0],
+    [w1, w2, w3, w4, w5] = WEEKS[0].d[0].p.map((p) => p.id),
+    [e1, e2, e3, e4] = lesson.ex;
+  const app = open({
+    sahT1: {
+      [w1]: saved(2),
+      [w2]: saved(1, { t: 20 }),
+      // Ratată prima dată, apoi rezolvată.
+      [w3]: saved(0, { s: 1, t: 30 }),
+      [e1]: saved(2),
+      // Salvare veche, fără numărul de rezolvări.
+      [e2]: { s: 2, t: 50, d: '2026-06-01' },
+      [e3]: saved(0, { s: 1, errors: 2, hints: 1, reveals: 1, seconds: 30 }),
+    },
+    mat2s1: { [w4]: 1, [w1]: 1 },
+    sahPending: { [w5]: { errors: 1, hints: 2 }, [e4]: { errors: 1, hints: 3 } },
+    sahLec: { [lesson.id]: TODAY, [OPENINGS[0].id]: TODAY },
+  });
+  const report = await app.report();
+  for (const part of [
+    'Ziua 1: 1 din prima 10s, 2 a doua/indiciu 20s, 3 ratată 30s, 4 rezolvată (versiunea veche), ' +
+      '5 nefăcută (în curs: greșeli 1 · indicii 2), 6 nefăcută',
+    `\nLecții: ${lesson.n}\nRege și pion: niciuna\nMat regelui singur: niciunul\nDeschideri: ${OPENINGS[0].n}\n`,
+    [
+      `${lesson.n} — 3/${lesson.ex.length} rezolvate`,
+      'Din prima 2/3 (67%)',
+      'Greșeli 2 · Indicii 1 · Soluții cerute 1',
+      'Timp mediu pe rezolvare 30 s · De reluat 1',
+      'Exerciții în curs 1 · Greșeli 1 · Indicii 3',
+      'Istoricul vechi nu include toate greșelile și indiciile.',
+    ].join('\n'),
+  ])
+    assert(report.includes(part), `${part}\n---\n${report}`);
+});
+
+test('the first version of the app keeps its points until the results are deleted', () => {
+  const [a, b] = m1.map((p) => p.id),
+    app = open({ sahT1: { [a]: saved(2) }, mat2s1: { [a]: 1, [b]: 1 } });
+  assert(app.screen('acasa').includes('>15 din 150 '));
+  app.storageEvent('sahOpt');
+  assert(app.screen('acasa').includes('>15 din 150 '), 'after another tab saved');
+  app.wipe();
+  assert(boot({ storage: app.storage }).screen('acasa').includes('>0 din 150 '));
+});
+
+test('a broken value from another tab or an old save does not stay', () => {
+  const app = open({ sahT1: { [id]: saved(2, { review: 'x' }) } });
+  assert(app.screen('acasa').includes('Nimic de refăcut'));
+  app.storage.sahT1 = json({ [id]: null, [m1[1].id]: saved(2) });
+  app.storageEvent('sahT1');
+  assert(app.screen('acasa').includes('>10 din 150 '));
+});
+
+test('the second press deletes only within 4 seconds', () => {
+  const app = open({ sahT1: { [id]: saved(2) } }),
+    button = {};
+  app.go('parinte');
+  app.do('wipe', '', button);
+  assert.equal(button.textContent, 'Sigur? Apasă din nou');
+  // flush: cele 4 secunde au trecut.
+  app.flush();
+  assert.equal(button.textContent, 'Șterge rezultatele');
+  app.do('wipe', '', button);
+  assert(app.screen('acasa').includes('>10 din 150 '));
+});
+
+test('the parent screen explains the points and the review as they are', () => {
+  const screen = text(boot().screen('parinte'));
+  for (const rule of [
+    '10 pentru o problemă rezolvată din prima, fără indiciu.',
+    '5 din a doua încercare sau cu indiciu.',
+    'Reluările nu schimbă punctajul inițial.',
+    '10 pentru fiecare lecție nouă.',
+    'Greșelile revin după 2 zile.',
+  ])
+    assert(screen.includes(rule), rule);
+});

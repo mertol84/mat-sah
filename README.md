@@ -26,11 +26,31 @@ Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/ve
 
 | Loc | Conținut |
 | --- | --- |
-| `src/` | Codul aplicației. `app.js` pornește aplicația, `ai.js` este robotul |
-| `data/` | Lecțiile și exercițiile |
-| `vendor/` | Biblioteca `chess.js` |
-| `tools/` | Generatorul de exerciții și măsurarea Elo a robotului |
+| `index.html` | Pagina, desenele pieselor și ordinea scripturilor |
 | `styles.css` | Stilurile |
+| `src/state.js` | Progresul salvat în browser și verificarea lui |
+| `src/progress.js` | Regulile rezultatelor: puncte, reluări, raportul pentru părinte |
+| `src/board.js` | Numele pieselor și tabla pe care se mută |
+| `src/game.js` | Regulile partidei cu robotul, fără pagină |
+| `src/training.js` | Rezolvarea exercițiilor |
+| `src/lessons.js` | Lecțiile și maturile de bază |
+| `src/parent.js` | Ecranul pentru părinte |
+| `src/robot.js` | Legătura cu motorul de șah, în Worker sau în pagină |
+| `src/play.js` | Ecranul partidei cu robotul |
+| `src/ai.js` | Motorul de șah |
+| `src/app.js` | Pornirea aplicației, meniul, ecranul principal și listele |
+| `data/weeks.js` | Exercițiile pe săptămâni și zile |
+| `data/tactics.js` | Lecțiile de tactică |
+| `data/practice.js` | Exercițiile generate pentru lecțiile de tactică |
+| `data/openings.js` | Deschiderile |
+| `data/endings.js` | Maturile de bază și finalurile de pioni |
+| `vendor/chess.js` | Biblioteca de reguli de șah |
+| `tools/generate.cjs` | Generatorul de exerciții |
+| `tools/benchmark-elo.cjs` | Măsurarea Elo a robotului, cu Stockfish |
+| `tools/self-play.cjs` | Partide între nivelurile robotului |
+| `tests/` | Testele |
+
+`tests/test-structure.cjs` compară tabelul cu fișierele din proiect.
 
 Fișierele din `src/` și `data/` sunt scripturi obișnuite, încărcate în ordinea din `index.html`. Nu folosi module ES: browserul nu le încarcă la deschiderea directă din folder.
 

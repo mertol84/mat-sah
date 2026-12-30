@@ -53,7 +53,7 @@ const clean = () => {
 };
 clean();
 // Another tab saved or deleted. Refill the same objects, because an open exercise holds them.
-const KEYS = { sahPending: 'unfinished', sahT1: 'results',sahLog: 'activity', sahLec: 'lessons' };
+const KEYS = { sahPending: 'unfinished', sahT1: 'results', sahLog: 'activity', sahLec: 'lessons' };
 addEventListener('storage', ({ key }) => {
   const own = state[KEYS[key]];
   if (!own) return;

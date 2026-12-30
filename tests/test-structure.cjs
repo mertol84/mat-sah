@@ -4,7 +4,7 @@ const fs = require('node:fs'),
   { Session } = require('node:inspector'),
   test = require('node:test'),
   assert = require('node:assert/strict');
-const LIMIT = 422;
+const LIMIT = 80;
 
 // V8 reports where each function starts and ends. The scripts compile here, but nothing in them runs.
 // V8 leaves out a function inside a function that never ran. The outer one is reported, and it is longer.
@@ -63,4 +63,16 @@ test(`no function in src/ has more than ${LIMIT} lines`, () => {
   assert(all.length > 50, `only ${all.length} functions found`);
   const long = all.filter((f) => f.lines > LIMIT).map((f) => `${f.at}: ${f.lines} lines`);
   assert.deepEqual(long, []);
+});
+
+test('the README map names every file, and only files that exist', () => {
+  const [, map] = /## Unde se află codul([^]*?)\n## /.exec(fs.readFileSync('README.md', 'utf8'));
+  const mapped = [...map.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]);
+  const files = ['src', 'data', 'vendor', 'tools'].flatMap((folder) =>
+    fs.readdirSync(folder).map((file) => folder + '/' + file),
+  );
+  const unmapped = files.filter((file) => !mapped.includes(file));
+  assert.deepEqual(unmapped, [], 'Add a row to "Unde se află codul" in README.md for: ' + unmapped);
+  const gone = mapped.filter((file) => !fs.existsSync(file));
+  assert.deepEqual(gone, [], 'README.md maps files that do not exist: ' + gone);
 });

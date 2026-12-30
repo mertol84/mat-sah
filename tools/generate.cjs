@@ -1,9 +1,10 @@
 const fs = require('fs'),
   vm = require('vm');
 const read = (file) => fs.readFileSync(file, 'utf8');
-const { Chess, Pieces, weeks, lessons } = vm.runInNewContext(
-  ['vendor/chess.js', 'src/board.js', 'data/weeks.js', 'data/tactics.js'].map(read).join('') +
-    ';({ Chess, Pieces, weeks: WEEKS, lessons: TACTICS })',
+const { Chess, ChessEngine, Pieces, weeks, lessons } = vm.runInNewContext(
+  ['vendor/chess.js', 'src/ai.js', 'src/board.js', 'data/weeks.js', 'data/tactics.js']
+    .map(read)
+    .join('') + ';({ Chess, ChessEngine, Pieces, weeks: WEEKS, lessons: TACTICS })',
 );
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
@@ -469,93 +470,62 @@ generate(6, () => {
   );
 });
 
-// Solve king and pawn vs king. White needs one winning move, Black must
-// have no drawing reply. Cycles outside the winning set are draws.
+// King and pawn against king, from the robot's table. White needs exactly one winning move.
 const dist = (a, b) => Math.max(Math.abs((a % 8) - (b % 8)), Math.abs((a >> 3) - (b >> 3)));
-const near = all.map((_, a) => all.map((_, b) => b).filter((b) => dist(a, b) === 1));
-const win = new Uint8Array(64 * 8192);
-const key = (p, w, b, c) => p * 8192 + w * 128 + b * 2 + c;
-const attacks = (p, b) => b >> 3 === (p >> 3) + 1 && Math.abs((p % 8) - (b % 8)) === 1;
-function promotion(p, w, b) {
-  if (dist(p, b) === 1 && dist(p, w) > 1) return false;
-  return ['Q', 'R'].some((t) => {
-    const g = game(fen([t + all[p], 'K' + all[w], 'k' + all[b]]), 'b');
-    return !g.in_stalemate();
-  });
-}
+const { pawnWins } = ChessEngine;
 const endings = [];
-for (let p = 55; p >= 8; p--) {
-  const states = [];
+for (let p = 47; p >= 8; p--) {
+  if (p % 8 === 0 || p % 8 === 7) continue;
   for (let w = 0; w < 64; w++)
     for (let b = 0; b < 64; b++) {
-      if (dist(w, b) <= 1 || p === b || p === w) continue;
-      let id = key(p, w, b, 0);
-      const black = near[b]
-        .filter((a) => dist(a, w) > 1 && !attacks(p, a))
-        .map((a) => (a === p ? 0 : key(p, w, a, 0)));
-      if (black.length) states.push([id + 1, black]);
-      else if (attacks(p, b)) win[id + 1] = 1;
-      if (attacks(p, b)) continue;
-      const white = near[w].filter((a) => dist(a, b) > 1 && a !== p).map((a) => key(p, a, b, 1));
+      if (dist(w, b) <= 1 || p === b || p === w || !pawnWins(p, w, b, false)) continue;
+      if (dist(w, p) > 3 || dist(b, p) > 4 || b < p - 8) continue;
+      const tries = all
+        .map((_, a) => [p, a])
+        .filter(([, a]) => dist(a, w) === 1 && dist(a, b) > 1 && a !== p);
       if (p + 8 !== w && p + 8 !== b) {
-        if (p >= 48) win[id] = +promotion(p + 8, w, b);
-        else white.push(key(p + 8, w, b, 1));
-        if (p < 16 && p + 16 !== w && p + 16 !== b) white.push(key(p + 16, w, b, 1));
+        tries.push([p + 8, w]);
+        if (p < 16 && p + 16 !== w && p + 16 !== b) tries.push([p + 16, w]);
       }
-      states.push([id, white]);
+      const good = tries.filter(([pawn, king]) => pawnWins(pawn, king, b, true));
+      if (good.length !== 1) continue;
+      const z = good[0][1];
+      if (z === w || z < w - 1) continue;
+      const f = fen(['K' + all[w], 'k' + all[b], 'P' + all[p]]);
+      if (seen.has(f)) continue;
+      const m = all[w] + all[z],
+        g = game(f);
+      play(g, m);
+      const near = (a) => dist(all.indexOf(a.to), p);
+      const r = moves(g).sort((a, b) => near(a) - near(b))[0];
+      play(g, u(r));
+      const t = moves(g).find(
+        (a) => a.piece === 'k' && pawnWins(p, all.indexOf(a.to), all.indexOf(r.to), true),
+      );
+      if (t)
+        endings.push([
+          f,
+          [m, u(r), u(t)],
+          tries
+            .filter((a) => a !== good[0])
+            .map(([pawn, king]) => (pawn === p ? all[w] + all[king] : all[p] + all[pawn])),
+        ]);
     }
-  let changed;
-  do {
-    changed = false;
-    for (let [id, list] of states)
-      if (!win[id] && (id % 2 ? list.every((a) => win[a]) : list.some((a) => win[a]))) {
-        win[id] = 1;
-        changed = true;
-      }
-  } while (changed);
-  if (p >= 48 || p % 8 === 0 || p % 8 === 7) continue;
-  for (let [id, list] of states) {
-    if (id % 2 || !win[id]) continue;
-    let w = (id >> 7) % 64,
-      b = (id >> 1) % 64,
-      good = list.filter((a) => win[a]);
-    if (good.length !== 1 || dist(w, p) > 3 || dist(b, p) > 4 || b < p - 8) continue;
-    let z = (good[0] >> 7) % 64;
-    if (z === w || z < w - 1) continue;
-    let f = fen(['K' + all[w], 'k' + all[b], 'P' + all[p]]);
-    if (seen.has(f)) continue;
-    let m = all[w] + all[z],
-      g = game(f);
-    play(g, m);
-    let r = moves(g).sort((a, b) => dist(all.indexOf(a.to), p) - dist(all.indexOf(b.to), p))[0];
-    if (!r) continue;
-    play(g, u(r));
-    let t = moves(g).find(
-      (a) => a.piece === 'k' && win[key(p, all.indexOf(a.to), all.indexOf(r.to), 1)],
-    );
-    if (t)
-      endings.push([
-        f,
-        [m, u(r), u(t)],
-        list
-          .filter((a) => !win[a])
-          .map((a) => (a >> 13 === p ? all[w] + all[(a >> 7) % 64] : all[p] + all[a >> 13])),
-      ]);
-  }
 }
 generate(7, () => {
   let [f, l, bad] = pick(endings);
   if (f.split('/').findIndex((v) => v.includes('P')) !== stage(7) + 2 || linesSeen.has(7 + l[0]))
     return;
   linesSeen.add(7 + l[0]);
-  if (seen.has(f)) return;
   const x = {};
   for (let m of bad) {
     const g = game(f);
     play(g, m);
     let a = g.board().flat();
     const pos = (t) => a.findIndex((q) => q && q.type === t && q.color === 'w') ^ 56;
-    let r = moves(g).find((q) => q.captured || !win[key(pos('p'), pos('k'), all.indexOf(q.to), 0)]);
+    let r = moves(g).find(
+      (q) => q.captured || !pawnWins(pos('p'), pos('k'), all.indexOf(q.to), false),
+    );
     if (r) x[m] = u(r);
   }
   const pawn =

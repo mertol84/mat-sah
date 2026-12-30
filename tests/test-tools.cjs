@@ -43,6 +43,27 @@ test('the generator still writes the exercises in data/practice.js', (t) => {
   assert(text(file) === text(path.join(ROOT, 'data/practice.js')), 'run npm run generate');
 });
 
+test('the generator takes the king and pawn results from the robot', (t) => {
+  const dir = copyApp(t),
+    file = path.join(dir, 'data/practice.js');
+  const withPawnOnD = () =>
+    [...fs.readFileSync(file, 'utf8').matchAll(/"f":"([^"]*)","k":"e"/g)].filter(([, f]) =>
+      f
+        .replace(/\d/g, (n) => '1'.repeat(n))
+        .split('/')
+        .some((rank) => rank[3] === 'P'),
+    ).length;
+  assert(withPawnOnD() > 0);
+  fs.appendFileSync(
+    path.join(dir, 'src/ai.js'),
+    `
+    const { pawnWins } = ChessEngine;
+    ChessEngine.pawnWins = (pawn, ...rest) => pawn % 8 !== 3 && pawnWins(pawn, ...rest);`,
+  );
+  run(dir, 'generate.cjs');
+  assert.equal(withPawnOnD(), 0);
+});
+
 test('self-play uses the level names of the app', (t) => {
   const dir = copyApp(t);
   fs.writeFileSync(path.join(dir, 'src/ai.js'), FAST_ROBOT);

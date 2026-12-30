@@ -97,8 +97,13 @@ const pin = (g, from, square, target) =>
   attacks(g, from, square) &&
   !attacks(g, from, target) &&
   attacks(without(g, square), from, target);
-// Each move is legal when the other side passes.
-const can = (g, color, ...sans) => sans.every((san) => (g = turn(g, color)).move(san));
+// The move is legal, also when it is not this side's turn.
+const can = (g, color, san) => !!turn(g, color).move(san);
+const play = (g, ...sans) => {
+  const b = new Chess(g.fen());
+  for (const san of sans) assert(b.move(san), san);
+  return b;
+};
 
 // Engine scores measured once and kept in the repo: the engine itself is not needed here.
 const position = (g) => g.fen().split(' ').slice(0, 4).join(' ');
@@ -108,6 +113,15 @@ const SCORES = new Map(
     .split(/\r?\n/)
     .filter((row) => row && row[0] !== '#')
     .map((row) => row.split('\t'))
+    .flatMap(([fen, san, ...cells]) =>
+      // A plan has one cell for each reply: "reply best ours".
+      cells[0].includes(' ')
+        ? cells.map((cell) => {
+            const [reply, best, ours] = cell.split(' ');
+            return [position(play(new Chess(fen + ' 0 1'), reply)), san, best, ours];
+          })
+        : [[fen, san, ...cells]],
+    )
     .map(([fen, san, best, ours]) => [fen + ' ' + san, { ours: +ours, loss: best - ours }]),
 );
 const stale = new Set(SCORES.keys());
@@ -117,14 +131,29 @@ function score(g, san) {
   stale.delete(key);
   return SCORES.get(key);
 }
-// A plan like "Apoi joci e6 și rocada": when the other side passes, no move makes yours the worse side.
-const plan = (g, color, ...sans) =>
-  can(g, color, ...sans) &&
-  sans.every((san) => {
-    g = turn(g, color);
-    const { ours } = score(g, san);
-    g.move(san);
-    return ours >= 0;
+// The replies that attack nothing new: each of your pieces has no more attackers than before.
+const quiet = (g) => {
+  const hits = (b) =>
+    turn(b, g.turn())
+      .moves({ verbose: true })
+      .filter((m) => m.captured)
+      .map((m) => m.to);
+  const count = (list, square) => list.filter((q) => q === square).length;
+  const before = hits(g);
+  return g.moves().filter((san) => {
+    const after = hits(play(g, san));
+    return after.every((q) => count(after, q) <= count(before, q));
+  });
+};
+// A plan like "Apoi vrei să joci d4" must be good after each reply. It may lose a pawn or more against
+// the best move only when the reply was a mistake. After a check there is no choice.
+const holds = (g, san, replies = g.moves()) =>
+  replies.every((reply) => {
+    const b = play(g, reply);
+    if (b.in_check()) return true;
+    if (!can(b, b.turn(), san)) return false;
+    const { ours, loss } = score(b, san);
+    return ours > -100 && (loss < 100 || ours + loss >= 100);
   });
 const opens = (c, square) =>
   turn(c.now, c.me).moves({ square }).length > turn(c.was, c.me).moves({ square }).length;
@@ -137,11 +166,6 @@ const out = (g, unit) =>
 const back = ({ m }) => m.from[1] > m.to[1] === (m.color === 'w') && m.from[1] !== m.to[1];
 const smothered = (g) =>
   g.in_checkmate() && around(king(g, g.turn())).every((q) => g.get(q)?.color === g.turn());
-const play = (g, ...sans) => {
-  const b = new Chess(g.fen());
-  for (const san of sans) assert(b.move(san), san);
-  return b;
-};
 const material = (g) =>
   SQUARES.reduce((sum, q) => {
     const p = g.get(q);
@@ -178,10 +202,11 @@ const FACTS = {
     'Șah!': ({ now }) => now.in_check(),
   },
   italiana: {
-    'c3: Apoi vrei să joci d4.': ({ end }) => plan(end, 'w', 'd4'),
+    'c3: Te ajută să joci d4.': ({ now, end }) =>
+      [now, end].every((g) => can(g, 'w', 'd4') && attacks(g, 'c3', 'd4')),
     'Pion în centru.': ({ end }) => has(end, 'wp', 'e4'),
     'Scoți un cal și un nebun.': ({ end }) => out(end, 'wn') === 1 && out(end, 'wb') === 1,
-    'Apoi faci rocada.': ({ m }) => m.flags === 'k',
+    'Apoi faci rocada.': ({ at, m }) => m.flags === 'k' && holds(at(9), 'O-O', quiet(at(9))),
     'e4: Face loc damei și nebunului.': (c) => opens(c, 'd1') && opens(c, 'f1'),
     'Bc4: E câmpul slab al negrului.': ({ now }) => !guards(now, 'f7', 'b').some((q) => q !== 'e8'),
     'd3: Aperi pionul e4.': ({ now, m }) => has(now, 'wp', 'e4') && attacks(now, m.to, 'e4'),
@@ -191,7 +216,14 @@ const FACTS = {
     'Un cal și un nebun au ieșit.': ({ end }) => out(end, 'wn') === 1 && out(end, 'wb') === 1,
   },
   spaniola: {
-    'c3: Apoi vrei să joci d4.': ({ end }) => plan(end, 'w', 'd4'),
+    // After Nd4 the pawn takes the knight on d4.
+    'c3: Apoi vrei să joci d4.': ({ now }) =>
+      can(play(now, 'Nd4'), 'w', 'cxd4') &&
+      holds(
+        now,
+        'd4',
+        now.moves().filter((san) => san !== 'Nd4'),
+      ),
     'Asta e partida spaniolă.': ({ line }) => named(line, 'Partida spaniolă'),
     'Ataci calul care apără e5': ({ at }) =>
       attacks(at(5), 'b5', 'c6') && attacks(at(5), 'c6', 'e5'),
@@ -212,15 +244,8 @@ const FACTS = {
     'd4: Pionul damei ia centrul.': ({ m }) => m.from === 'd2' && m.to === 'd4',
     'd4: Dama îl apără.': ({ now }) => attacks(now, 'd1', 'd4'),
     'c4: Dai un pion.': ({ now }) => can(now, 'b', 'dxc4') && !guards(now, 'c4', 'w').length,
-    'c4: Dacă negrul îl ia, îl iei ușor înapoi.': ({ now }) => {
-      // Qa4+ wins the pawn back at once, whatever Black replies.
-      const g = play(now, 'dxc4', 'Qa4+');
-      return g.moves().every((san) =>
-        play(g, san)
-          .moves({ verbose: true })
-          .some((m) => m.from === 'a4' && m.captured === 'p' && 'c4 b5'.includes(m.to)),
-      );
-    },
+    'c4: Dacă negrul îl ia, joci e3 și îl ataci cu nebunul.': ({ now }) =>
+      score(play(now, 'dxc4'), 'e3').loss < 50 && attacks(play(now, 'dxc4', 'e3'), 'f1', 'c4'),
     'Bg5: Nebunul leagă calul f6 de damă.': ({ now }) =>
       pin(now, 'g5', 'f6', 'd8') && has(now, 'bq', 'd8'),
     'Bg5: Nebunul negru îl va dezlega.': ({ at, end }) =>
@@ -229,7 +254,8 @@ const FACTS = {
     'e3: El apără pionul c4.': ({ now, end }) =>
       has(end, 'wp', 'c4') && attacks(now, 'f1', 'c4') && attacks(end, 'f1', 'c4'),
     'Nf3: Iese și al doilea cal.': ({ was, now }) => out(was, 'wn') === 1 && out(now, 'wn') === 2,
-    'Nf3: Apoi nebunul și rocada.': ({ end }) => plan(end, 'w', 'Bd3', 'O-O'),
+    'Nf3: Între rege și turn mai e doar nebunul.': ({ now }) =>
+      has(now, 'wk', 'e1') && has(now, 'wb', 'f1') && !now.get('g1') && has(now, 'wr', 'h1'),
     'Negrul nu a luat pionul.': ({ end }) => has(end, 'wp', 'c4'),
     'Ai mai mult loc în centru.': ({ end }) =>
       has(end, 'wp', 'c4', 'd4') && !has(end, 'bp', 'c5') && !has(end, 'bp', 'e5'),
@@ -250,10 +276,10 @@ const FACTS = {
     'Nbd2: Calul iese la d2.': ({ m }) => m.from === 'b1' && m.to === 'd2',
     'Nbd2: Pe c3 stă pionul.': ({ now }) => has(now, 'wp', 'c3'),
     'Bg3: Dacă negrul îl ia, iei cu pionul h.': ({ now, end }) =>
-      play(now, 'Bxg3', 'hxg3') && play(end, 'Bxg3', 'hxg3'),
+      [now, end].every((g) => score(play(g, 'Bxg3'), 'hxg3').loss < 50),
     'Bd3: Nebunul vede rocada neagră.': ({ now }) => castled(now, 'b') && attacks(now, 'd3', 'h7'),
     'Caii și nebunii au ieșit.': ({ end }) => out(end, 'wn') === 2 && out(end, 'wb') === 2,
-    'Apoi faci rocada mică.': ({ end }) => plan(end, 'w', 'O-O'),
+    'Dacă negrul nu atacă nimic nou, faci rocada mică.': ({ end }) => holds(end, 'O-O', quiet(end)),
   },
   scotiana: {
     'Deschizi centrul repede': ({ line }) => line[4] === 'd4' && line[5] === 'exd4',
@@ -275,7 +301,7 @@ const FACTS = {
     'Centrul e deschis.': ({ end }) =>
       ['d4', 'd5', 'e5'].every((q) => !end.get(q)) &&
       turn(end, 'w').moves({ square: 'd1' }).length > 3,
-    'Ești gata de rocadă.': ({ end }) => plan(end, 'w', 'O-O'),
+    'Ești gata de rocadă.': ({ end }) => holds(end, 'O-O'),
   },
   siciliana: {
     'Un răspuns tare la 1. e4.': ({ line, at }) =>
@@ -288,8 +314,8 @@ const FACTS = {
     'd6: Păzești e5.': ({ now, m }) => attacks(now, m.to, 'e5'),
     'cxd4: Dai pionul c pentru pionul din centru.': ({ m, now }) =>
       m.from === 'c5' && m.to === 'd4' && m.captured === 'p' && can(now, 'w', 'Nxd4'),
-    'a6: Dacă vine un cal sau un nebun, îl iei.': ({ end }) =>
-      ['Ndb5', 'Ncb5', 'Bb5+'].every((san) => play(end, san, 'axb5')),
+    'a6: Dacă vine un cal sau un nebun, îl iei.': ({ now }) =>
+      ['Ndb5', 'Ncb5', 'Bb5+'].every((san) => score(play(now, san), 'axb5').loss < 50),
   },
   franceza: {
     'Un zid tare, apoi ataci': ({ at }) =>
@@ -323,18 +349,24 @@ const FACTS = {
     },
     'Dar nebunul c8 iese în fața pionilor.': ({ end }) =>
       has(end, 'bb', 'g6') && has(end, 'bp', 'e7', 'f7'),
-    'c6: Vrei să joci d5.': ({ line }) => line[3] === 'd5',
-    'c6: Dacă albul ia, iei cu pionul.': ({ at }) => !!play(at(4), 'exd5', 'cxd5'),
+    'c6: Vrei să joci d5.': ({ line, now }) => line[3] === 'd5' && holds(now, 'd5'),
+    'c6: Dacă albul ia, iei cu pionul.': ({ now }) =>
+      ['d4', 'c4', 'Nc3', 'Nf3'].every(
+        (san) => score(play(now, san, 'd5', 'exd5'), 'cxd5').loss < 50,
+      ),
     'd5: Ataci pionul e4.': ({ now, m }) => has(now, 'wp', 'e4') && attacks(now, m.to, 'e4'),
     'dxe4: Schimbi pionul din centru.': ({ m, now }) => m.captured === 'p' && can(now, 'w', 'Nxe4'),
     'Bf5: Nebunul iese și atacă calul.': ({ was, now }) =>
       has(was, 'bb', 'c8') && has(now, 'wn', 'e4') && attacks(now, 'f5', 'e4'),
     'Bg6: Rămâne pe diagonală.': ({ now, end }) =>
       [now, end].every((g) => attacks(g, 'g6', 'f5') && attacks(g, 'g6', 'e4')),
-    'Nd7: Celălalt cal va ieși la f6.': ({ end }) => has(end, 'bn', 'g8') && plan(end, 'b', 'Ngf6'),
+    'Nd7: Lasă f6 liber pentru celălalt cal.': ({ now }) =>
+      !now.get('f6') && has(now, 'bn', 'g8') && attacks(now, 'g8', 'f6'),
     'Nebunul c8 a ieșit la timp.': ({ end }) => has(end, 'bb', 'g6') && has(end, 'bp', 'e7'),
-    'Apoi joci e6, calul la f6, nebunul la e7 și rocada.': ({ end }) =>
-      plan(end, 'b', 'e6', 'Ngf6', 'Be7', 'O-O'),
+    'Dacă albul joacă h4, joci h6 și faci loc nebunului la h7.': ({ end }) =>
+      !can(end, 'b', 'Bh7') &&
+      score(play(end, 'h4'), 'h6').loss < 50 &&
+      score(play(end, 'h4', 'h6', 'h5'), 'Bh7').loss < 50,
   },
   indiana: {
     'Nebunul la g7 și rocada': ({ end }) => has(end, 'bb', 'g7') && castled(end, 'b'),
@@ -344,8 +376,7 @@ const FACTS = {
     'Bg7: Nebunul stă pe diagonala mare.': ({ m, end }) => m.to === 'g7' && has(end, 'bb', 'g7'),
     'Bg7: Calul f6 îi închide încă drumul.': ({ now, end }) =>
       [now, end].every((g) => has(g, 'bn', 'f6') && !attacks(g, 'g7', 'e5')),
-    'd6: Apoi vei lovi în centru.': ({ line, end }) =>
-      line.at(-1) === 'e5' && attacks(end, 'e5', 'd4'),
+    'd6: Te ajută să joci e5.': ({ now, line }) => attacks(now, 'd6', 'e5') && line.at(-1) === 'e5',
     'e5: Acum lovești centrul alb.': ({ now, m }) =>
       has(now, 'wp', 'd4') && attacks(now, m.to, 'd4'),
     'Albul are mai mult loc.': ({ end }) =>
@@ -382,7 +413,9 @@ const FACTS = {
     'Bf5: Nebunul iese în fața pionilor.': ({ now }) =>
       has(now, 'bb', 'f5') && has(now, 'bp', 'e7', 'f7'),
     'Nebunul tău e liber.': ({ end }) => turn(end, 'b').moves({ square: 'f5' }).length > 5,
-    'Apoi joci e6 și scoți piesele.': ({ end }) => plan(end, 'b', 'e6', 'Bb4', 'Nbd7', 'O-O'),
+    'Dacă albul nu atacă nimic nou, joci e6.': ({ end }) => holds(end, 'e6', quiet(end)),
+    'Așa faci loc nebunului f8.': ({ end }) =>
+      opens({ me: 'b', was: end, now: play(turn(end, 'b'), 'e6') }, 'f8'),
   },
   mat2: {
     'Matul în 2 mutări': ({ line, end }) => line.length === 4 && end.in_checkmate(),

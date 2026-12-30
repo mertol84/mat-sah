@@ -73,13 +73,11 @@ test('self-play uses the level names of the app', (t) => {
   assert.match(out, /^Doi - Unu: 2 games/m);
 });
 
-test('the benchmark takes the opening book from the robot game of the app', (t) => {
+// The games of the benchmark after a change in src/game.js.
+function benchmark(t, change) {
   const dir = copyApp(t);
   fs.writeFileSync(path.join(dir, 'src/ai.js'), FAST_ROBOT);
-  fs.appendFileSync(
-    path.join(dir, 'src/game.js'),
-    "\nRobotGame.prototype.lines = () => [{ l: ['e2e4', 'e7e5', 'h2h4'] }];",
-  );
+  fs.appendFileSync(path.join(dir, 'src/game.js'), '\n' + change);
   // A UCI engine that plays the first legal move.
   fs.writeFileSync(
     path.join(dir, 'uci.js'),
@@ -99,10 +97,25 @@ test('the benchmark takes the opening book from the robot game of the app', (t) 
       }
     });`,
   );
-  const games = run(dir, 'benchmark-elo.cjs', 'uci.js', '1', '1', '1320', '0')
+  return run(dir, 'benchmark-elo.cjs', 'uci.js', '1', '1', '1320', '0')
     .split('\n')
     .filter((line) => line.startsWith('{'))
     .map(JSON.parse);
+}
+
+test('the benchmark takes the opening book from the robot game of the app', (t) => {
+  const games = benchmark(
+    t,
+    "RobotGame.prototype.lines = () => [{ l: ['e2e4', 'e7e5', 'h2h4'] }];",
+  );
   assert.deepEqual(games.map((g) => g.color), ['w', 'b']);
   assert.match(games[0].pgn, /^1\. e4 e5 2\. h4 /m);
+});
+
+test('the benchmark reads the moves of the openings as the app does', (t) => {
+  const [game] = benchmark(
+    t,
+    "addMoves = (o) => Object.assign(o, { s: ['e4', 'e5', 'h4'], l: ['e2e4', 'e7e5', 'h2h4'] });",
+  );
+  assert.match(game.pgn, /^1\. e4 e5 2\. h4 /m);
 });

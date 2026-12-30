@@ -23,12 +23,7 @@
   });
   const line = (h) => h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ');
   [...OPENINGS, ...PAWNS].forEach((o) => {
-    const g = new Chess(o.f && fen(o.f));
-    o.s = o.m.split(' ');
-    o.l = o.s.map((x) => {
-      const m = g.move(x);
-      return m.from + m.to;
-    });
+    addMoves(o, o.f && fen(o.f));
     o.cap = o.f ? o.t : o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
     o.end += ` Toate mutările: ${line(o.s.map(ro))}`;
   });

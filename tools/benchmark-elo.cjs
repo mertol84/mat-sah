@@ -143,20 +143,12 @@ if (!process.send) {
   }
   process.on('disconnect', () => sf.kill());
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  const { OPENINGS, RobotGame, search } = new Function(
+  const { OPENINGS, RobotGame, addMoves, search } = new Function(
     'Chess',
     ['data/openings.js', 'src/ai.js', 'src/game.js'].map(read).join('') +
-      ';return { OPENINGS, RobotGame, search: ChessEngine.search }',
+      ';return { OPENINGS, RobotGame, addMoves, search: ChessEngine.search }',
   )(Chess);
-  // RobotGame reads the moves of each lesson in these fields. src/app.js fills them in the app.
-  for (const o of OPENINGS) {
-    const g = new Chess();
-    o.s = o.m.split(' ');
-    o.l = o.s.map((s) => {
-      const m = g.move(s);
-      return m.from + m.to;
-    });
-  }
+  OPENINGS.forEach((o) => addMoves(o));
   const init = waitFor('uci', 'uciok');
   process.on('message', async (job) => {
     try {

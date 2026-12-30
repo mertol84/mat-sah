@@ -12,6 +12,16 @@ const drawText = (G, texts) =>
           ? texts.fifty
           : '';
 
+// Mutările unei lecții: `s` cum se scriu, `l` din ce câmp în ce câmp.
+function addMoves(o, start) {
+  const g = new Chess(start);
+  o.s = o.m.split(' ');
+  o.l = o.s.map((san) => {
+    const m = g.move(san);
+    return m.from + m.to;
+  });
+}
+
 // Partida cu robotul, fără pagină: a cui e mutarea, finalul, promovarea, Înapoi și salvarea.
 class RobotGame {
   constructor(saved) {

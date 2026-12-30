@@ -414,6 +414,7 @@
     if (key === 'sahJoc' || key === null) play.sync();
     refresh();
   });
+  addEventListener('pagehide', play.release);
   // Un meniu rămas deschis arată mereu ziua de azi și ce s-a lucrat în altă filă.
   const refresh = () => {
     if (!['acasa', 'lectii', 'deschideri', 'progres'].includes(scr) || drawn === facts()) return;

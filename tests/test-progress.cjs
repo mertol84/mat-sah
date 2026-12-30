@@ -1208,3 +1208,76 @@ test('an open exercise, lesson, game or parent page is not drawn again', () => {
     assert.equal(app.elements['#m'].innerHTML, 'same screen');
   }
 });
+
+// Robotul dă mat după 1. f3 e5 2. g4. O filă care nu face `answer` stă pe loc.
+test('with the game open in two tabs only one robot answers', async (t) => {
+  const GAME = { pgn: '1. f3 e5', me: 'w', lv: 2 };
+  const answer = (tab) => {
+    for (let i = 0; i < 300; i++) tab.flush(200);
+    return tab.saved('sahJoc').over;
+  };
+  const start = (game = GAME) => {
+    const storage = { sahJoc: json(game) },
+      tabs = [];
+    for (const _ of 'ab') boot({ storage, tabs });
+    tabs[0].go('joaca');
+    return tabs;
+  };
+  const moved = () => {
+    const [first, second] = start();
+    second.go('joaca');
+    assert(first.context.board.move('g2', 'g4'));
+    return [first, second];
+  };
+  const once = (...tabs) => {
+    for (const tab of tabs) {
+      assert.match(tab.elements['#msg'].textContent, /Robotul a câștigat/);
+      assert.deepEqual(tab.saved('sahLog'), { [TODAY]: 1 });
+    }
+  };
+  await t.test('the tab that moved', () => {
+    const [first, second] = moved();
+    assert(!answer(second));
+    assert.equal(second.elements['#msg'].textContent, 'Robotul se gândește...');
+    assert(answer(first));
+    once(first, second);
+  });
+  await t.test('the other one, if the first tab leaves the game or closes', () => {
+    for (const leave of [(tab) => tab.go('acasa'), (tab) => tab.fire('pagehide')]) {
+      const [first, second] = moved();
+      leave(first);
+      assert(answer(second));
+      once(second);
+    }
+  });
+  await t.test('the other one after a while, if the first tab stops without a word', () => {
+    const [first, second] = moved();
+    second.flush(9000);
+    assert(!answer(second));
+    second.flush(10000);
+    assert(answer(second));
+    once(first, second);
+  });
+  await t.test('the tab that changes the level', () => {
+    const [first, second] = moved();
+    second.do('lv', '1');
+    assert(!answer(first));
+    assert(answer(second));
+    once(first, second);
+  });
+  await t.test('not a tab opened while the robot thinks', () => {
+    const [first, second] = start();
+    assert(first.context.board.move('g2', 'g4'));
+    second.go('joaca');
+    assert(!answer(second));
+    assert(answer(first));
+    once(first, second);
+  });
+  await t.test('a saved game goes on where it is opened', () => {
+    const [first, second] = start({ ...GAME, pgn: '1. f3 e5 2. g4' });
+    second.go('joaca');
+    assert(!answer(second));
+    assert(answer(first));
+    once(first, second);
+  });
+});

@@ -5,7 +5,8 @@ const fs = require('node:fs'),
   assert = require('node:assert/strict');
 const data = (file, name) =>
   vm.runInNewContext(fs.readFileSync('data/' + file, 'utf8') + ';' + name);
-const weekly = data('weeks.js', 'WEEKS').flatMap((w) => w.d.flatMap((d) => d.p));
+const weeks = data('weeks.js', 'WEEKS');
+const weekly = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const { bank: practice, groups } = data('practice.js', 'PRACTICE');
 const lessons = data('tactics.js', 'TACTICS');
 const started = Date.now();
@@ -480,6 +481,7 @@ function checkMate(p) {
         });
     });
   let line = 0;
+  assert.equal(p.l.length, 2 * n - 1, p.id + ' answer length');
   const walk = () => {
     if (line === p.l.length)
       return assert(inCheck() && !legal().length, p.id + ' answer is no mate');
@@ -1100,18 +1102,139 @@ const THEMES = {
   'atac descoperit': (u, p) => opens(u, to(p.l[2])),
   'atac prin rege': (u, p) =>
     after(u, () => sees(to(u), to(p.l[2]), find('k')) && !sees(to(u), to(p.l[2]))),
-  sacrificiu: (u) => attacked(index(to(u)), -1),
+  sacrificiu: (u) => after(u, () => names().some((r) => to(r) === to(u))),
   'mutare liniștită': (u) => !check(u),
   'mat sufocat': (u, p) => mates(u, p, (m) => by(m) === 'N'),
   'ultima linie': (u, p) =>
     mates(u, p, (m) => 'QR'.includes(by(m)) && to(m)[1] === '8' && find('k')[0][1] === '8'),
+  legare: (u, p) => after(u, () => pinned(p.l[1].slice(0, 2)) || pinned(to(p.l[2]))),
+  opoziție: (u) => by(u) === 'K' && index(find('k')[0]) - index(to(u)) === 32,
+  'regele merge înainte': (u) => by(u) === 'K' && to(u)[1] > u[1],
+  'drumul regelui': (u, p) => by(u) === 'K' && by(p.l[0]) === 'K' && p.l[2].startsWith(to(u)),
+  // The king guards the pawn; after another king move the black king can attack it.
+  'apără pionul la timp': (u) => {
+    const pawn = find('P')[0],
+      lost = () => names().some((r) => after(r, () => sees(find('k')[0], pawn)));
+    return (
+      after(u, () => sees(to(u), pawn)) &&
+      names().some((o) => o !== u && by(o) === 'K' && after(o, lost))
+    );
+  },
+  // Without the rook or without the knight it is no mate.
+  'mat cu turnul și calul': (u) =>
+    every(u, () =>
+      mating(1).every((m) =>
+        after(m, () =>
+          ['R', 'N'].every((letter) => {
+            const i = index(find(letter)[0]),
+              piece = B[i];
+            put(i, 0);
+            const mate = inCheck() && !legal().length;
+            put(i, piece);
+            return !mate;
+          }),
+        ),
+      ),
+    ),
+  // The guard of the mate square leaves it.
+  'îndepărtarea apărătorului': (u, p) => {
+    const [, reply, last] = p.l,
+      guards = (s) => sees(s, to(last));
+    return guards(reply.slice(0, 2)) && after(u, () => after(reply, () => !guards(to(reply))));
+  },
+  'șah și câștig de damă': (u, p) =>
+    check(u) && after(u, () => after(p.l[1], () => takes(p.l[2]) === 'q')),
+  'regele și pionul': (u, p) => p.f.replace(/[^a-z]/gi, '').length === 3 && find('P').length === 1,
 };
 const mates = (u, p, test) =>
   p.k === 'm1' ? test(u) : every(u, () => mating(1).every((m) => test(m)));
 const falseThemes = [];
 for (const p of [...weekly, ...practice]) {
   start(p);
-  if (THEMES[p.th] && !THEMES[p.th](p.m, p)) falseThemes.push(p.id + ' ' + p.th);
+  assert(!p.th || THEMES[p.th], `${p.id}: no check for the theme "${p.th}"`);
+  if (p.th && !THEMES[p.th](p.m, p)) falseThemes.push(p.id + ' ' + p.th);
 }
 assert.deepEqual(falseThemes, []);
-done('Hints and theme names are true');
+// Day titles. The first three exercises of a day in week 1 are a warm-up.
+const DAYS = {
+  Scara: (p) =>
+    p.k === 'm1' ||
+    ('QR'.includes(by(p.m)) &&
+      every(p.m, () => mating(1).some((m) => 'QR'.includes(by(m)) && m.slice(0, 2) !== to(p.m)))),
+  'Ultima linie': (p) => THEMES['ultima linie'](p.m, p),
+  'Dama și ajutorul ei': (p) => mates(p.m, p, (m) => by(m) === 'Q'),
+  Sacrificiul: (p) => p.k === 'm1' || THEMES.sacrificiu(p.m),
+  'De toate': () => true,
+  Concurs: () => true,
+};
+const falseDays = [];
+weeks.forEach((w, i) => {
+  assert.equal(w.n, 'Săptămâna ' + (i + 1));
+  for (const d of w.d) {
+    // Without a title the app shows "Mat, tactică și final".
+    const kinds = new Set(d.p.map((p) => p.k[0]));
+    if (!d.n && kinds.size < 3) falseDays.push(d.p[0].id + ' mate, tactic and ending');
+    assert(!d.n || DAYS[d.n], `no check for the day title "${d.n}"`);
+    for (const p of d.p) {
+      start(p);
+      if (d.n && !DAYS[d.n](p)) falseDays.push(p.id + ' ' + d.n);
+    }
+  }
+});
+assert.deepEqual(falseDays, []);
+done('Hints, titles and theme names are true');
+
+// The task sentence, the answer line and its Romanian text.
+const ROMANIAN = { P: '', N: 'C', B: 'N', R: 'T', Q: 'D', K: 'R' };
+function san(u) {
+  const piece = by(u).toUpperCase(),
+    takes = on(to(u)) !== ' ' || (piece === 'P' && u[0] !== u[2]);
+  let from = piece === 'P' && takes ? u[0] : '';
+  if (piece !== 'P') {
+    const twins = names().filter((o) => o !== u && to(o) === to(u) && by(o) === by(u));
+    if (twins.length)
+      from = twins.every((o) => o[0] !== u[0])
+        ? u[0]
+        : twins.every((o) => o[1] !== u[1])
+          ? u[1]
+          : u.slice(0, 2);
+  }
+  const end = after(u, () => (!inCheck() ? '' : legal().length ? '+' : '#'));
+  return ROMANIAN[piece] + from + (takes ? 'x' : '') + to(u) + (u[4] ? '=D' : '') + end;
+}
+const falseTexts = [];
+for (const p of [...weekly, ...practice, ...lessons]) {
+  start(p);
+  const texts = [],
+    walk = (i) => {
+      if (i === p.l.length) return;
+      texts.push(san(p.l[i]));
+      after(p.l[i], () => walk(i + 1));
+    };
+  walk(0);
+  if (String(texts) !== String(p.s)) falseTexts.push(`${p.id}: ${p.s} is ${texts}`);
+  if (lessons.includes(p)) continue;
+  // The answer starts with the main move and follows the branches the app plays.
+  let branch = p.d;
+  if (p.l[0] !== p.m) falseTexts.push(`${p.id}: the answer starts with ${p.l[0]}`);
+  for (let i = 1; p.k > 'm1' && i < p.l.length; i += 2) {
+    const reply = branch.find(([r]) => r === p.l[i]),
+      next = reply?.[1]?.map((a) => [].concat(a)).filter(([a]) => a === p.l[i + 1]);
+    // The last move of a mate is free: the walk above has shown the mate.
+    if (!reply || next?.length === 0)
+      falseTexts.push(`${p.id}: the app does not play ${p.l[i]} ${p.l[i + 1]}`);
+    branch = next?.map(([, r]) => [r]) || [];
+  }
+  const target = p.k === 't' && to(p.l[2]);
+  const task =
+    p.k !== 't' || (weekly.includes(p) && !p.task)
+      ? undefined
+      : weekly.includes(p)
+        ? on(target) === 'q' && 'Câștigă dama neagră'
+        : p.th === 'legare'
+          ? 'Atacă piesa legată cu un pion și câștig-o'
+          : 'nbrq'.includes(on(target)) && 'Dă șah și câștigă piesa de pe ' + target;
+  if (p.task !== task) falseTexts.push(`${p.id}: the task is "${p.task}", not "${task}"`);
+}
+assert.deepEqual(falseTexts, []);
+done('Tasks and answers are true');

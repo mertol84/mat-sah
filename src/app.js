@@ -14,8 +14,13 @@
     };
   const P = {};
   PRACTICE.bank.forEach((p) => (P[p.id] = p));
-  LS.forEach((l, i) => (l.ex = PRACTICE.groups[i]));
-  const fen = (f) => f + ' w - - 0 1';
+  const fen = (f) => f + ' w - - 0 1',
+    mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
+  LS.forEach((l, i) => {
+    const g = new Chess(fen(l.f));
+    l.s = l.l.map((u) => g.move(mv(u)).san);
+    l.ex = PRACTICE.groups[i];
+  });
   const line = (h) => h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ');
   [...OPENINGS, ...PAWNS].forEach((o) => {
     const g = new Chess(o.f && fen(o.f));
@@ -27,21 +32,14 @@
     o.cap = o.f ? o.t : o.t.map((t, k) => `${ro(o.s[2 * k + (o.me == 'b')])}: ${t}`);
     o.end += ` Toate mutările: ${line(o.s.map(ro))}`;
   });
-  D.forEach((w, i) =>
-    w.d.forEach((d) =>
-      d.p.forEach((p) => {
-        P[p.id] = p;
-        p.w = i;
-      }),
-    ),
-  );
+  D.forEach((w) => w.d.forEach((d) => d.p.forEach((p) => (P[p.id] = p))));
   const ids = Object.keys(P),
     pc = (n, c = 'w') =>
       `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#${c + n}"/></svg>`;
   const lessons = [...LS, ...PAWNS, ...ENDINGS, ...OPENINGS];
   const xp = () =>
     ids.reduce((a, i) => a + (state.results[i] ? Progress.points(state.results[i]) : 0), 0) +
-    lessons.filter((x) => state.lessons[x.id]).length * 10;
+    lessons.filter((x) => state.lessons[x.id]).length * Progress.LESSON_POINTS;
   const LEVELS = [
     ['p', 0],
     ['n', 150],
@@ -69,12 +67,24 @@
     }
     return n;
   };
+  // Din zilele notate, oricând au fost notate: ceasul se poate întoarce. `best` vine din salvări vechi.
+  const threeDays = () =>
+    state.activity.best >= 3 ||
+    Object.keys(state.activity)
+      .sort()
+      .map((d) => Date.parse(d) / 864e5)
+      .some((d, i, days) => days[i + 2] === d + 2);
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    // O greșeală revine după 2 zile.
-    reviewDates = () => ({ today: ago(0), cutoff: ago(2) }),
+    reviewDates = () => ({ today: ago(0), cutoff: ago(Progress.REVIEW_DAYS) }),
     due = () => {
       const { today, cutoff } = reviewDates();
       return ids.filter((i) => Progress.due(state.results[i], today, cutoff));
+    },
+    // Ziua în care revine prima greșeală, când nu e niciuna de refăcut azi.
+    nextReview = () => {
+      let n = 1;
+      while (!todo().some((i) => state.results[i].d <= ago(Progress.REVIEW_DAYS - n))) n++;
+      return ['mâine', 'poimâine'][n - 1] ?? 'peste ' + nr(n, 'zi', 'zile');
     };
   const cnt = (day) => day.p.filter((p) => state.results[p.id]).length,
     done = (day) => cnt(day) == day.p.length,
@@ -91,7 +101,7 @@
     n == 1 ? '1 ' + a : n + (n == 0 || (n % 100 > 0 && n % 100 < 20) ? ' ' : ' de ') + b;
   // sunet
   let ac;
-  const beep = (f, t = 0.08, w = 'triangle', d = 0, v = 0.16) => {
+  const beep = (f, t, w = 'triangle', d = 0) => {
     if (!state.options.sound) return;
     try {
       ac = ac || new AudioContext();
@@ -101,7 +111,7 @@
         s = ac.currentTime + d;
       o.type = w;
       o.frequency.value = f;
-      g.gain.setValueAtTime(v, s);
+      g.gain.setValueAtTime(0.16, s);
       g.gain.exponentialRampToValueAtTime(0.001, s + t);
       o.connect(g).connect(ac.destination);
       o.start(s);
@@ -143,8 +153,11 @@
     ['progres', 'Progres', 'q'],
     ['parinte', 'Părinte', 'p'],
   ];
+  // Tot ce arată un meniu vine din progres și din data de azi.
+  const facts = () => ago(0) + JSON.stringify(state);
   let scr = '',
     run = 0,
+    drawn = '',
     act = {};
   const setActions = (actions) => {
     act = actions;
@@ -155,6 +168,7 @@
     cancelBot();
     cancelBot = () => {};
     run++;
+    drawn = facts();
     scr = id;
     focus(!!f);
     act = {};
@@ -200,7 +214,13 @@
   const row = (action, icon, name, text, mark) =>
     `<button class="row" data-a="${action}">${icon}<span><b>${name}</b>${text}</span><em>${mark}</em></button>`;
   const lessonRow = (action, icon, lesson, text, learned = '✓ făcută') =>
-    row(action, icon, lesson.n, text, state.lessons[lesson.id] ? learned : '+10');
+    row(
+      action,
+      icon,
+      lesson.n,
+      text,
+      state.lessons[lesson.id] ? learned : '+' + Progress.LESSON_POINTS,
+    );
   const SC = {
     acasa() {
       const n = next(),
@@ -224,8 +244,8 @@
      : '<p>Bravo!</p><h1>Toate zilele sunt făcute!</h1><p>Fă o lecție sau joacă.</p><button class="go" data-go="joaca">Joacă o partidă</button>'
  }</div><svg id="mini"></svg></section>
  <div class="also">
- <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine ' + (todo().some((i) => state.results[i].d <= ago(1)) ? 'mâine' : 'poimâine')) : 'Nimic de refăcut'}</span></button>
- <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${state.lessons[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +10 puncte'}</span></button>
+ <button class="row" data-a="rev" ${todo().length ? '' : 'disabled'}>${pc('p')}<span><b>Refă greșelile</b>${todo().length ? (q.length ? nr(q.length, 'problemă', 'probleme') + ' de refăcut' : 'Mai bine ' + nextReview()) : 'Nimic de refăcut'}</span></button>
+ <button class="row" data-a="les:${x.id}">${pc(x.pc)}<span><b>${x.n}</b>${state.lessons[x.id] ? 'Fă lecția iar' : 'Lecție nouă, +' + nr(Progress.LESSON_POINTS, 'punct', 'puncte')}</span></button>
  <button class="row" data-go="joaca">${pc('r')}<span><b>Joacă o partidă</b>${state.game && state.game.pgn && !state.game.over ? 'Ai una începută' : 'Cu robotul'}</span></button></div>
  <div class="weeks">${D.map((wn, w) => `<section><h2>${wn.n}</h2><ol class="path">${wn.d.map((d, i) => step(w, d, i)).join('')}</ol></section>`).join('')}</div>`,
       );
@@ -292,7 +312,7 @@
         B = [
           ['p', 'Prima problemă', ids.some((i) => R[i])],
           ['n', '10 din prima', ids.filter((i) => Progress.atFirst(R[i])).length >= 10],
-          ['b', '3 zile la rând', (state.activity.best || 0) >= 3 || streak() >= 3],
+          ['b', '3 zile la rând', threeDays()],
           ['r', 'Săptămâna 2 gata', D[1].d.every(done)],
           ['q', 'Toate lecțiile', lessons.every((x) => state.lessons[x.id])],
           ['k', 'Concurs fără greș', contest.p.every((p) => Progress.atFirst(R[p.id]))],
@@ -318,10 +338,8 @@
   const log = () => {
     const t = ago(0);
     state.activity[t] = (state.activity[t] || 0) + 1;
-    state.activity.best = Math.max(state.activity.best || 0, streak());
-    store('sahLog', state.activity);
+    save('activity');
   };
-  const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
   const where = (f) => {
     const g = new Chess(fen(f)),
       A = { w: [], b: [] };
@@ -341,7 +359,7 @@
     P,
     state,
     log,
-    store,
+    save,
     reviewDates,
     view,
     shell,
@@ -379,7 +397,7 @@
     session,
     setActions,
   });
-  const parentScreen = createParent({ $, state, store, snd, TH, theme, view, wait, setActions });
+  const parentScreen = createParent({ $, state, save, nr, snd, TH, theme, view, wait, setActions });
   // partidă
   const engineUrl = document.currentScript?.src.replace(/app\.js(\?.*)?$/, 'ai.js$1') || 'src/ai.js';
   const play = createPlay({
@@ -402,6 +420,27 @@
   addEventListener('storage', ({ key }) => {
     theme();
     if (key === 'sahJoc' || key === null) play.sync();
+    refresh();
   });
+  addEventListener('pagehide', play.release);
+  // Un meniu rămas deschis arată mereu ziua de azi și ce s-a lucrat în altă filă.
+  const refresh = () => {
+    if (!['acasa', 'lectii', 'deschideri', 'progres'].includes(scr) || drawn === facts()) return;
+    const buttons = () => [...document.querySelectorAll('button')],
+      active = document.activeElement,
+      at = buttons().indexOf(active),
+      y = scrollY,
+      // Seriile unei lecții sunt tot în meniul „Lecții”.
+      lesson = scr == 'lectii' && LS.find((l) => l.n == $('#m h1').textContent);
+    if (lesson) practiceSets(lesson.id);
+    else SC[scr]();
+    // view() a pus focusul pe titlu și pagina sus.
+    if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
+    else if (active == document.body) document.activeElement.blur();
+    scrollTo(0, y);
+  };
+  document.addEventListener('visibilitychange', refresh);
+  addEventListener('focus', refresh);
+  addEventListener('load', () => setInterval(refresh, 3e4));
   go(location.hash.slice(1) || 'acasa');
 }

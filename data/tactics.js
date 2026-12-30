@@ -1,4 +1,4 @@
-// f: poziția de start. l: mutările lecției. s: aceleași mutări, în notația românească.
+// f: poziția de start. l: mutările lecției.
 // cap: câte o explicație înaintea fiecărei mutări a elevului. th: tema exercițiilor.
 // series: titlurile exercițiilor; fiecare titlu acoperă două serii a câte 5 exerciții.
 const TACTICS = [
@@ -20,7 +20,6 @@ const TACTICS = [
     cap: ['Calul poate ataca regele și dama. De unde?', 'Regele a fugit. Ce piesă poți lua?'],
     end: 'Regele trebuie să fugă din șah. Dama nu mai are timp.',
     th: 'furculiță',
-    s: ['Cf6+', 'Rf7', 'Cxh7'],
   },
   {
     id: 'legare',
@@ -34,7 +33,6 @@ const TACTICS = [
     cap: ['Calul negru e legat de turnul tău. Atacă-l cu un pion!', 'Calul nu a fugit. Ia-l!'],
     end: 'Piesa legată nu fuge. Atac-o iar, cel mai bine cu un pion.',
     th: 'legare',
-    s: ['d4', 'f6', 'dxe5'],
   },
   {
     id: 'descoperit',
@@ -54,7 +52,6 @@ const TACTICS = [
     cap: ['Nebunul stă între cele două dame. Mută-l cu șah!', 'Drumul e liber. Ce poți lua?'],
     end: 'Caută piesele tale care stau una după alta, pe aceeași linie.',
     th: 'atac descoperit',
-    s: ['Nh7+', 'Rxh7', 'Dxd5'],
   },
   {
     id: 'frigare',
@@ -77,7 +74,6 @@ const TACTICS = [
     ],
     end: 'E ca legarea, dar pe dos: piesa mai bună stă în față.',
     th: 'atac prin rege',
-    s: ['Td1+', 'Re6', 'Txd8'],
   },
   {
     id: 'aparator',
@@ -100,7 +96,6 @@ const TACTICS = [
     ],
     end: 'Întreabă mereu: cine păzește câmpul?',
     th: 'îndepărtarea apărătorului',
-    s: ['Nxf6', 'Dxf6', 'Dxh7#'],
   },
   {
     id: 'ultima',
@@ -117,7 +112,6 @@ const TACTICS = [
     ],
     end: 'Numără: câte piese atacă acel câmp? Câte îl apără?',
     th: 'ultima linie',
-    s: ['Te8+', 'Txe8', 'Txe8#'],
   },
   {
     id: 'sufocat',
@@ -137,7 +131,6 @@ const TACTICS = [
     cap: ['Dă dama lângă rege! Calul o apără.', 'Regele nu mai are niciun câmp. Unde sare calul?'],
     end: 'Dai o piesă doar dacă știi ce vine apoi.',
     th: 'mat sufocat',
-    s: ['Dg8+', 'Txg8', 'Cf7#'],
   },
   {
     id: 'opozitia',
@@ -157,6 +150,5 @@ const TACTICS = [
     cap: ['Nu muta pionul! Întâi mută regele.', 'Mai mergi cu regele. Pe ce câmp intri?'],
     end: 'Regele de lângă pion îi face drum până la capăt.',
     th: 'regele și pionul',
-    s: ['Rb5', 'Rd7', 'Rb6'],
   },
 ];

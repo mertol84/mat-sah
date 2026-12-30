@@ -1289,8 +1289,8 @@ var Chess = function(fen) {
       return reset()
     },
 
-    // Internal adapter for the offline trainer. Avoid SAN conversion at every
-    // search node. Only use on a private Chess instance owned by the search.
+    // Local addition for the robot and the exercise generator. Avoid SAN conversion
+    // at every search node. Only use on a Chess instance that the caller owns.
     searchPosition: function() {
       return {
         board: board,

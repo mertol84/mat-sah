@@ -62,6 +62,7 @@ class PlayScreen {
     this.stop();
     this.clear();
     this.game = new RobotGame(this.app.state.game);
+    this.seen = this.stored;
     this.board.flip = this.game.me === 'b';
     this.board.set(this.game.G, this.game.last);
     if (this.game.robotTurn) {
@@ -77,8 +78,22 @@ class PlayScreen {
     return !!state.game?.tab && state.game.tab !== tab;
   }
 
+  get stored() {
+    return JSON.stringify(load(KEYS.game, null));
+  }
+
+  // O filă adormită de browser se poate trezi înainte să afle ce a salvat alta între timp.
+  // Atunci robotul de aici nu mută, iar partida se reia așa cum e salvată.
+  overtaken() {
+    if (this.stored === this.seen) return false;
+    this.app.state.game = load(KEYS.game, null);
+    this.resume();
+    return true;
+  }
+
   // Pauza lasă celorlalte file timp să afle.
   takeTurn() {
+    if (this.overtaken()) return;
     this.save();
     this.later(() => this.reply(), 150);
   }
@@ -97,6 +112,7 @@ class PlayScreen {
     state.game = { ...this.game.save(), tab };
     // Partida, apoi jurnalul: altă filă află de mat înainte să îl numere și ea.
     save('game');
+    this.seen = this.stored;
     if (first) log();
   }
 
@@ -160,6 +176,7 @@ class PlayScreen {
     this.pause = null;
     if (game.robotTurn && !this.robot.thinking)
       this.ask(game.level, (move) => {
+        if (this.overtaken()) return;
         const m = game.move(move);
         this.tip = '';
         this.moved(m, true);

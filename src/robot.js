@@ -4,6 +4,8 @@ class Robot {
     this.url = url;
     // undefined: îl pornim la prima întrebare. null: nu avem Worker, deocamdată sau deloc.
     this.worker = undefined;
+    // De câte ori la rând a întârziat Worker-ul.
+    this.late = 0;
     this.serial = 0;
     // Întrebarea la care așteptăm răspuns. Un răspuns la altă întrebare nu contează.
     this.job = null;
@@ -40,13 +42,17 @@ class Robot {
     worker.onmessage = ({ data }) => {
       if (this.job !== job || job.local) return;
       if (Number.isInteger(data?.id) && data.id !== job.question.id) return;
-      if (!this.accept(job, data)) this.compute(job);
+      if (this.accept(job, data)) this.late = 0;
+      else this.compute(job);
     };
     job.timer = setTimeout(() => {
       // Play on without this worker, but use it again if its late answer arrives.
-      worker.onmessage = () => {
-        this.worker = worker;
-      };
+      // The second time in a row it is given up: every move would wait for it.
+      if (++this.late > 1) worker.terminate();
+      else
+        worker.onmessage = () => {
+          this.worker = worker;
+        };
       this.worker = job.worker = null;
       this.compute(job);
     }, 3000);

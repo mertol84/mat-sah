@@ -1533,17 +1533,59 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     assert(answer(second));
     once(first, second);
   });
-  await t.test('a tab that stopped for a while and answers late does not count the game again', () => {
+  await t.test('a tab that slept takes the game as the other one played it', () => {
+    // Adoarme fila care a mutat, înainte sau după ce și-a întrebat robotul, ori cealaltă, care așteaptă.
+    for (const [asleep, asked] of [
+      [0, false],
+      [0, true],
+      [1, false],
+    ]) {
+      const tabs = start({ pgn: '1. e4 e5', me: 'w', lv: 0 }),
+        sleeper = tabs[asleep],
+        awake = tabs[1 - asleep];
+      tabs[1].go('joaca');
+      assert(tabs[0].context.board.move('g1', 'f3'));
+      if (asked) sleeper.flush(200);
+      tabs.splice(asleep, 1);
+      awake.flush(10000);
+      answer(awake);
+      assert(awake.context.board.move('a2', 'a3'));
+      answer(awake);
+      const played = awake.storage.sahJoc;
+      assert.match(played, /3\. a3 \S+"/);
+      // Ceasul ei pornește din nou înainte să afle ce s-a salvat.
+      sleeper.flush(10000);
+      answer(sleeper);
+      assert.equal(sleeper.storage.sahJoc, played);
+      const moves = (tab) => tab.elements['#mv'].textContent;
+      assert.equal(moves(sleeper), moves(awake));
+      assert(sleeper.context.board.move('h2', 'h3'), 'the game goes on here too');
+    }
+  });
+  await t.test('a tab that slept does not count the finished game again', () => {
     const tabs = moved(),
       [first, second] = tabs;
     first.flush(200);
     tabs.shift();
     second.flush(10000);
-    second.flush(200);
-    // A doua filă răspunde între cele două salvări ale primei.
-    tabs[0] = { storageEvent: (key) => (second.storageEvent(key), answer(second)) };
+    assert(answer(second));
     assert(answer(first));
     once(first, second);
+  });
+  await t.test('the robot answers when the game of another tab cannot be saved over', () => {
+    const old = json({ ...GAME, tab: 5 }),
+      app = boot({
+        localStorage: {
+          getItem: (k) => (k === 'sahJoc' ? old : null),
+          setItem() {
+            throw new Error('QuotaExceededError');
+          },
+        },
+      });
+    app.go('joaca');
+    assert(app.context.board.move('g2', 'g4'));
+    for (let i = 0; i < 300; i++) app.flush(200);
+    assert.match(app.elements['#msg'].textContent, /Robotul a câștigat/);
   });
   await t.test('the tab that changes the level', () => {
     const [first, second] = moved();

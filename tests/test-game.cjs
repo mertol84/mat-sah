@@ -108,6 +108,13 @@ test('a damaged save starts a new game', () => {
   assert.equal(new RobotGame({ pgn: '', lv: 9 }).level, 0);
 });
 
+test('a save with damaged moves keeps the level and the colour', () => {
+  for (const pgn of [7, null, undefined, 'xx']) {
+    const g = new RobotGame({ pgn, me: 'b', lv: 2, logged: true });
+    assert.deepEqual([g.G.history(), g.me, g.level, g.logged], [[], 'b', 2, false], String(pgn));
+  }
+});
+
 test('a finished game counts once, also after undo and reload', () => {
   const g = game('f3 e5 g4');
   assert.equal(g.countOnce(), false);

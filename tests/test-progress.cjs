@@ -1330,6 +1330,20 @@ test('with the game open in two tabs only one robot answers', async (t) => {
     assert(answer(first));
     once(first, second);
   });
+  await t.test('a tab that leaves changes nothing in the game of the other one', () => {
+    // Matul e salvat, dar a doua filă încă nu a aflat.
+    const [, second] = moved(),
+      mate = json({ ...GAME, pgn: '1. f3 e5 2. g4 Qh4#', over: true, logged: true, tab: 1 });
+    second.storage.sahJoc = mate;
+    second.go('acasa');
+    assert.equal(second.storage.sahJoc, mate);
+    // La mutarea elevului, promovarea începută în cealaltă filă rămâne.
+    const [first, other] = start({ pgn: '1. h4 g5 2. hxg5 h6 3. gxh6 a6 4. h7 a5', me: 'w', lv: 0 });
+    other.go('joaca');
+    assert(other.context.board.move('h7', 'g8'));
+    first.go('acasa');
+    assert.match(other.elements['#msg'].textContent, /În ce piesă/);
+  });
   await t.test('a saved game goes on where it is opened', () => {
     const [first, second] = start({ ...GAME, pgn: '1. f3 e5 2. g4' });
     second.go('joaca');

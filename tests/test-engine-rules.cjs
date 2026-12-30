@@ -64,6 +64,7 @@ for (const [name, start, ...accepted] of [
   ['pawn: the king waits in front', '4k3/8/3KP3/8/8/8/8/8 b - - 0 1', 'e8d8'],
   ['pawn: the only winning move', '8/8/8/8/8/3k4/PK6/8 w - - 0 1', 'b2b3'],
   ['pawn: the only winning move', '8/8/8/8/3k4/1K6/P7/8 w - - 0 1', 'b3b4'],
+  ['pawn: the king helps, and the pawn moves on the last of the 50', '8/3kP3/5K2/8/8/8/8/8 w - - 97 90', 'f6f7'],
   ['pawn: the only drawing move', '8/8/8/8/8/K1k5/P7/8 b - - 0 1', 'c3c4'],
 ])
   for (const [fen, moves] of both(start, accepted)) {
@@ -88,6 +89,13 @@ for (const start of ['7k/8/8/q7/8/8/P7/1K6 w - - 0 1', '4k3/8/8/8/2r5/8/3NK3/3r4
     }
   }
 }
+// The loser repeats the position with checks. Stockfish loses after any other move.
+step = 0;
+for (const [fen, [best]] of both('2k2K2/8/P2Q4/3p2q1/1p1P2q1/8/8/8 w - - 0 90', ['d6c6'])) {
+  const seen = new Chess(fen).searchPosition().key();
+  assert.equal(ask(fen, 1, { previous: [seen] }).move, best, fen);
+}
+step = 0.5;
 
 // The book: every move of the book can come, and nothing else. A move against the rules is ignored.
 const initial = new Chess().fen();

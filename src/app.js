@@ -14,8 +14,13 @@
     };
   const P = {};
   PRACTICE.bank.forEach((p) => (P[p.id] = p));
-  LS.forEach((l, i) => (l.ex = PRACTICE.groups[i]));
-  const fen = (f) => f + ' w - - 0 1';
+  const fen = (f) => f + ' w - - 0 1',
+    mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
+  LS.forEach((l, i) => {
+    const g = new Chess(fen(l.f));
+    l.s = l.l.map((u) => g.move(mv(u)).san);
+    l.ex = PRACTICE.groups[i];
+  });
   const line = (h) => h.map((x, i) => (i % 2 ? x : i / 2 + 1 + '. ' + x)).join(' ');
   [...OPENINGS, ...PAWNS].forEach((o) => {
     const g = new Chess(o.f && fen(o.f));
@@ -335,7 +340,6 @@
     state.activity[t] = (state.activity[t] || 0) + 1;
     save('activity');
   };
-  const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
   const where = (f) => {
     const g = new Chess(fen(f)),
       A = { w: [], b: [] };

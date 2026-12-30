@@ -2,6 +2,8 @@
 // status can change independently. Older saves only stored s, t and d.
 const Progress = (() => {
   const first = (r) => r.first ?? r.s;
+  const atFirst = (r) => !!r && first(r) === 2;
+  const points = (r) => 5 * first(r);
   const pending = (r) => !!r && !r.o && (r.review ?? r.s < 2);
   // A date after today comes from a wrong clock: review it now, not in years.
   const due = (r, today, cutoff) => pending(r) && (!r.d || r.d <= cutoff || r.d > today);
@@ -33,7 +35,7 @@ const Progress = (() => {
       const rows = l.ex.map((id) => results[id]).filter(Boolean);
       const started = l.ex.map((id) => unfinished[id]).filter(Boolean);
       const solved = rows.filter((r) => r.s).length;
-      const clean = rows.filter((r) => first(r) === 2).length;
+      const clean = rows.filter(atFirst).length;
       const sum = (field) => rows.reduce((n, r) => n + (r[field] || 0), 0);
       const rate = rows.length ? Math.round((100 * clean) / rows.length) + '%' : '—';
       const legacy = rows.filter((r) => r.solves == null && r.s && Number.isFinite(r.t));
@@ -70,5 +72,5 @@ const Progress = (() => {
     });
     return 'Exerciții pe capitole\n' + lines.join('\n\n');
   }
-  return { first, pending, due, record, report };
+  return { first, atFirst, points, pending, due, record, report };
 })();

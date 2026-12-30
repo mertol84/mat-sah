@@ -249,7 +249,9 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     'clearTimeout',
     'navigator',
     'document',
-    read('src/play.js') + ';return createPlay',
+    'Pieces',
+    ['game', 'robot', 'play'].map((name) => read(`src/${name}.js`)).join('\n') +
+      ';return createPlay',
   )(
     Chess,
     [],
@@ -260,6 +262,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     (f) => timers.splice(0, timers.length, ...timers.filter((t) => t.f !== f)),
     { clipboard },
     document,
+    new Function(read('src/board.js') + ';return Pieces')(),
   )({
     $: (id) => (shown ? element(id) : null),
     state,

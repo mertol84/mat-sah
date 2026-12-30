@@ -16,7 +16,7 @@ const scripts = [...fs.readFileSync('index.html', 'utf8').matchAll(/<script src=
 );
 
 // One page load. `storage` keeps the saved values between loads.
-function load(storage, clock = { now: Date.now() }) {
+function load(storage, clock = { now: Date.now() }, browser = {}) {
   const elements = {};
   const element = (selector, html = '') => ({
     selector,
@@ -34,6 +34,9 @@ function load(storage, clock = { now: Date.now() }) {
     classList: { toggle() {}, add() {} },
     setAttribute() {},
     addEventListener() {},
+    insertAdjacentHTML() {
+      this.nextElementSibling = { nextElementSibling: {} };
+    },
     focus() {
       document.activeElement = this;
     },
@@ -82,7 +85,9 @@ function load(storage, clock = { now: Date.now() }) {
     localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    queueMicrotask,
     setTimeout: (f) => f(),
+    ...browser,
   });
   vm.runInContext('Math.random = () => 0;', context);
   for (const script of scripts) script.runInContext(context);
@@ -231,5 +236,38 @@ for (const [solved, minutes, expected] of [
   assert.equal(page.press('redo'), '#bd');
   solve(page, list[0]);
   assert.equal(page.press('next'), '#bd');
+}
+// Creating the sound blocks the page. It happens in idle time, before the first tap, and only with
+// the sound on. The browser keeps it suspended until the tap.
+for (const sound of [1, 0]) {
+  const idle = [],
+    log = [];
+  const node = { connect: (next) => next, start: () => log.push('play'), stop() {} };
+  const page = load({ sahOpt: JSON.stringify({ sound }) }, undefined, {
+    requestIdleCallback: (f) => idle.push(f),
+    AudioContext: class {
+      constructor() {
+        log.push('create');
+        this.state = 'suspended';
+      }
+      resume() {
+        log.push('resume');
+        this.state = 'running';
+      }
+      createOscillator() {
+        return { ...node, frequency: {} };
+      }
+      createGain() {
+        return { ...node, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } };
+      }
+    },
+  });
+  idle.forEach((f) => f());
+  assert.deepEqual(log, sound ? ['create'] : []);
+  const [, exercise] = page.D[0].d[0].p;
+  page.session([exercise.id], {});
+  page.move(wrong(exercise));
+  assert.deepEqual(log.slice(0, 3), sound ? ['create', 'resume', 'play'] : []);
+  assert.equal(log.filter((x) => x === 'create').length, sound);
 }
 console.log('Training screen checks passed');

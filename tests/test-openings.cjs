@@ -616,6 +616,9 @@ function start() {
       addEventListener(name, fn) {
         this[name] = fn;
       },
+      insertAdjacentHTML() {
+        this.nextElementSibling = { nextElementSibling: {} };
+      },
     });
   const doc = Object.assign(el('document'), { documentElement: el('html'), querySelector: el });
   const ctx = vm.createContext({
@@ -625,6 +628,7 @@ function start() {
     location: { hash: '#deschideri' },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    queueMicrotask,
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
     setTimeout: (fn) => timers.push(fn),
   });

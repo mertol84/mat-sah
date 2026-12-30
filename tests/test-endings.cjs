@@ -24,6 +24,9 @@ const boot = (Worker, saved = {}) => {
       setAttribute() {},
       focus() {},
       addEventListener() {},
+      insertAdjacentHTML() {
+        this.nextElementSibling = { nextElementSibling: {} };
+      },
       get textContent() {
         return this.innerHTML;
       },
@@ -46,6 +49,7 @@ const boot = (Worker, saved = {}) => {
     localStorage: { getItem: (k) => storage[k], setItem: (k, v) => (storage[k] = v) },
     scrollTo() {},
     matchMedia: () => ({ matches: true }),
+    queueMicrotask,
     setTimeout(f, ms) {
       if (ms >= 3000) deadlines.add(f);
       else timers.push(f);
@@ -181,6 +185,7 @@ const w = boot(
     postMessage(q) {
       jobs.push(q);
     }
+    terminate() {}
   },
 );
 const answer = (q) => {
@@ -254,6 +259,7 @@ for (const mode of ['timeout', 'invalid', 'send', 'decode']) {
         request = data;
         if (mode === 'send') throw Error('offline');
       }
+      terminate() {}
     },
   );
   sim.api.go('joaca');
@@ -286,6 +292,7 @@ const sim = boot(
     postMessage(q) {
       delayed.push(q);
     }
+    terminate() {}
   },
 );
 sim.api.go('joaca');

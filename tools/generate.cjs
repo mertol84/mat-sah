@@ -1,18 +1,9 @@
 const fs = require('fs'),
   vm = require('vm');
 const read = (file) => fs.readFileSync(file, 'utf8');
-// Only the offline generator uses the fast internal move representation.
-const Chess = vm.runInNewContext(
-  read('vendor/chess.js').replace(
-    'moves: function(options)',
-    'raw:generate_moves, push:make_move, pop:undo_move, moves: function(options)',
-  ) + ';Chess',
-);
-const fromTo = (m) => [m.from, m.to].map((a) => files[a % 16] + (8 - (a >> 4))).join('');
-
-const { Pieces, weeks, lessons } = vm.runInNewContext(
-  ['src/board.js', 'data/weeks.js', 'data/tactics.js'].map(read).join('') +
-    ';({ Pieces, weeks: WEEKS, lessons: TACTICS })',
+const { Chess, Pieces, weeks, lessons } = vm.runInNewContext(
+  ['vendor/chess.js', 'src/board.js', 'data/weeks.js', 'data/tactics.js'].map(read).join('') +
+    ';({ Chess, Pieces, weeks: WEEKS, lessons: TACTICS })',
 );
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
@@ -44,6 +35,10 @@ const play = (g, u) => g.move({ from: u.slice(0, 2), to: u.slice(2), promotion: 
 const moves = (g) => g.moves({ verbose: true });
 const u = (m) => m.from + m.to;
 const game = (f, c = 'w') => new Chess(f + ' ' + c + ' - - 0 1');
+// A game with the fast moves of searchPosition: moves(), make(move) and undo().
+const fast = (f, g = game(f)) => Object.assign(g, g.searchPosition());
+const { square } = new Chess().searchPosition();
+const fromTo = (m) => square(m.from) + square(m.to);
 const bank = [];
 function add(i, f, l, h, d, x = {}) {
   let g = game(f),
@@ -93,43 +88,43 @@ const taken = (m) => (worth[m.captured] || 0) + (m.promotion ? worth[m.promotion
 function exchange(g) {
   if (g.insufficient_material()) return g.turn() === 'b' ? 99 : -99;
   let best = 0;
-  for (const m of g.raw()) {
+  for (const m of g.moves()) {
     if (!taken(m)) continue;
-    g.push(m);
+    g.make(m);
     best = Math.max(best, taken(m) - exchange(g));
-    g.pop();
+    g.undo();
   }
   return best;
 }
 // Every first move that does the task: a check (`pin`: a pawn attack on the pinned piece), then
 // after each reply all captures that win the target, also when it has moved.
 function winningLines(f, target, [main, , capture], pin = false) {
-  const g = game(f),
+  const g = fast(f),
     lines = {};
-  for (const first of g.raw()) {
+  for (const first of g.moves()) {
     const move = fromTo(first);
-    g.push(first);
+    g.make(first);
     const attack = pin
       ? first.piece === 'p' && [-1, 1].some((x) => offset(move.slice(2), x, 1) === target)
       : g.in_check();
     const branches = attack
-      ? g.raw().map((reply) => {
+      ? g.moves().map((reply) => {
           const r = fromTo(reply),
             at = r.slice(0, 2) === target ? r.slice(2) : target;
-          g.push(reply);
-          const answers = g.raw().filter((m) => {
+          g.make(reply);
+          const answers = g.moves().filter((m) => {
             if (!m.captured || fromTo(m).slice(2) !== at) return;
-            g.push(m);
+            g.make(m);
             const won = taken(first) - taken(reply) + taken(m) - exchange(g);
             const good = won >= 2 && !g.in_draw();
-            g.pop();
+            g.undo();
             return good;
           });
-          g.pop();
+          g.undo();
           return [r, answers.map(fromTo).sort((a, b) => (b === capture) - (a === capture))];
         })
       : [];
-    g.pop();
+    g.undo();
     if (branches.length && branches.every(([, answers]) => answers.length)) lines[move] = branches;
   }
   const { [main]: d, ...alt } = lines;
@@ -304,26 +299,26 @@ generate(3, () => {
 });
 
 function mateLines(f) {
-  const g = new Chess(f + ' w - - 0 1');
+  const g = fast(f);
   function tryMove(m, test) {
-    g.push(m);
+    g.make(m);
     let result = test();
-    g.pop();
+    g.undo();
     return result;
   }
-  const solutions = g.raw().filter((m) =>
+  const solutions = g.moves().filter((m) =>
     tryMove(m, () => {
-      const replies = g.raw();
+      const replies = g.moves();
       return (
         replies.length &&
         replies.every((r) =>
-          tryMove(r, () => g.raw().some((t) => tryMove(t, () => g.in_checkmate()))),
+          tryMove(r, () => g.moves().some((t) => tryMove(t, () => g.in_checkmate()))),
         )
       );
     }),
   );
   return Object.fromEntries(
-    solutions.map((m) => [fromTo(m), tryMove(m, () => g.raw().map((r) => [fromTo(r)]))]),
+    solutions.map((m) => [fromTo(m), tryMove(m, () => g.moves().map((r) => [fromTo(r)]))]),
   );
 }
 const counts = new Map();

@@ -291,10 +291,22 @@ function mated(n) {
 const mating = (n) => names().filter((u) => after(u, () => mated(n)));
 
 // Material search for the side to move: alpha-beta, then captures until the board is quiet.
+// A draw counts as a loss for White: it is never a won piece.
 const MATE = 1000,
+  DRAW = -500,
   table = new Map();
 const gain = (m) => 10 * (VALUE[Math.abs(B[(m >> 7) & 127])] + (m >> 14)) - Math.abs(B[m & 127]);
+// Two kings with at most one knight or bishop: a draw.
+function bare() {
+  let minor = 0;
+  for (const p of B) {
+    const type = Math.abs(p);
+    if (type === 1 || type === 4 || type === 5 || ((type === 2 || type === 3) && minor++)) return false;
+  }
+  return true;
+}
 function quiet(alpha, beta) {
+  if (Math.abs(balance) <= 3 && bare()) return DRAW * side;
   const check = inCheck();
   let best = -MATE;
   if (!check) {
@@ -316,7 +328,7 @@ function quiet(alpha, beta) {
 function search(depth, alpha, beta) {
   if (!depth) return quiet(alpha, beta);
   const list = legal();
-  if (!list.length) return inCheck() ? -MATE - depth : 0;
+  if (!list.length) return inCheck() ? -MATE - depth : DRAW * side;
   const k = key(),
     known = table.get(k);
   if (known?.depth >= depth) {
@@ -347,8 +359,7 @@ function search(depth, alpha, beta) {
   });
   return best;
 }
-// White's result with Black to move, and whether it is at least `value`.
-const result = (depth) => -search(depth, -Infinity, Infinity);
+// Whether White's result is at least `value`.
 const reaches = (value, depth) =>
   side > 0 ? search(depth, value - 1, value) >= value : -search(depth, -value, 1 - value) >= value;
 
@@ -411,17 +422,6 @@ function pawnWins() {
 }
 done('King and pawn table is ready');
 
-// Safe capture, as the exercises use it: afterwards Black can take no piece and is not stalemated.
-const safeCaptures = (target) =>
-  moves()
-    .filter((m) => square((m >> 7) & 127) === target && B[index(target)] < 0)
-    .map(uci)
-    .filter((u) =>
-      after(
-        u,
-        () => (inCheck() || legal().length > 0) && !legal(true).some((m) => B[(m >> 7) & 127] > 1),
-      ),
-    );
 const stalemate = () => !inCheck() && !legal().length;
 const refutation = (p, [r]) => {
   assert(names().includes(r), p.id + ' illegal reply ' + r);
@@ -513,36 +513,38 @@ function checkTactic(p) {
     target = p.l[2].slice(2),
     pinned = p.th === 'legare';
   const answers = Object.fromEntries(accepted(p));
-  for (const m of moves()) {
-    const u = uci(m),
-      piece = B[m & 127];
+  const wins = (a) => after(a, () => reaches(base + 2, 3));
+  for (const u of names())
     after(u, () => {
       const replies = names();
-      if (practice.includes(p) && (pinned ? piece === 1 : inCheck())) {
-        const works =
-          replies.length > 0 &&
-          legal().every((r) => !B[(r >> 7) & 127]) &&
-          replies.every((r) => after(r, () => safeCaptures(target).length));
-        assert.equal(u in answers, !!works, `${p.id} ${u} does the task: ${!!works}`);
+      if (practice.includes(p)) {
+        // The task is done by a check, or by a pawn attack on the pinned piece, when every reply
+        // loses the named piece, also after it moves. The app must accept all these captures.
+        const attack = pinned
+          ? B[index(u.slice(2))] === 1 && sees(u.slice(2, 4), target)
+          : inCheck();
+        const works = replies.map((r) => {
+          const at = r.slice(0, 2) === target ? r.slice(2) : target;
+          return [r, after(r, () => names().filter((a) => a.slice(2, 4) === at && wins(a)))];
+        });
+        const does = attack && replies.length > 0 && works.every(([, captures]) => captures.length);
+        assert.equal(u in answers, does, `${p.id} ${u} does the task: ${does}`);
+        const flat = (list = []) => list.map(([r, c]) => r + ' ' + [...c].sort());
+        if (does) same(flat(answers[u]), flat(works), `${p.id} ${u} captures`);
+        return;
       }
       if (!answers[u]) return;
       // The weekly exercises store only the best defences; the others must lose a piece too.
       const stored = answers[u].map(([r]) => r);
-      if (practice.includes(p)) same(stored, replies, `${p.id} ${u} replies`);
       for (const r of replies.filter((r) => !stored.includes(r)))
         after(r, () => assert(reaches(base + 2, 4), `${p.id} ${u} ${r} wins no piece`));
       for (const [r, captures] of answers[u])
         after(r, () => {
-          const at = captures[0].slice(2),
-            wins = (a) => after(a, () => reaches(base + 2, 3));
-          const good = practice.includes(p)
-            ? safeCaptures(at)
-            : names().filter((a) => a.slice(2) === at && wins(a));
+          // A capture of any piece that wins one does the task.
+          const good = names().filter((a) => B[index(a.slice(2))] < -1 && wins(a));
           same(captures, good, `${p.id} ${u} ${r} captures`);
-          for (const a of captures) assert(wins(a), `${p.id} ${u} ${r} ${a} wins no piece`);
         });
     });
-  }
   if (weekly.includes(p)) {
     for (const u of names().filter((u) => !answers[u])) {
       const x = p.x[u];
@@ -568,13 +570,9 @@ function checkTactic(p) {
     }
     return;
   }
-  // Code 3: the move forces mate or wins at least as much as the answer, but skips the task.
-  const best = Math.min(
-    after(p.m, () => result(4)),
-    900,
-  );
-  const equal = names().filter((u) => !answers[u] && after(u, () => reaches(best, 4)));
-  same(Object.keys(p.x || {}), equal, p.id + ' equally strong first moves');
+  // Code 3: the move forces mate or wins a piece, but skips the task.
+  const equal = names().filter((u) => !answers[u] && after(u, () => reaches(base + 2, 4)));
+  same(Object.keys(p.x), equal, p.id + ' other strong first moves');
   for (const u of equal) assert.equal(p.x[u][1], 3, p.id + u);
   count.equal += equal.length;
 }
@@ -605,7 +603,7 @@ function checkEnding(p) {
 }
 done(
   `${count.mates} mates, ${count.tactics} tactics and ${count.endings} endings are right; ` +
-    `${count.refuted} replies refute, ${count.good} moves are good, ${count.equal} are as strong`,
+    `${count.refuted} replies refute, ${count.good} moves are good, ${count.equal} win without doing the task`,
 );
 
 // Code 2, "mat, dar mai târziu": find a forced mate that is longer than the exercise.

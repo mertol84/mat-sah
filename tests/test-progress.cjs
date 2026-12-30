@@ -723,16 +723,117 @@ test('two open tabs count the chances of an exercise together', () => {
   }
 });
 
-test('a mistake made before the results are deleted in another tab still counts', () => {
-  const storage = {},
+test('two tabs with the same exercise count each mistake, hint and result once', () => {
+  // Aici negrul răspunde după o pauză: atunci poate lucra elevul în cealaltă filă.
+  const list = m1.filter((p) => Object.keys(p.x).length).slice(0, 3),
+    storage = {},
     tabs = [],
-    app = boot({ storage, tabs });
-  app.session([id], { rev: 1 });
-  app.play(wrongMove(m1[0]));
-  boot({ storage, tabs }).wipe();
-  app.do('retry');
-  app.play(m1[0].m);
-  assert(app.screen('acasa').includes('>5 din 150 '));
+    clock = { now: at(2026, 5, 10, 12) },
+    today = serial(day(clock.now));
+  for (const _ of 'ab') boot({ storage, tabs, clock });
+  for (let seed = 1; seed <= 60; seed++) {
+    const r = random(seed),
+      p = list[seed % list.length],
+      [u] = Object.keys(p.x),
+      attempts = [],
+      done = new Set();
+    let open = { errors: 0, hints: 0 };
+    tabs[0].wipe();
+    for (const tab of tabs) tab.session([p.id], { rev: 1 });
+    const finish = (tab, ok, revealed) => {
+      attempts.push({ ...open, ok, revealed, seconds: 0, day: today });
+      open = { errors: 0, hints: 0 };
+      done.add(tab);
+    };
+    // Greșeala se notează la mutare, iar șansele se numără după răspunsul negrului.
+    const reply = (tab) => {
+      tab.waiting = false;
+      tab.flush();
+      if (open.errors > 1) finish(tab, false, false);
+      else tab.wrong = true;
+    };
+    for (let n = 1; n <= 25; n++) {
+      const tab = tabs[Math.floor(r() * 2)],
+        action = r();
+      if (tab.waiting) reply(tab);
+      else if (done.has(tab) || action < 0.1) {
+        tab.do('quit');
+        tab.session([p.id], { rev: 1 });
+        done.delete(tab);
+        tab.wrong = false;
+      } else if (tab.wrong) {
+        tab.do('retry');
+        tab.wrong = false;
+      } else if (action < 0.35) {
+        tab.do('hint');
+        open.hints++;
+      } else if (action < 0.75) {
+        assert(tab.context.board.move(u.slice(0, 2), u.slice(2, 4)));
+        open.errors++;
+        tab.waiting = true;
+        if (r() < 0.5) reply(tab);
+      } else if (action < 0.9) {
+        tab.play(p.m);
+        finish(tab, true, false);
+      } else {
+        tab.do('give');
+        finish(tab, false, true);
+      }
+      const where = `seed ${seed}, step ${n}`,
+        chances = open.errors ? 'o șansă' : '2 șanse';
+      assert.deepEqual(
+        tab.saved('sahPending'),
+        open.errors || open.hints ? { [p.id]: open } : {},
+        where,
+      );
+      for (const [i, { elements }] of tabs.entries()) {
+        const message = elements['#msg'].textContent;
+        if (!done.has(tabs[i])) assert(elements['#pips'].textContent.endsWith(chances), where);
+        assert.equal(message.includes(`Mai ai ${chances}.`), !!tabs[i].wrong, where + message);
+      }
+      if (!attempts.length) continue;
+      const got = tab.saved('sahT1')[p.id],
+        want = expected(attempts);
+      for (const k of ['first', 'errors', 'hints', 'reveals', 'solves'])
+        assert.equal(got[k], want[k], `${where}: ${k}`);
+      assert.deepEqual(tab.saved('sahLog'), { [day(clock.now)]: attempts.length }, where);
+    }
+    for (const tab of tabs) {
+      tab.flush();
+      tab.waiting = tab.wrong = false;
+    }
+  }
+});
+
+test('work in another tab on another exercise does not announce the message again', () => {
+  for (const action of ['hint', 'give']) {
+    const app = boot();
+    app.session([id], { rev: 1 });
+    app.do(action);
+    app.elements['#msg'].innerHTML = 'same message';
+    app.storage.sahPending = json({ ...app.saved('sahPending'), gone: { errors: 1, hints: 0 } });
+    app.storageEvent('sahPending');
+    assert.equal(app.elements['#msg'].innerHTML, 'same message', action);
+  }
+});
+
+test('a mistake made before the results are deleted in another tab still counts', () => {
+  for (const repeated of [false, true]) {
+    const storage = {},
+      tabs = [],
+      app = boot({ storage, tabs });
+    app.session([id], { rev: 1 });
+    if (repeated) {
+      app.play(m1[0].m);
+      app.do('redo');
+    }
+    app.play(wrongMove(m1[0]));
+    boot({ storage, tabs }).wipe();
+    assert(app.elements['#pips'].textContent.endsWith('o șansă'));
+    app.do('retry');
+    app.play(m1[0].m);
+    assert(app.screen('acasa').includes('>5 din 150 '));
+  }
 });
 
 test('storage cleared in another tab clears this one', () => {

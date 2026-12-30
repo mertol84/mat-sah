@@ -75,7 +75,6 @@ Răspunsul dublu al robotului a fost reprodus numai în teste. În Chrome real n
 
 ### Rămase deschise
 
-- Când spațiul de salvare este plin și sunt deschise două file, o salvare din a doua filă poate șterge progresul nesalvat al primei, iar avertismentul poate dispărea. Găsit la citirea codului, nereprodus.
 - Pe ecrane de 320x568 și 360x640, butoanele de nivel și de joc nou cer derulare. Ecranele culcate mai înguste de 560 px păstrează aranjarea veche.
 - Aranjarea pe ecrane joase nu are test automat.
 - Două greșeli puse în `src/ai.js` pot schimba jocul și nu sunt observate de teste: pionul liber de pe coloanele g și h (linia 79) și semnul scorului la 32 de semimutări (linia 476).

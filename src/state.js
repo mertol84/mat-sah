@@ -41,6 +41,9 @@ const RESULTS = {
   },
   KEYS = { ...RESULTS, options: 'sahOpt', game: 'sahJoc' };
 const unsaved = new Set();
+// Each part as this tab last read or saved it, as text. What differs from it is not saved yet.
+const stored = {};
+const remember = (name) => (stored[name] = JSON.stringify(state[name]));
 let notice;
 const showNotice = () => {
   const p = (notice = document.createElement('p'));
@@ -57,6 +60,7 @@ const save = (name) => {
     try {
       localStorage.setItem(KEYS[n], JSON.stringify(state[n]));
       unsaved.delete(n);
+      remember(n);
     } catch (e) {
       if (!notice) showNotice();
     }
@@ -70,6 +74,7 @@ const readResults = () => {
   for (const name in RESULTS) state[name] = load(KEYS[name], {});
   clean();
   for (const id in load(OLD_RESULTS, {})) state.results[id] ??= { s: 1, o: 1 };
+  for (const name in RESULTS) remember(name);
 };
 const readAll = () => {
   readResults();
@@ -77,7 +82,27 @@ const readAll = () => {
   // An array has more names than its places, such as 'length'. app.js checks that the place exists.
   if (!Number.isInteger(state.options.board)) state.options.board = 0;
   state.game = load(KEYS.game, null);
+  remember('options');
+  remember('game');
 };
 readAll();
 // Another tab saved or deleted. Each save writes a whole object, so this tab must not keep an old one.
-addEventListener('storage', readAll);
+// What this tab could not save exists only here, so it goes back on top of what the other tab left.
+addEventListener('storage', ({ key }) => {
+  const mine = { ...state },
+    before = { ...stored };
+  readAll();
+  for (const name of unsaved) {
+    // A game is one whole: the last one saved wins.
+    if (name == 'game') {
+      if (key && key != KEYS.game) state.game = mine.game;
+      continue;
+    }
+    const old = JSON.parse(before[name]);
+    for (const id in { ...old, ...mine[name] }) {
+      if (JSON.stringify(old[id]) == JSON.stringify(mine[name][id])) continue;
+      if (id in mine[name]) state[name][id] = mine[name][id];
+      else delete state[name][id];
+    }
+  }
+});

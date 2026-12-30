@@ -13,6 +13,7 @@ function createTrainer({
   mv,
   ro,
   nt,
+  nr,
   snd,
   wait,
   pc,
@@ -31,11 +32,13 @@ function createTrainer({
   return function session(list, info) {
     const { results: R, unfinished } = state;
     let k = list.findIndex((i) => !R[i]);
+    // O zi întreruptă continuă: la sfârșit se numără și ce e deja făcut.
+    const res = {};
+    if (k >= 0) for (const i of list) if (R[i]) res[i] = Progress.first(R[i]);
     if (k < 0 && info.lesson) k = list.findIndex((i) => !R[i].s);
     if (k < 0) k = 0;
-    const x0 = xp(),
-      t0 = Date.now(),
-      res = {};
+    const x0 = xp() - Object.values(res).reduce((a, s) => a + 5 * s, 0),
+      t0 = Date.now();
     let S, cur, G;
     const contest = () => info.w == 1 && info.d == 4;
     view(
@@ -70,11 +73,14 @@ function createTrainer({
         ? ''
         : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 șanse' : 'o șansă'}`;
       say(S.msg, S.c);
+      const focused = document.activeElement?.closest('#act [data-a]')?.dataset.a;
       $('#act').innerHTML = S.end
         ? `<button class="go" data-a="next">${k < n - 1 ? 'Mai departe' : 'Gata'}</button><button data-a="prev" aria-label="O mutare înapoi">‹</button><button data-a="fwd" aria-label="O mutare înainte">›</button><button data-a="redo">Din nou</button>`
         : S.lock == 'wrong'
           ? '<button class="go" data-a="retry">Mai încerc</button>'
           : `<button data-a="hint">Ajutor</button><button data-a="give">Arată-mi</button>`;
+      // Butoanele sunt înlocuite: focusul de la tastatură trece pe butonul nou sau pe tablă.
+      if (focused) ($(`#act [data-a="${focused}"]`) || $('#act .go') || $('#bd')).focus();
       $('#line').innerHTML = S.end
         ? nt(
             (cur.alt ? 'Un răspuns: ' : 'Răspuns: ') +
@@ -89,7 +95,8 @@ function createTrainer({
       S = {
         path: [],
         st: 0,
-        left: 2,
+        // Greșelile notate înainte de întrerupere au folosit deja șanse. Una rămâne mereu.
+        left: Math.max(1, 2 - (unfinished[cur.id]?.errors || 0)),
         hint: 0,
         lock: 0,
         end: 0,
@@ -128,7 +135,13 @@ function createTrainer({
       store('sahPending', unfinished);
       if (ok && cur.k !== 'e') {
         const replay = new Chess(fen(cur.f));
-        cur = { ...cur, l: S.path, s: S.path.map((u) => ro(replay.move(mv(u)).san)) };
+        // Tema descrie mutarea din lecție: altă primă mutare bună poate câștiga altfel.
+        cur = {
+          ...cur,
+          l: S.path,
+          s: S.path.map((u) => ro(replay.move(mv(u)).san)),
+          th: S.path[0] === cur.m && cur.th,
+        };
       } else if (ok) S.at = 1;
       if (res[cur.id] == null) res[cur.id] = s;
       log();
@@ -190,9 +203,17 @@ function createTrainer({
       B.set(G, [a, z], an);
       if (!ok) {
         S.back = pre;
+        const x = S.st == 0 && cur.x[U];
+        // Mutare la fel de tare, dar nu face ce cere exercițiul: nu e greșeală.
+        if (x && x[1] == 3) {
+          S.lock = 'wrong';
+          S.msg = san + ' e bună! Dar aici ai altceva de făcut. Mai încearcă.';
+          S.c = '';
+          ui();
+          return true;
+        }
         // Notată imediat: altfel greșeala se pierde dacă elevul pleacă înainte de răspunsul negrului.
         remember('errors');
-        const x = S.st == 0 && cur.x[U];
         if (x && x[1] < 1 && x[0]) {
           S.lock = 'b';
           S.msg = san + '... negrul mută.';
@@ -254,11 +275,13 @@ function createTrainer({
     const end = () => {
       const v = Object.values(res),
         a = v.filter((x) => x == 2).length,
-        g = xp() - x0,
-        min = Math.max(1, Math.round((Date.now() - t0) / 60000));
+        [points, minutes] = [
+          nr(xp() - x0, 'punct', 'puncte'),
+          nr(Math.max(1, Math.round((Date.now() - t0) / 60000)), 'minut', 'minute'),
+        ].map((t) => t.replace(' ', '</b>'));
       view(
         'antrenor',
-        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${g}</b>puncte</p><p><b>${min}</b>${min == 1 ? 'minut' : 'minute'}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
+        `<div class="end">${pc(a == v.length ? 'k' : a * 2 >= v.length ? 'q' : 'n')}<h1>${a == v.length ? 'Toate din prima!' : 'Gata!'}</h1><div class="stats"><p><b>${a}/${v.length}</b>din prima</p><p><b>+${points}</p><p><b>${minutes}</p></div><p class="dim">${Object.keys(res).some((id) => Progress.pending(R[id])) ? 'Mai ai de făcut la „Refă greșelile”.' : 'Acum ia o pauză. Pe mâine!'}</p><div class="r">${info.lesson ? '<button class="go" data-a="sets">Înapoi</button>' : '<button class="go" data-go="acasa">Acasă</button>'}<button data-go="progres">Progres</button></div></div>`,
         1,
       );
       if (info.lesson) setActions({ sets: () => practiceSets(info.lesson) });

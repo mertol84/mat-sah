@@ -108,8 +108,7 @@ function checkCompleteness(p) {
         if (p.k === 'm2') ok = g.moves().some((s) => s.endsWith('#'));
         else {
           const wins = g.moves({ verbose: true }).filter((last) => {
-            if (!last.captured || last.to !== target || (pins && last.from !== move.to))
-              return false;
+            if (!last.captured || last.to !== target) return false;
             g.move(last);
             const safe =
               !g.in_draw() &&

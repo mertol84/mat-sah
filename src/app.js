@@ -357,6 +357,7 @@
     mv,
     ro,
     nt,
+    nr,
     snd,
     wait,
     pc,

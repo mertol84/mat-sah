@@ -3,19 +3,21 @@
 const Progress = (() => {
   const first = (r) => r.first ?? r.s;
   const pending = (r) => !!r && !r.o && (r.review ?? r.s < 2);
+  // A date after today comes from a wrong clock: review it now, not in years.
+  const due = (r, today, cutoff) => pending(r) && (!r.d || r.d <= cutoff || r.d > today);
   function record(previous, { ok, seconds, errors, hints, revealed, today, cutoff }) {
     const old = previous?.o ? undefined : previous;
     const score = !ok ? 0 : errors || hints ? 1 : 2;
-    const needsReview = pending(old);
-    const due = needsReview && (!old.d || old.d <= cutoff);
-    const review = score < 2 || (needsReview && !due);
+    const early = pending(old) && !due(old, today, cutoff);
+    const review = score < 2 || early;
+    seconds = Math.max(0, seconds);
     const solveCount = old?.solves ?? (old?.s && Number.isFinite(old.t) ? 1 : 0);
     return {
       first: old ? first(old) : score,
       s: Math.max(old?.s || 0, old ? Math.min(score, 1) : score),
       t: old?.t ?? seconds,
       review,
-      d: score === 2 && needsReview && !due ? old.d : today,
+      d: score === 2 && early ? old.d : today,
       errors: (old?.errors || 0) + errors,
       hints: (old?.hints || 0) + hints,
       reveals: (old?.reveals || 0) + Number(revealed),
@@ -66,5 +68,5 @@ const Progress = (() => {
     });
     return 'Exerciții pe capitole\n' + lines.join('\n\n');
   }
-  return { first, pending, record, report };
+  return { first, pending, due, record, report };
 })();

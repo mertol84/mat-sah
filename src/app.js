@@ -75,7 +75,7 @@
     return n;
   };
   const todo = () => ids.filter((i) => Progress.pending(state.results[i])),
-    due = () => todo().filter((i) => !state.results[i].d || state.results[i].d <= ago(2));
+    due = () => ids.filter((i) => Progress.due(state.results[i], ago(0), ago(2)));
   const next = () => {
     for (const w of [0, 1])
       for (let d = 0; d < 5; d++)

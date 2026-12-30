@@ -1,4 +1,4 @@
-// Ecranul de antrenament: o serie de exerciții, fiecare cu două șanse.
+// Ecranul de antrenament: o serie de exerciții.
 const createTrainer = (app) => (list, info) => new TrainingSession(app, list, info).start();
 
 class TrainingSession {
@@ -66,7 +66,7 @@ class TrainingSession {
       path: [],
       st: 0,
       // Greșelile notate înainte de întrerupere au folosit deja șanse. Una rămâne mereu.
-      left: Math.max(1, 2 - notes.errors),
+      left: Math.max(1, Progress.CHANCES - notes.errors),
       hint: 0,
       lock: 0,
       end: 0,
@@ -90,6 +90,11 @@ class TrainingSession {
     this.S.c = mood;
   }
 
+  get chances() {
+    const { left } = this.S;
+    return left == 1 ? 'o șansă' : this.app.nr(left, 'șansă', 'șanse');
+  }
+
   showMessage() {
     const el = this.app.$('#msg');
     el.innerHTML = this.app.nt(this.S.msg);
@@ -109,7 +114,9 @@ class TrainingSession {
     );
     $('#pips').innerHTML = S.end
       ? ''
-      : `<i></i><i class="${S.left < 2 ? 'no' : ''}"></i> ${S.left == 2 ? '2 șanse' : 'o șansă'}`;
+      : '<i></i>'.repeat(S.left) +
+        '<i class="no"></i>'.repeat(Progress.CHANCES - S.left) +
+        ` ${this.chances}`;
     this.showMessage();
     const focused = document.activeElement?.closest('#act [data-a]')?.dataset.a;
     $('#act').innerHTML = this.buttons();
@@ -239,11 +246,11 @@ class TrainingSession {
 
   // Un exercițiu întrerupt păstrează greșelile și indiciile.
   remember(type) {
-    const { state, store } = this.app,
+    const { state, save } = this.app,
       notes = this.notes();
     notes[type]++;
     state.unfinished[this.exercise.id] = this.S.notes = notes;
-    store('sahPending', state.unfinished);
+    save('unfinished');
   }
 
   fail(text) {
@@ -251,20 +258,20 @@ class TrainingSession {
     S.left--;
     if (S.left <= 0) return this.lose(text + ' ');
     S.lock = 'wrong';
-    this.note(text + ' Mai ai o șansă.', 'bad');
+    this.note(`${text} Mai ai ${this.chances}.`, 'bad');
     this.app.snd.no();
   }
 
   lose(text, revealed) {
-    this.finish(false, text + 'Apasă › ca să vezi. O faci iar peste 2 zile.', revealed);
+    const days = this.app.nr(Progress.REVIEW_DAYS, 'zi', 'zile');
+    this.finish(false, text + `Apasă › ca să vezi. O faci iar peste ${days}.`, revealed);
     this.show(0);
   }
 
   solved() {
     const { S, exercise } = this,
       { state, fen, mv, ro } = this.app,
-      { errors, hints } = this.notes(),
-      first = !state.results[exercise.id] && !hints && !errors;
+      first = !state.results[exercise.id] && Progress.score(true, this.notes()) == 2;
     this.finish(
       true,
       (first ? 'Din prima! ' : 'Bravo! ') +
@@ -289,7 +296,7 @@ class TrainingSession {
   }
 
   finish(ok, text, revealed = false) {
-    const { state, store, reviewDates, log, snd } = this.app,
+    const { state, save, reviewDates, log, snd } = this.app,
       { S, scores } = this,
       { id } = this.exercise,
       old = state.results[id];
@@ -303,9 +310,9 @@ class TrainingSession {
     state.results[id] = result;
     this.points += Progress.points(result) - (old ? Progress.points(old) : 0);
     delete state.unfinished[id];
-    store('sahT1', state.results);
-    store('sahPending', state.unfinished);
-    if (scores[id] == null) scores[id] = old && !old.o ? Number(ok) : result.first;
+    save('results');
+    save('unfinished');
+    if (scores[id] == null) scores[id] = old ? Number(ok) : result.first;
     log();
     S.end = 1;
     S.lock = 0;

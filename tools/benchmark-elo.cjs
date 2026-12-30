@@ -1,7 +1,6 @@
 ﻿// Usage: npm run benchmark -- path/to/stockfish.js [pairs] [workers] [reference Elo] [levels]
 // Requires a standalone UCI Stockfish build. No dependency in the application.
 const fs = require('node:fs'),
-  vm = require('node:vm'),
   path = require('node:path');
 const { spawn, fork } = require('node:child_process');
 const readline = require('node:readline');
@@ -144,17 +143,20 @@ if (!process.send) {
   }
   process.on('disconnect', () => sf.kill());
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  const { search } = new Function('Chess', read('src/ai.js') + ';return ChessEngine')(Chess);
-  const lines = vm
-    .runInNewContext(read('data/openings.js') + ';OPENINGS')
-    .filter((o) => o.g !== 2)
-    .map((o) => {
-      const g = new Chess();
-      return o.m.split(' ').map((s) => {
-        const m = g.move(s);
-        return m.from + m.to;
-      });
+  const { OPENINGS, RobotGame, search } = new Function(
+    'Chess',
+    ['data/openings.js', 'src/ai.js', 'src/game.js'].map(read).join('') +
+      ';return { OPENINGS, RobotGame, search: ChessEngine.search }',
+  )(Chess);
+  // RobotGame reads the moves of each lesson in these fields. src/app.js fills them in the app.
+  for (const o of OPENINGS) {
+    const g = new Chess();
+    o.s = o.m.split(' ');
+    o.l = o.s.map((s) => {
+      const m = g.move(s);
+      return m.from + m.to;
     });
+  }
   const init = waitFor('uci', 'uciok');
   process.on('message', async (job) => {
     try {
@@ -164,7 +166,8 @@ if (!process.send) {
       send('setoption name UCI_Elo value ' + elo);
       send('ucinewgame');
       await waitFor('isready', 'readyok');
-      const game = new Chess(),
+      const robot = new RobotGame(),
+        game = robot.G,
         moves = [],
         depths = [];
       function push(m) {
@@ -174,19 +177,7 @@ if (!process.send) {
       for (const san of job.start.split(' ')) push(game.move(san));
       while (!game.game_over() && moves.length < 300) {
         if (game.turn() === job.color) {
-          const book = [
-            ...new Set(
-              lines
-                .filter((l) => l.length > moves.length && moves.every((m, i) => l[i] === m))
-                .map((l) => l[moves.length]),
-            ),
-          ];
-          const r = search({
-            fen: game.fen(),
-            previous: game.searchPosition().previous(),
-            level: job.level,
-            book,
-          }).next().value;
+          const r = search(robot.question(job.level)).next().value;
           if (r.source === 'search') depths.push(r.depth);
           push(game.move(r));
         } else {

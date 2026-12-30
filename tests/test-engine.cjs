@@ -268,7 +268,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
   )({
     $: (id) => (shown ? element(id) : null),
     state,
-    store() {},
+    save() {},
     log() {},
     view: () => leave(),
     wait: (f) => timers.push({ f, ms: 150 }),
@@ -399,7 +399,8 @@ for (const [saved, logged] of [
 ]) {
   const s = screen({ saved });
   s.move('a2a3');
-  assert.deepEqual(s.saved(), { pgn: '1. a3', me: 'w', lv: 0, over: false, logged });
+  const { tab, ...game } = s.saved();
+  assert.deepEqual(game, { pgn: '1. a3', me: 'w', lv: 0, over: false, logged });
 }
 
 // Each draw has its own message. Mate comes first, then stalemate, then missing material.

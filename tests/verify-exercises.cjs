@@ -1038,7 +1038,7 @@ function san(u) {
   return ROMANIAN[piece] + from + (takes ? 'x' : '') + to(u) + (u[4] ? '=D' : '') + end;
 }
 const falseTexts = [];
-for (const p of [...weekly, ...practice, ...lessons]) {
+for (const p of [...weekly, ...practice]) {
   start(p);
   const texts = [],
     walk = (i) => {
@@ -1048,7 +1048,6 @@ for (const p of [...weekly, ...practice, ...lessons]) {
     };
   walk(0);
   if (String(texts) !== String(p.s)) falseTexts.push(`${p.id}: ${p.s} is ${texts}`);
-  if (lessons.includes(p)) continue;
   // The answer starts with the main move and follows the branches the app plays.
   let branch = p.d;
   if (p.l[0] !== p.m) falseTexts.push(`${p.id}: the answer starts with ${p.l[0]}`);

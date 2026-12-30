@@ -1540,6 +1540,9 @@ for (const [n, text] of [
     ['10 din prima', done(EVERY.slice(0, 20), 1), false],
     ['3 zile la rând', { sahLog: { [date(0)]: 1, [date(1)]: 1 } }, false],
     ['3 zile la rând', { sahLog: { [date(0)]: 1, [date(1)]: 1, [date(2)]: 1 } }, true],
+    ['3 zile la rând', { sahLog: { [date(1)]: 1, [date(2)]: 1, [date(4)]: 1, [date(5)]: 1 } }, false],
+    // The badge stays after a gap.
+    ['3 zile la rând', { sahLog: { [date(7)]: 1, [date(8)]: 1, [date(9)]: 1 } }, true],
     ['3 zile la rând', { sahLog: { best: 3 } }, true],
     ['Săptămâna 2 gata', done(week2, 0), true],
     ...WEEKS[1].d.map((d) => ['Săptămâna 2 gata', done(week2.filter((p) => p !== d.p[0])), false]),
@@ -1550,17 +1553,15 @@ for (const [n, text] of [
   ])
     assert.equal(badge(saved, name), has, name + ' ' + Object.keys(saved.sahT1 || {}).length);
 }
-// The longest run of days is remembered after a gap.
+// Each solved exercise counts for today.
 {
-  const s = start({ saved: { sahLog: { [date(1)]: 1, [date(2)]: 1, best: 2 } } });
+  const s = start({ saved: { sahLog: { [date(1)]: 1, [date(2)]: 1 } } });
   s.press('start');
   s.move('g6g8');
-  assert.equal(s.stored('sahLog').best, 3);
   assert.equal(s.stored('sahLog')[date()], 1);
   s.press('next');
   solve(s, byId('z1w2'));
   assert.equal(s.stored('sahLog')[date()], 2);
-  assert.equal(s.stored('sahLog').best, 3);
 }
 {
   const s = start({ saved: { sahLog: { [date(5)]: 1, best: 4 } } });

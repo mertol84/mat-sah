@@ -99,17 +99,17 @@ Progresul stă numai în browserul copilului, în `localStorage`. Nu schimba num
 | --- | --- |
 | `sahT1` | Rezultatele exercițiilor, cu punctajul primei încercări și data recapitulării |
 | `sahPending` | Greșelile și indiciile din exercițiile neterminate |
-| `sahLog` | Activitatea pe zile și cea mai lungă serie |
+| `sahLog` | Activitatea pe zile. Salvările vechi au și `best`, cea mai lungă serie |
 | `sahLec` | Lecțiile terminate |
 | `sahOpt` | Sunetul și culoarea tablei |
-| `sahJoc` | Partida salvată |
+| `sahJoc` | Partida salvată. `tab` este fila care a salvat ultima: doar acolo răspunde robotul |
 | `mat2s1` | Rezultate dintr-o versiune veche, citite la pornire |
 
 ## Modificarea din `chess.js`
 
 `vendor/chess.js` are două modificări locale. Dacă actualizezi biblioteca, adaugă-le din nou:
 
-- metoda `searchPosition`, folosită de robot pentru a calcula mai repede;
+- metoda `searchPosition`, folosită de robot și de `tools/generate.cjs` pentru a calcula mai repede;
 - funcția `repetition_key`: la repetarea poziției, câmpul de en passant contează numai dacă o captură legală există.
 
 ## Licențe

@@ -1,4 +1,5 @@
 // Lecțiile pas cu pas, seriile de exerciții și exersarea matului.
+const SERIES = 5; // exerciții într-o serie
 function createLessons(app) {
   const { state } = app;
   const screens = {
@@ -6,14 +7,14 @@ function createLessons(app) {
       const { nt, pc, row, view, setActions, session } = app,
         L = TACTICS.find((x) => x.id === id),
         sets = [];
-      for (let i = 0; i < L.ex.length; i += 5) sets.push(L.ex.slice(i, i + 5));
+      for (let i = 0; i < L.ex.length; i += SERIES) sets.push(L.ex.slice(i, i + SERIES));
       const rows = sets.map((list, i) => {
         const done = list.filter((q) => state.results[q]?.s).length;
         return row(
           'start:' + i,
           pc(done === list.length ? 'k' : L.pc),
           `Seria ${i + 1} · ${L.series[Math.floor(i / 2)]}`,
-          `Nr. ${5 * i + 1}–${5 * i + list.length}`,
+          `Nr. ${SERIES * i + 1}–${SERIES * i + list.length}`,
           `${done} din ${list.length}`,
         );
       });
@@ -33,7 +34,7 @@ function createLessons(app) {
     learned(id) {
       if (!state.lessons[id]) {
         state.lessons[id] = app.ago(0);
-        app.store('sahLec', state.lessons);
+        app.save('lessons');
       }
       app.log();
       app.snd.ok();

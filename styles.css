@@ -134,7 +134,7 @@ main{width:100%;max-width:1120px;margin:0 auto;padding:20px max(16px,3vw) 32px;a
 .pips .no{background:none;border-color:var(--rule)}
 .line{margin-top:12px;font-weight:700}
 .pos{margin-top:10px;font-size:17px;color:var(--dim)}
-summary{cursor:pointer;min-height:32px}
+summary{cursor:pointer;min-height:44px;padding:9px 0}
 .moves{max-height:190px;overflow:auto;margin:10px 0;font-size:19px}
 .seg{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
 .seg [aria-pressed=true]{background:var(--coal);border-color:var(--coal);color:var(--oncoal)}

@@ -367,3 +367,7 @@ test('marks reach 3:1 and letters 4.5:1 on every board colour', () => {
     check('check', '4k3/8/8/8/8/8/4K3/4r3 w - - 0 1', {}, ['e2']);
   }
 });
+
+test('"Pune pe tabla ta" is at least 40 px high', () => {
+  assert(+read('styles.css').match(/(?:^|\n)summary\{[^}]*min-height:(\d+)px/)[1] >= 40);
+});

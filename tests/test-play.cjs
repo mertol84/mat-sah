@@ -53,7 +53,14 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
       insertAdjacentHTML() {
         this.nextElementSibling = { nextElementSibling: {} };
       },
-      querySelector: (s) => ({ animate: () => slides.push(s), setAttribute() {} }),
+      // A piece of the board. A dragged piece gets its new place in the drawing.
+      querySelector: (s) => ({
+        animate: () => slides.push(s),
+        setAttribute(k, v) {
+          const place = new RegExp(`(data-p="${s.slice(8, -1)}"[^>]* ${k}=")[^"]*`);
+          html = html.replace(place, (_, start) => start + v);
+        },
+      }),
     }) && Object.defineProperties(own, {
       innerHTML: {
         get: () => html,
@@ -749,6 +756,15 @@ for (const [fen, me, u, before] of [
   assert.equal(s.last(), '', 'no move is marked after it was taken back');
   s.move('a7b8');
   assert.equal(s.button('promote:q'), null, 'no choice for an illegal move');
+}
+// "Renunță" puts the pawn back on its square, after a drag and after two taps.
+for (const way of ['drag', 'move']) {
+  const s = from('8/P6k/8/8/8/8/8/K7 w - - 0 1'),
+    drawing = s.find('#bd').innerHTML;
+  s[way]('a7a8');
+  assert.notEqual(s.find('#bd').innerHTML, drawing);
+  s.press('promote:cancel');
+  assert.equal(s.find('#bd').innerHTML, drawing, way + ': the board is as before the move');
 }
 // The end of the game.
 for (const [fen, u, text, mood, sound] of [

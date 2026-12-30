@@ -154,6 +154,12 @@
           `<button data-go="${n[0]}" ${n[0] == id ? 'aria-current="page"' : ''}>${pc(n[2], n[0] == id ? 'b' : 'w')}${n[1]}</button>`,
       ).join('');
     scrollTo(0, 0);
+    // Tell a screen reader which screen this is. The first one keeps the browser's own focus.
+    const h = $('#m h1, #m h2');
+    document.title = `${id == 'acasa' ? 'Acasă' : h.textContent || 'Exerciții'} – Antrenament de șah`;
+    if (run == 1) return;
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
   };
   const wait = (f, ms) => {
     const k = run;

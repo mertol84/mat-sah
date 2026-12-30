@@ -9,6 +9,7 @@ const element = (id) =>
     style: { setProperty() {} },
     classList: { toggle() {}, add() {} },
     setAttribute() {},
+    focus() {},
     addEventListener() {},
   });
 const env = {

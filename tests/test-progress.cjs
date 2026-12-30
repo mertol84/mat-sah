@@ -43,6 +43,9 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
       this.attributes[k] = v;
     },
     addEventListener() {},
+    focus(options) {
+      context.document.focused = [this, options];
+    },
     innerHTML: '',
     get textContent() {
       return this.innerHTML.replace(/<[^>]+>/g, '');
@@ -63,7 +66,11 @@ const boot = ({ storage = {}, clock = { now: at(2026, 5, 10, 12) }, localStorage
     },
     addEventListener: (type, f) => (listeners[type] = f),
     document: {
-      querySelector: (s) => (elements[s] ??= element()),
+      querySelector(s) {
+        if (s !== '#m h1, #m h2') return (elements[s] ??= element());
+        const [, html] = elements['#m'].innerHTML.match(/<h[12][^>]*>(.*?)<\/h[12]>/);
+        return Object.assign(element(), { innerHTML: html });
+      },
       createElement: element,
       body: { prepend: (e) => added.push(e) },
       documentElement: element(),
@@ -584,6 +591,39 @@ test('the parent screen announces its messages and keeps the pressed button', as
   assert.equal(app.elements['#m'].innerHTML, 'same screen');
   app.do('wipe', '', button);
   assert.equal(button.textContent, 'Sigur? Apasă din nou');
+});
+
+test('a new screen gets the focus on its heading and its own title', () => {
+  const app = boot(),
+    { document } = app.context;
+  assert.equal(document.title, 'Lecții – Antrenament de șah');
+  assert.equal(document.focused, undefined, 'the page does not take the focus when it opens');
+  const titles = new Set();
+  const check = (heading, title = heading) => {
+    const [h, options] = document.focused;
+    assert.equal(h.textContent, heading);
+    assert.equal(h.tabIndex, -1);
+    assert.equal(options.preventScroll, true);
+    assert.equal(document.title, title + ' – Antrenament de șah');
+    titles.add(title);
+  };
+  app.go('acasa');
+  check('Scara', 'Acasă');
+  for (const [name, heading] of [
+    ['deschideri', 'Deschideri'],
+    ['joaca', 'Joacă o partidă'],
+    ['progres', 'Nivel: Pion'],
+    ['parinte', 'Pentru părinte'],
+    ['lectii', 'Lecții'],
+  ]) {
+    app.go(name);
+    check(heading);
+  }
+  app.do('les', 'furculita');
+  check('Furculița');
+  app.session([id], { rev: 1 });
+  check('', 'Exerciții');
+  assert.equal(titles.size, 8);
 });
 
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {

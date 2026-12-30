@@ -22,6 +22,7 @@ const boot = (Worker, saved = {}) => {
       style: { setProperty() {} },
       classList: { toggle() {}, add() {} },
       setAttribute() {},
+      focus() {},
       addEventListener() {},
       get textContent() {
         return this.innerHTML;

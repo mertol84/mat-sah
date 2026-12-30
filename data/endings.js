@@ -156,7 +156,7 @@ const PAWNS = [
       'Acum merge pionul. Dă șah? Nu, și de aceea câștigi.',
       'Regele negru a plecat. Păzește e8.',
     ],
-    end: 'Regele tău păzește e8 și pionul se face damă. Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu. La pionii a și h regula nu merge.',
+    end: 'Regele tău păzește e8 și pionul se face damă. Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu. La pionii a și h regula nu merge dacă regele negru e lângă colț.',
   },
   {
     id: 'opozitie-remiza',

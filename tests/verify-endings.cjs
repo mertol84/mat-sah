@@ -587,7 +587,7 @@ const FACTS = {
         blackSteps(b, w, p).every((z) => z !== p && z !== p + 8 && table('q').black(z, w, p + 8)),
       'Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu.': () =>
         seventh('bcdefg', 7) > 0.99,
-      'La pionii a și h regula nu merge.': () => seventh('ah', 1) === 0,
+      'La pionii a și h regula nu merge dacă regele negru e lângă colț.': () => seventh('ah', 1) === 0,
     },
   },
   'opozitie-remiza': {

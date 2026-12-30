@@ -22,7 +22,8 @@ const load = (k, d) => {
   };
 const state = {};
 // Drop each broken value alone, so the good part of a save still counts.
-const count = (v) => (Number.isFinite(v) && v > 0 && v < 1e9 ? v : 0);
+const number = (v) => (Number.isFinite(v) && v > 0 && v < 1e9 ? v : 0),
+  count = (v) => (Number.isInteger(v) ? number(v) : 0);
 const clean = () => {
   for (const id in state.results) {
     const r = state.results[id];
@@ -33,7 +34,8 @@ const clean = () => {
     if (![0, 1, 2].includes(r.first)) delete r.first;
     if (typeof r.review != 'boolean') delete r.review;
     if (!/^\d{4}-\d\d-\d\d$/.test(r.d)) delete r.d;
-    for (const k of ['t', 'errors', 'hints', 'reveals', 'solves', 'seconds'])
+    for (const k of ['t', 'seconds']) if (r[k] !== 0 && !number(r[k])) delete r[k];
+    for (const k of ['errors', 'hints', 'reveals', 'solves'])
       if (r[k] !== 0 && !count(r[k])) delete r[k];
   }
   for (const id in state.unfinished) {

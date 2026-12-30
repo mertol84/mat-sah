@@ -556,6 +556,25 @@ test('a mistake with a corrupt date still comes back', () => {
   }
 });
 
+test('a saved count that is not a whole number is dropped, and a time may have a fraction', async () => {
+  const today = day(at(2026, 5, 10, 12)),
+    [ex] = vm.runInContext('TACTICS[0].ex', base.context),
+    broken = { errors: 1.5, hints: 1.5, reveals: 1.5, solves: 1.5 },
+    app = boot({
+      storage: {
+        sahT1: json({ [ex]: { s: 2, d: today, t: 2.5, seconds: 2.5, ...broken } }),
+        sahPending: json({ [id]: { errors: 0.5, hints: 1 } }),
+        sahLog: json({ [today]: 1.5 }),
+      },
+    });
+  app.session([id], { rev: 1 });
+  assert(app.elements['#pips'].textContent.endsWith(' 2 șanse'), app.elements['#pips'].textContent);
+  assert(app.screen('progres').includes('Azi: 0 lucruri făcute'));
+  const report = await app.report();
+  assert(report.includes('Greșeli 0 · Indicii 0 · Soluții cerute 0\nTimp mediu pe rezolvare 3 s'));
+  assert(report.includes('(în curs: greșeli 0 · indicii 1)'));
+});
+
 test('unknown ids give no points and stay saved', () => {
   const app = boot({
     storage: {

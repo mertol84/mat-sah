@@ -3,7 +3,18 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { Chess } = require('../vendor/chess.js');
 const read = (f) => fs.readFileSync(f, 'utf8');
-const { search } = new Function('Chess', read('src/ai.js') + ';return ChessEngine')(Chess);
+// The clock counts the work, so a busy computer does not change the moves. Half a millisecond for
+// each reading gives the search less work than a real computer does in the same budget.
+let now = 0,
+  seed = 7;
+const performance = { now: () => (now += 0.5) };
+const { search } = new Function('Chess', 'Math', 'performance', read('src/ai.js') + ';return ChessEngine')(
+  Chess,
+  Object.assign(Object.create(Math), {
+    random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
+  }),
+  performance,
+);
 const { bank } = vm.runInNewContext(read('data/practice.js') + ';PRACTICE');
 function solve(fen, level = 2, options = {}) {
   const it = search({ id: 42, fen, level, ...options }, true);
@@ -157,7 +168,11 @@ assert(new Chess().move(timed.search({ id: 4, level: 2, fen: initial }).next().v
 const queensGambit = 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2';
 const [first, last] = [0, 0.999].map((r) => {
   const math = Object.assign(Object.create(Math), { random: () => r });
-  const easy = new Function('Chess', 'Math', read('src/ai.js') + ';return ChessEngine')(Chess, math);
+  const easy = new Function('Chess', 'Math', 'performance', read('src/ai.js') + ';return ChessEngine')(
+    Chess,
+    math,
+    performance,
+  );
   const m = easy.search({ id: 5, level: 0, fen: queensGambit }).next().value;
   return m.from + m.to;
 });
@@ -167,17 +182,6 @@ assert.notEqual(first, last);
 const math = Object.assign(Object.create(Math), { random: () => 0.5 });
 const { ENDINGS, defend } = new Function('Math', read('data/endings.js') + ';return {ENDINGS,defend}')(
   math,
-);
-// The clock counts nodes, so a busy computer does not change the moves. With this seed, Mediu
-// once shuffled the rook until the 50-move draw.
-let now = 0,
-  seed;
-const fixed = new Function('Chess', 'Math', 'performance', read('src/ai.js') + ';return ChessEngine')(
-  Chess,
-  Object.assign(Object.create(Math), {
-    random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
-  }),
-  { now: () => (now += 0.5) },
 );
 const wins = [
   ...ENDINGS.slice(0, 5),
@@ -194,11 +198,12 @@ for (const example of wins)
     [1, false, false],
   ]) {
     if (local && example.worker) continue;
+    // With this seed, Mediu once shuffled the rook until the 50-move draw.
     seed = 7;
     const game = new Chess(black ? flip(example.f) + ' b - - 0 1' : example.f + ' w - - 0 1');
     for (let i = 0; i < 50 && !game.game_over(); i++) {
       const q = { id: i, fen: game.fen(), previous: game.searchPosition().previous(), level };
-      const it = fixed.search(q, local);
+      const it = search(q, local);
       let r;
       do {
         r = it.next();

@@ -97,33 +97,52 @@ const { context, elements, timers, flush, api, settle, text, play, game } = boot
 const { ENDINGS, PAWNS, defend } = context;
 
 assert.deepEqual(Array.from(ENDINGS, (e) => e.id).sort(), Object.keys(LINES).sort());
-for (const e of ENDINGS) {
+// Lista arată titlul și subtitlul. Pagina lecției începe cu titlul, ideea și pașii.
+const listed = (L, action) => {
   api.go('lectii');
-  assert(elements['#m'].innerHTML.includes('mat:' + e.id));
+  const row = elements['#m'].innerHTML.split('<button').find((x) => x.includes(action + L.id + '"'));
+  assert(row.includes(`<b>${L.n}</b>${L.sub}</span>`), L.id);
+};
+const opened = (L) => {
+  const html = elements['#m'].innerHTML,
+    page = html.slice(html.indexOf('<h2>')).replace(/<[^>]+>/g, '');
+  assert(page.startsWith(L.n + L.idea + (L.st || []).join('')), L.id);
+};
+for (const e of ENDINGS) {
+  listed(e, 'mat:');
   api.actions().mat(e.id);
+  opened(e);
+  assert.equal(text(), 'Joci cu albul. Dă mat în 50 de mutări.');
   assert(!api.LD[e.id]);
-  for (const u of LINES[e.id].split(' ')) {
+  LINES[e.id].split(' ').forEach((u, i) => {
+    assert.equal(elements['#pn'].textContent, i + ' din 50', e.id);
+    assert.equal(elements['#pg'].style.width, 2 * i + '%', e.id);
     assert(context.board.can(), e.id + ' ' + u);
     play(u);
     flush();
-  }
+  });
   assert(text().startsWith('Șah mat!'), e.id);
   assert(api.LD[e.id], e.id);
   assert(!context.board.can());
 }
 
 for (const o of PAWNS) {
-  api.go('lectii');
-  assert(elements['#m'].innerHTML.includes('pion:' + o.id));
+  listed(o, 'pion:');
   api.actions().pion(o.id);
+  opened(o);
   assert.equal(o.t.length, (o.m.split(' ').length + (o.me === 'w')) >> 1, o.id + ' captions');
-  if (o.me === 'b') flush();
+  if (o.me === 'b') {
+    assert.equal(text(), 'Joci cu negrul. Albul începe...');
+    flush();
+  }
   for (let i = +(o.me === 'b'); i < o.l.length; i += 2) {
     assert.equal(text(), o.t[i >> 1], o.id);
     play(o.l[i]);
+    if (i + 1 < o.l.length)
+      assert.equal(text(), `Bravo! ${o.me === 'b' ? 'Albul' : 'Negrul'} mută...`);
     flush();
   }
-  assert(text().startsWith(o.end), o.id);
+  assert.equal(text(), o.end, o.id);
   assert(api.LD[o.id], o.id);
 }
 

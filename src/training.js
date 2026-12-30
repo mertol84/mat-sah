@@ -305,7 +305,7 @@ class TrainingSession {
     delete state.unfinished[id];
     store('sahT1', state.results);
     store('sahPending', state.unfinished);
-    if (scores[id] == null) scores[id] = old && !old.o ? Number(ok) : result.first;
+    if (scores[id] == null) scores[id] = old ? Number(ok) : result.first;
     log();
     S.end = 1;
     S.lock = 0;

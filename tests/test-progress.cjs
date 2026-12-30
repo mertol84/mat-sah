@@ -1029,6 +1029,34 @@ test('the first version of the app keeps its points until the results are delete
   assert(boot({ storage: app.storage }).screen('acasa').includes('>0 din 150 '));
 });
 
+test('a repeated exercise from the first version of the app keeps its 5 points', async () => {
+  const p = WEEKS[0].d[0].p[0];
+  for (const [ok, review] of [
+    [true, 'Nimic de refăcut'],
+    [false, 'Mai bine poimâine'],
+  ]) {
+    const app = open({ mat2s1: { [p.id]: 1 } });
+    app.session([p.id], { rev: 1 });
+    ok ? app.play(p.m) : app.do('give');
+    app.do('next');
+    assert(text(app.elements['#m'].innerHTML).includes('0/1 din prima +0 puncte'), ok);
+    for (const tab of [app, boot({ storage: app.storage })]) {
+      const home = tab.screen('acasa');
+      assert(home.includes('>5 din 150 '), ok);
+      assert(home.includes(review), review);
+      // Nu știm a câta încercare a fost în versiunea veche.
+      assert(text(tab.screen('progres')).includes('0 din prima 0 din a doua sau cu ajutor 0 greșite'));
+      assert((await tab.report()).includes('Ziua 1: 1 rezolvată (versiunea veche), 2 nefăcută'));
+    }
+    // Peste 2 zile, greșeala refăcută iese din listă, tot cu 5 puncte.
+    app.clock.now = at(2026, 5, 12, 12);
+    app.session([p.id], { rev: 1 });
+    app.play(p.m);
+    assert(app.screen('acasa').includes('Nimic de refăcut'));
+    assert(app.screen('acasa').includes('>5 din 150 '));
+  }
+});
+
 test('a broken value from another tab or an old save does not stay', () => {
   const app = open({ sahT1: { [id]: saved(2, { review: 'x' }) } });
   assert(app.screen('acasa').includes('Nimic de refăcut'));

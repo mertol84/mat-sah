@@ -74,6 +74,7 @@ for (const [name, start, ...accepted] of [
   ['pawn: the king stops a pawn on its last square', '8/3P4/1k6/8/8/8/8/K7 b - - 0 1', 'b6c7'],
   ['pawn: the king takes the free pawn', '8/8/8/3P4/2k5/8/8/K7 b - - 0 1', 'c4d5'],
   ['pawn: the only king move in time for a push', '8/8/5k2/K2P4/8/8/8/8 w - - 95 90', 'a5b6'],
+  ['pawn: the free pawn runs, the h pawn is not free', '8/7p/5p2/8/2K4P/P7/6k1/8 w - - 0 1', 'a3a4'],
   ['pawn: the king holds until the 50 moves pass', '4k3/8/8/2KP4/8/8/8/8 b - - 92 90', 'e8d7'],
 ])
   for (const [fen, moves] of both(start, accepted)) {

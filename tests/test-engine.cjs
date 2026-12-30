@@ -417,4 +417,14 @@ for (const [fen, me, move] of [
   s.press('promote:q');
   assert.equal(s.focus(), 'board');
 }
+// The same position after a double pawn step counts, unless the pawn could be captured en passant.
+for (const [fen, step, moves, draw] of [
+  [initial, 'e2e4', 'g8f6 g1f3 f6g8 f3g1', true],
+  ['4k2n/3p4/8/4P3/8/8/8/4K2N b - - 0 1', 'd7d5', 'h1g3 h8g6 g3h1 g6h8', false],
+]) {
+  const g = new Chess(fen);
+  for (const u of [step, ...moves.split(' '), ...moves.split(' ')])
+    assert(g.move({ from: u.slice(0, 2), to: u.slice(2) }), u);
+  assert.equal(g.in_threefold_repetition(), draw);
+}
 console.log('Silent worker, late copy, draw messages, promotions and focus passed');

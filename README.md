@@ -85,7 +85,10 @@ Progresul stă numai în browserul copilului, în `localStorage`. Nu schimba num
 
 ## Modificarea din `chess.js`
 
-`vendor/chess.js` are o adăugire locală: metoda `searchPosition`, folosită de robot pentru a calcula mai repede. Dacă actualizezi biblioteca, adaug-o din nou.
+`vendor/chess.js` are două modificări locale. Dacă actualizezi biblioteca, adaugă-le din nou:
+
+- metoda `searchPosition`, folosită de robot pentru a calcula mai repede;
+- funcția `repetition_key`: la repetarea poziției, câmpul de en passant contează numai dacă o captură legală există.
 
 ## Licențe
 

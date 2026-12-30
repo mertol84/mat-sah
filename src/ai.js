@@ -246,7 +246,7 @@ const ChessEngine = (() => {
       history = new Int32Array(16384);
     const path = new Map();
     for (const key of request.previous || []) path.set(key, (path.get(key) || 0) + 1);
-    const keyOf = () => G.fen().split(' ', 4).join(' ');
+    const keyOf = pos.key;
     const root = keyOf();
     const encode = (m) => pos.square(m.from) + pos.square(m.to) + (m.promotion || '');
     const result = (m, source) => ({

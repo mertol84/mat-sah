@@ -33,7 +33,7 @@ nav strong{display:none}
 main{width:100%;max-width:1120px;margin:0 auto;padding:20px max(16px,3vw) 32px;align-self:start}
 @media(min-width:860px){
   #app{grid-template-columns:210px minmax(0,1fr);padding:0}
-  nav{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;padding:22px 14px;border-width:0 1px 0 0}
+  nav{position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:22px 14px;border-width:0 1px 0 0}
   nav strong{display:block;font:700 25px/1.1 "Baloo 2",sans-serif;padding:0 8px 16px}
   nav button{flex:none;flex-direction:row;gap:12px;font-size:19px;padding:4px 12px}
   main{padding-top:30px}

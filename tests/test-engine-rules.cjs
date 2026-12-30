@@ -167,8 +167,9 @@ const middle = 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - 
     const start = now;
     const thinking = engine().search({ id: 1, fen, level }, true);
     let pauses = 0;
+    // The browser waits 4 ms after each slice: with short slices the robot waits more than it thinks.
     for (let slice = now, part; !(part = thinking.next()).done; slice = now, pauses++)
-      assert(now - slice <= 10, `a slice of ${now - slice} ms`);
+      assert(now - slice >= 5 && now - slice <= 10, `a slice of ${now - slice} ms`);
     assert(pauses > 5);
     assert(now - start <= most, `level ${level} in the page: ${now - start} ms`);
   }

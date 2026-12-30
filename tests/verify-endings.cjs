@@ -168,8 +168,7 @@ function whiteSteps(b, w, p) {
 }
 const pushed = (b, w, z) =>
   z < 56 ? pawnBlack[key(b, w, z)] : +!!(table('q').black(b, w, z) || table('r').black(b, w, z));
-const wins = (b, w, p, [from, to]) =>
-  from === w ? pawnBlack[key(b, to, p)] : pushed(b, w, to);
+const wins = (b, w, p, [from, to]) => (from === w ? pawnBlack[key(b, to, p)] : pushed(b, w, to));
 const escapes = (b, w, p, z) => z === p || !pawnWhite[key(z, w, p)];
 for (let p = 55; p > 7; p--) {
   let changed = true;
@@ -197,7 +196,12 @@ for (const p of all.slice(8, 56))
   if ((p & 7) < 4)
     for (let id = p << 12; id < (p + 1) << 12; id++) pawnWins += pawnWhite[id] + pawnBlack[id];
 assert.equal(pawnWins, 111282);
-for (const [types, longest] of [['q', 10], ['r', 16], ['bb', 19], ['bn', 33]]) // prettier-ignore
+for (const [types, longest] of [
+  ['q', 10],
+  ['r', 16],
+  ['bb', 19],
+  ['bn', 33],
+])
   assert.equal(table(...types).longest, longest, types);
 
 // The real lesson code, without a page. Replies wait in a queue.
@@ -259,7 +263,11 @@ for (const o of PAWNS) {
     if (white) {
       options = whiteSteps(b, w, p).map(([a, z]) => [a, z]);
       good = options.filter((m) => wins(b, w, p, m));
-      if (o.me === 'b') assert(options.some(([, z]) => z === to), o.id + ' ' + san);
+      if (o.me === 'b')
+        assert(
+          options.some(([, z]) => z === to),
+          o.id + ' ' + san,
+        );
       else assert.deepEqual(good, [[san[0] === 'K' ? w : p, to]], o.id + ' ' + san);
       if (san[0] === 'K') w = to;
       else p = to;
@@ -268,7 +276,9 @@ for (const o of PAWNS) {
       options = near[b].filter((z) =>
         queen ? dist(z, w) > 1 && !hits('q', p, z, w, NONE) : blackSteps(b, w, p).includes(z),
       );
-      good = options.filter((z) => (queen ? z === p || !table('q').white(z, w, p) : escapes(b, w, p, z)));
+      good = options.filter((z) =>
+        queen ? z === p || !table('q').white(z, w, p) : escapes(b, w, p, z),
+      );
       if (o.me === 'w') assert(options.includes(to), o.id + ' ' + san);
       else assert.deepEqual(good, [to], o.id + ' ' + san);
       b = to;
@@ -293,7 +303,9 @@ const lone = (types, test) => {
   const t = table(...types),
     q = types[1] ? all : [NONE];
   return triangle.every((b) =>
-    all.every((w) => all.every((p) => q.every((q) => !t.placed(b, w, p, q) || test(t, b, w, p, q)))),
+    all.every((w) =>
+      all.every((p) => q.every((q) => !t.placed(b, w, p, q) || test(t, b, w, p, q))),
+    ),
   );
 };
 // Take the white king off every mate: the black king must get a move.
@@ -307,7 +319,9 @@ const ladder = (types) => {
   // One piece holds rank 5, the other checks on rank 6: the king on rank 6 must go to rank 7.
   const [P, Q] = types;
   return [40, 41, 42, 43].every((b) =>
-    steps(b, (z) => hits(Q, 39, z, 47, NONE) || hits(P, 47, z, 39, NONE)).every((z) => z >> 3 === 6),
+    steps(b, (z) => hits(Q, 39, z, 47, NONE) || hits(P, 47, z, 39, NONE)).every(
+      (z) => z >> 3 === 6,
+    ),
   );
 };
 const wall = (b1, b2, from) => {
@@ -336,9 +350,15 @@ const seventh = (files, close) => {
   // White has just pushed to rank 7 without check, with the king next to the new square.
   const seen = pawnStates.filter(
     ([b, w, p]) =>
-      p >> 3 === 6 && files.includes(name(p)[0]) && dist(w, p) === 1 && w !== p - 8 &&
-      !guards(p, b) && !guards(p - 8, b) && b !== p - 8 && dist(b, p + 8) <= close,
-  ); // prettier-ignore
+      p >> 3 === 6 &&
+      files.includes(name(p)[0]) &&
+      dist(w, p) === 1 &&
+      w !== p - 8 &&
+      !guards(p, b) &&
+      !guards(p - 8, b) &&
+      b !== p - 8 &&
+      dist(b, p + 8) <= close,
+  );
   return seen.filter((s) => pawnBlack[key(...s)]).length / seen.length;
 };
 const FACTS = {
@@ -347,8 +367,12 @@ const FACTS = {
       pawnStates.every(([b, w, p]) => {
         const free = !((w & 7) === (p & 7) && w > p),
           moves = blackSteps(b, w, p);
-        return !free || !moves.length || pawnBlack[key(b, w, p)] ||
-          moves.some((z) => z === p || inside(z, p)); // prettier-ignore
+        return (
+          !free ||
+          !moves.length ||
+          pawnBlack[key(b, w, p)] ||
+          moves.some((z) => z === p || inside(z, p))
+        );
       }),
     'Pătratul pionului are colțurile h4, d4, d8 și h8.': (s) => corner(s[0].p) === 'h4,d4,d8,h8',
     'Regele negru e pe c4, lângă el.': ([{ b, p }]) =>
@@ -365,8 +389,13 @@ const FACTS = {
   'patrat-negru': {
     'Regele alb e departe.': (s) => s.every(({ w, p }) => dist(w, p) > 5),
     'Regele tău intră în pătratul pionului? Îl prinde.': ([{ w }]) =>
-      pawnStates.every((s) => s[1] !== w || s[2] % 8 < 7 || pawnBlack[key(...s)] === 0 ||
-        !blackSteps(...s).some((z) => inside(z, s[2]))), // prettier-ignore
+      pawnStates.every(
+        (s) =>
+          s[1] !== w ||
+          s[2] % 8 < 7 ||
+          pawnBlack[key(...s)] === 0 ||
+          !blackSteps(...s).some((z) => inside(z, s[2])),
+      ),
     'Mergi pe diagonală, e drumul scurt.': (s) =>
       (at('h8') - s[0].b) % 9 === 0 && dist(s[0].b, at('h8')) === 4,
     'Pătratul pionului de pe h5 începe la coloana e.': (s) => corner(s[1].p) === 'h5,e5,e8,h8',
@@ -424,8 +453,9 @@ const FACTS = {
     'Pionul dă șah.': (s) => guards(s[5].p, s[5].b),
     'Stai în drumul lui!': (s) => s[6].b === s[6].p + 8,
     'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat.': (s) =>
-      name(s[6].p) === 'e7' && !blackSteps(s[6].b, at('e6'), s[6].p).length &&
-      !guards(s[6].p, s[6].b), // prettier-ignore
+      name(s[6].p) === 'e7' &&
+      !blackSteps(s[6].b, at('e6'), s[6].p).length &&
+      !guards(s[6].p, s[6].b),
     'Dacă pleacă, iei pionul.': ([, , , , , , { b, w, p }]) =>
       whiteSteps(b, w, p).every(([, z]) => name(z) === 'e6' || blackSteps(b, z, p).includes(p)),
     'Remiză!': ([, , , , , , { b, w, p }]) => !pawnWhite[key(b, w, p)],
@@ -439,15 +469,20 @@ const FACTS = {
     'Dama nu dă mat singură.': () => needsKing('q'),
     'Regele mută? Mută dama la fel, până ajunge el la margine.': () => mirror(at('e5'), at('d3')),
     'Altfel e pat!': () =>
-      rays.n[0].flat().every((q) => !hits('q', q, 0, 63, NONE) &&
-        !steps(0, (z) => hits('q', q, z, 63, NONE)).length), // prettier-ignore
+      rays.n[0]
+        .flat()
+        .every(
+          (q) => !hits('q', q, 0, 63, NONE) && !steps(0, (z) => hits('q', q, z, 63, NONE)).length,
+        ),
   },
   'mat-t': {
     'Regele negru rămâne închis.': () =>
       // Rook on a4, king above: every step stays above, unless it takes the rook.
-      all.slice(32).every((b) =>
-        steps(b, (z) => hits('r', 24, z, NONE, NONE)).every((z) => z > 31 || z === 24),
-      ),
+      all
+        .slice(32)
+        .every((b) =>
+          steps(b, (z) => hits('r', 24, z, NONE, NONE)).every((z) => z > 31 || z === 24),
+        ),
     'Regele negru dă înapoi.': () => oppositionCheck,
   },
   'mat-2n': {
@@ -532,7 +567,10 @@ for (const o of [...PAWNS, ...ENDINGS]) {
         assert(checks[sentence](story[o.id]), `${o.id} is false: ${sentence}`);
         used.add(checks[sentence]);
       } else
-        assert(advice.has(sentence), `${o.id} needs a check in FACTS or a place in ADVICE: ${sentence}`);
+        assert(
+          advice.has(sentence),
+          `${o.id} needs a check in FACTS or a place in ADVICE: ${sentence}`,
+        );
     }
   for (const sentence in checks) assert(used.has(checks[sentence]), 'Stale check: ' + sentence);
   facts += Object.keys(checks).length;
@@ -547,7 +585,9 @@ const replies = (g) => near[g.b].filter((z) => dist(z, g.w) > 1 && !watched(g, z
 const reply = (g, z) => ({ ...g, b: z, units: g.units.filter((u) => u.s !== z) });
 const whiteMoves = (g) => {
   const taken = (z) => z === g.b || z === g.w || g.units.some((u) => u.s === z),
-    list = near[g.w].filter((z) => !taken(z) && dist(z, g.b) > 1).map((z) => ({ ...g, w: z, from: g.w, to: z }));
+    list = near[g.w]
+      .filter((z) => !taken(z) && dist(z, g.b) > 1)
+      .map((z) => ({ ...g, w: z, from: g.w, to: z }));
   g.units.forEach(({ type, s }, i) => {
     for (const ray of rays[type][s])
       for (const z of ray) {
@@ -570,7 +610,12 @@ const place = (g) => {
   cells[g.w] = 'K';
   for (const { type, s } of g.units) cells[s] = type.toUpperCase();
   return [7, 6, 5, 4, 3, 2, 1, 0]
-    .map((r) => cells.slice(8 * r, 8 * r + 8).join('').replace(/1+/g, (x) => x.length))
+    .map((r) =>
+      cells
+        .slice(8 * r, 8 * r + 8)
+        .join('')
+        .replace(/1+/g, (x) => x.length),
+    )
     .join('/');
 };
 const DRAW = 'Regele ți-a luat piesa. Nu mai poți da mat. E remiză.';
@@ -595,7 +640,10 @@ function step(g, choose) {
     left = next.units.map((u) => u.type).join(''),
     lost = left.length < g.units.length;
   const over = lost && ['', 'b', 'n'].includes(left);
-  assert.equal(said(), over ? DRAW : lost ? 'Regele ți-a luat o piesă! Mai poți da mat?' : 'E rândul tău.');
+  assert.equal(
+    said(),
+    over ? DRAW : lost ? 'Regele ți-a luat o piesă! Mai poți da mat?' : 'E rândul tău.',
+  );
   assert.equal(board.can(), !over);
   return next;
 }
@@ -612,7 +660,10 @@ function game(e, choose) {
     exact = 0;
   while (g !== 'mate') {
     const before = value(g, 'white');
-    g = step(least(whiteMoves(g), (m) => value(m, 'black') || 999), choose);
+    g = step(
+      least(whiteMoves(g), (m) => value(m, 'black') || 999),
+      choose,
+    );
     n++;
     if (g !== 'mate') exact += value(g, 'white') === before - 2;
   }
@@ -638,7 +689,9 @@ for (const e of ENDINGS) {
 
   const games = Array.from({ length: 20 }, () => game(e, defend));
   const total = (k) => games.reduce((a, g) => a + g[k], 0);
-  report.push(`${e.id}: best defence ${n}, app ${Math.min(...games.map((g) => g.n))}-${Math.max(...games.map((g) => g.n))} moves, longest reply ${Math.round((100 * total('exact')) / (total('n') - 20))}%`);
+  report.push(
+    `${e.id}: best defence ${n}, app ${Math.min(...games.map((g) => g.n))}-${Math.max(...games.map((g) => g.n))} moves, longest reply ${Math.round((100 * total('exact')) / (total('n') - 20))}%`,
+  );
 
   // The lone king takes a loose piece wherever it stands, and a stalemate is reported.
   const cases = [];

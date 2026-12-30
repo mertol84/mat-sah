@@ -123,6 +123,7 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
         constructor(url) {
           Object.assign(this, { url, sent: [], stopped: false });
           robots.push(this);
+          if (worker === 'broken') throw Error('not allowed');
         }
         postMessage(q) {
           this.sent.push(q);
@@ -290,6 +291,7 @@ function start({ saved = {}, hash = '', worker = true, clipboard = true, audio =
       for (const t of heard) {
         assert(t.at >= 7 && t.until > t.at && t.until < 8, 'a sound starts now and stops soon');
         assert(t.levels[0][0] > 0.05 && t.levels[0][0] < 0.5 && t.levels[1][0] < 0.01, 'a sound fades out');
+        assert.equal(t.levels[1][1], t.until, 'a sound is quiet when it stops');
       }
       return heard.map((t) => t.pitch).join(' ');
     },
@@ -349,6 +351,7 @@ const from = (fen, me = 'w') => game(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me);
 
   s.move('e2e5');
   assert.equal(s.position(), board(new Chess()), 'an illegal move does nothing');
+  assert.equal(s.marked(), '', 'the piece is no longer chosen');
   s.move('e2e4');
   assert.equal(s.message(), THINKS);
   assert.equal(s.last(), 'e2 e4');
@@ -544,7 +547,8 @@ const from = (fen, me = 'w') => game(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me);
   const find = (u) => {
     s.context.reply = u && squares(u);
     vm.runInContext(
-      'ChessEngine.search = function* ({ id }) { yield; return reply && { ...reply, id }; }',
+      // In the page the search must stop often, or the screen freezes.
+      'ChessEngine.search = function* ({ id }, short) { yield; return short && reply && { ...reply, id }; }',
       s.context,
     );
   };
@@ -581,6 +585,21 @@ const from = (fen, me = 'w') => game(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me);
     else s.press(way);
     assert(s.button('retry').hidden, way + ' clears the error');
   }
+}
+// A browser that does not allow a worker is asked once. The page plays on without it.
+{
+  const s = start({ hash: '#joaca', worker: 'broken' });
+  vm.runInContext(
+    `const plan = ['e7e5', 'd7d5'];
+    ChessEngine.search = function* ({ id }) { yield; const u = plan.shift(); return { id, from: u.slice(0, 2), to: u.slice(2) }; }`,
+    s.context,
+  );
+  s.move('e2e4');
+  s.pass(1000);
+  s.move('d2d4');
+  s.pass(1000);
+  assert.equal(s.find('#mv').textContent, '1. e4 e5 2. d4 d5');
+  assert.equal(s.robots.length, 1);
 }
 // A robot that answers with an impossible move is replaced at once.
 {

@@ -350,6 +350,38 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
   });
 }
 
+// Each draw has its own message. Mate comes first, then stalemate, then missing material.
+for (const [fen, move, expected] of [
+  ['7k/8/6K1/8/8/8/8/5Q2 w - - 0 80', 'f1f7', /^Pat\./],
+  ['7k/8/6K1/8/8/8/8/5Q2 w - - 99 80', 'f1f7', /^Pat\./],
+  ['k7/8/1p6/K7/8/8/7B/8 w - - 0 1', 'a5b6', /^Pat\./],
+  ['7k/8/6K1/8/8/8/8/5Q2 w - - 99 80', 'f1f8', /^Șah mat! Ai câștigat!/],
+  ['7k/8/8/8/8/8/1r6/K7 w - - 0 1', 'a1b2', /^Prea puține piese/],
+  ['7k/8/8/8/8/8/8/KR6 w - - 99 80', 'b1b2', /^În 50 de mutări/],
+]) {
+  const s = screen({ saved: position(fen) });
+  s.move(move);
+  assert.match(s.text(), expected);
+  assert(!s.can());
+}
+
+// Every promotion piece, for both colours. "Renunță" gives the pawn back.
+for (const [fen, me, move] of [
+  ['8/P6k/8/8/8/8/8/K7 w - - 0 1', 'w', 'a7a8'],
+  ['8/7K/8/8/8/8/p7/7k b - - 0 1', 'b', 'a2a1'],
+])
+  for (const piece of 'qrbn') {
+    const s = screen({ saved: position(fen, me) });
+    s.move(move);
+    assert.equal(s.text(), 'În ce piesă transformi pionul?');
+    assert(!s.can());
+    s.act('promote', 'cancel');
+    assert(s.can());
+    s.move(move);
+    s.act('promote', piece);
+    assert(s.moves().startsWith(`${move.slice(2)}=${piece.toUpperCase()}`), s.moves());
+  }
+
 // Rendering keeps the keyboard focus on the same button, or gives it to the board.
 {
   const s = screen({ saved: position('8/P6k/8/8/8/8/8/K7 w - - 0 1') });
@@ -363,4 +395,4 @@ const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, 
   s.press('promote:q');
   assert.equal(s.focus(), 'board');
 }
-console.log('Silent worker, late copy and focus passed');
+console.log('Silent worker, late copy, draw messages, promotions and focus passed');

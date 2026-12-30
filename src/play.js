@@ -57,8 +57,10 @@ function createPlay({
       serial++;
       if (pending) {
         clearTimeout(pending.timer);
-        pending.worker?.terminate?.();
-        if (ai === pending.worker) ai = undefined;
+        if (pending.worker) {
+          pending.worker.terminate?.();
+          ai = undefined;
+        }
         pending = null;
       }
       think = 0;
@@ -139,7 +141,14 @@ function createPlay({
           if (Number.isInteger(data?.id) && data.id !== id) return;
           if (!accept(data)) local();
         };
-        job.timer = setTimeout(local, 3000);
+        job.timer = setTimeout(() => {
+          // Play on without this worker, but use it again if its late answer arrives.
+          worker.onmessage = () => {
+            ai = worker;
+          };
+          ai = job.worker = null;
+          local();
+        }, 3000);
         worker.postMessage(q);
       } catch (e) {
         if (!job.worker) ai = null;

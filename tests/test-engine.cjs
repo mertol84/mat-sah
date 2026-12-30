@@ -206,3 +206,134 @@ for (const example of wins)
     assert(game.in_checkmate(), example.id + ' level ' + level + (local ? ' local' : ''));
   }
 console.log('Cooperative scheduling and complete lone-king mating games passed');
+
+// The play screen without a page: timers, the Worker, the clipboard and the focus belong to the test.
+function screen({ Worker, saved = null, clipboard } = {}) {
+  const elements = {},
+    timers = [],
+    document = {};
+  let leave = () => {},
+    actions,
+    board,
+    shown = true;
+  const element = (id) => {
+    // A button of the page by its data-a, if the page has it now and it can take the focus.
+    const name = id.match(/^\[data-a="(.*)"\]/)?.[1];
+    if (name === 'tip' && elements['#hintBtn'].disabled) return null;
+    if (name === 'retry' && elements['#retryBot'].hidden) return null;
+    const row = { lv: '#lv', promote: '#promotion' }[name?.split(':')[0]];
+    if (row && !elements[row].innerHTML.includes(`"${name}"`)) return null;
+    return (elements[id] ??= {
+      dataset: { a: name },
+      focus() {
+        document.activeElement = this;
+      },
+    });
+  };
+  const play = new Function(
+    'Chess',
+    'OPENINGS',
+    'ChessEngine',
+    'Board',
+    'Worker',
+    'setTimeout',
+    'clearTimeout',
+    'navigator',
+    'document',
+    read('src/play.js') + ';return createPlay',
+  )(
+    Chess,
+    [],
+    { search },
+    (_, options) => (board = { ...options, set() {}, draw() {} }),
+    Worker,
+    (f, ms) => (timers.push({ f, ms }), f),
+    (f) => timers.splice(0, timers.length, ...timers.filter((t) => t.f !== f)),
+    { clipboard },
+    document,
+  )({
+    $: (id) => (shown ? element(id) : null),
+    state: { game: saved },
+    store() {},
+    log() {},
+    view: () => leave(),
+    wait: (f) => timers.push({ f, ms: 150 }),
+    snd: { mv() {}, ok() {} },
+    ro: (san) => san,
+    nt: (html) => html,
+    line: (moves) => moves.join(' '),
+    engineUrl: 'ai.js',
+    onLeave: (f) => (leave = f),
+    setActions: (a) => (actions = a),
+  });
+  play();
+  return {
+    act: (name, value) => actions[name](value),
+    leave() {
+      leave();
+      shown = false;
+    },
+    // Runs the short timers. The 3 second limit runs only when the test asks for it.
+    settle() {
+      for (let i; (i = timers.findIndex((t) => t.ms < 3000)) >= 0; ) timers.splice(i, 1)[0].f();
+    },
+    expire() {
+      const i = timers.findIndex((t) => t.ms >= 3000);
+      if (i < 0) return false;
+      timers.splice(i, 1)[0].f();
+      return true;
+    },
+    // Presses a button that has the keyboard focus. Returns the button with the focus afterwards.
+    press(name) {
+      element(`[data-a="${name}"]`).focus();
+      const [action, value] = name.split(':');
+      actions[action](value);
+    },
+    focus: () => document.activeElement.dataset.a ?? 'board',
+    move: (u) => assert(board.move(u.slice(0, 2), u.slice(2, 4)), u),
+    can: () => board.can(),
+    text: () => elements['#msg'].textContent ?? elements['#msg'].innerHTML,
+    moves: () => elements['#mv'].innerHTML,
+  };
+}
+const position = (fen, me = 'w') => ({ pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, me, lv: 0 });
+
+// A silent worker costs one wait, not one wait for each move.
+{
+  const sent = [];
+  let silent;
+  const s = screen({
+    Worker: class {
+      constructor() {
+        silent = this;
+      }
+      postMessage(q) {
+        sent.push(q);
+      }
+      terminate() {}
+    },
+  });
+  let waits = 0;
+  for (const m of ['a2a3', 'h2h3', 'b2b3']) {
+    s.move(m);
+    s.settle();
+    if (s.expire()) waits++;
+    if (m === 'a2a3') {
+      // Undo while the page computes the answer.
+      s.act('undo');
+      s.move(m);
+    }
+    s.settle();
+    assert(s.can(), m);
+  }
+  assert.equal(waits, 1);
+  assert.equal(sent.length, 1);
+  // Its late answer moves nothing, and the next move asks it again.
+  const before = s.moves();
+  silent.onmessage({ data: { id: sent[0].id, from: 'e7', to: 'e5', promotion: 'q' } });
+  assert.equal(s.moves(), before);
+  s.move('c2c3');
+  s.settle();
+  assert.equal(sent.length, 2);
+}
+console.log('Silent worker passed');

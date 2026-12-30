@@ -1,0 +1,729 @@
+// Checks data/endings.js with its own solver. The tables use neither vendor/chess.js nor src/ai.js.
+const fs = require('node:fs'),
+  vm = require('node:vm'),
+  assert = require('node:assert/strict');
+
+// Squares are 0..63 (a1 = 0, h8 = 63). NONE stands for a missing second piece.
+const NONE = 64;
+const all = Array.from({ length: 64 }, (_, i) => i);
+const at = (s) => 'abcdefgh'.indexOf(s[0]) + 8 * (s[1] - 1);
+const name = (s) => 'abcdefgh'[s & 7] + (1 + (s >> 3));
+const dist = (a, b) => Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3)));
+const line = [[1, 0], [-1, 0], [0, 1], [0, -1]]; // prettier-ignore
+const slant = [[1, 1], [1, -1], [-1, 1], [-1, -1]]; // prettier-ignore
+const jump = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]; // prettier-ignore
+const rays = {};
+for (const [type, dirs, far] of [
+  ['k', [...line, ...slant], 1],
+  ['n', jump, 1],
+  ['r', line, 7],
+  ['b', slant, 7],
+  ['q', [...line, ...slant], 7],
+  ['-', [], 0],
+])
+  rays[type] = [...all, NONE].map((s) =>
+    dirs.map(([dx, dy]) => {
+      const ray = [];
+      for (let i = 1, x = (s & 7) + dx, y = (s >> 3) + dy; i <= far; i++, x += dx, y += dy)
+        if (x >= 0 && x < 8 && y >= 0 && y < 8) ray.push(x + 8 * y);
+        else break;
+      return ray;
+    }),
+  );
+const near = rays.k.map((r) => r.flat());
+const between = new Uint8Array(65 * 65 * 65),
+  sees = {};
+for (const type in rays) {
+  sees[type] = new Uint8Array(65 * 65);
+  for (const a of all)
+    for (const ray of rays[type][a])
+      ray.forEach((b, i) => {
+        sees[type][a * 65 + b] = 1;
+        for (const c of ray.slice(0, i)) between[(a * 65 + b) * 65 + c] = 1;
+      });
+}
+const hits = (type, a, b, x, y) =>
+  sees[type][a * 65 + b] && !between[(a * 65 + b) * 65 + x] && !between[(a * 65 + b) * 65 + y];
+
+// The board has 8 symmetries. They bring the black king into the triangle a1-d1-d4.
+const turns = all.slice(0, 8).map((t) =>
+  [...all, NONE].map((s) => {
+    if (s === NONE) return s;
+    const x = t & 1 ? 7 - (s & 7) : s & 7,
+      y = t & 2 ? 7 - (s >> 3) : s >> 3;
+    return t & 4 ? y + 8 * x : x + 8 * y;
+  }),
+);
+const triangle = all.filter((s) => (s & 7) < 4 && s >> 3 <= (s & 7));
+const home = all.map((s) => turns.findIndex((t) => triangle.includes(t[s])));
+const slot = all.map((s) => triangle.indexOf(s));
+const pack = (t, b, w, p, q) => ((slot[t[b]] * 64 + t[w]) * 65 + t[p]) * 65 + t[q];
+function index(b, w, p, q) {
+  const t = turns[home[b]],
+    id = pack(t, b, w, p, q),
+    c = t[b];
+  return c % 9 ? id : Math.min(id, pack(turns[4], c, t[w], t[p], t[q]));
+}
+
+// King and one or two pieces against a king. Values: 0 = no win, otherwise 1 + plies to mate.
+const cache = {};
+function table(P, Q = '-') {
+  if (cache[P + Q]) return cache[P + Q];
+  const size = triangle.length * 64 * 65 * 65,
+    white = new Uint8Array(size),
+    black = new Uint8Array(size),
+    levels = Array.from({ length: 256 }, () => []);
+  const placed = (b, w, p, q) =>
+    b !== p && b !== q && w !== p && w !== q && p !== q && dist(b, w) > 1;
+  const check = (b, w, p, q) => hits(P, p, b, w, q) || hits(Q, q, b, w, p);
+  // Black to move: 0 if one legal move escapes, otherwise 1 + the longest defence.
+  function lost(b, w, p, q) {
+    let worst = 0;
+    for (const z of near[b]) {
+      if (dist(z, w) < 2) continue;
+      let v;
+      if (z === p) {
+        if (hits(Q, q, z, w, NONE)) continue;
+        v = Q === '-' ? 0 : table(Q).white(z, w, q);
+      } else if (z === q) {
+        if (hits(P, p, z, w, NONE)) continue;
+        v = table(P).white(z, w, p);
+      } else {
+        if (check(z, w, p, q)) continue;
+        v = white[index(z, w, p, q)];
+      }
+      if (!v) return 0;
+      worst = Math.max(worst, v);
+    }
+    return worst ? worst + 1 : +!!check(b, w, p, q);
+  }
+  const mark = (values, v, b, w, p, q) => {
+    const id = index(b, w, p, q);
+    if (values[id]) return;
+    values[id] = v;
+    levels[v].push(id);
+  };
+  const seconds = Q === '-' ? [NONE] : all;
+  for (const b of triangle)
+    for (const w of all)
+      for (const p of all)
+        for (const q of seconds)
+          if (placed(b, w, p, q) && check(b, w, p, q) && lost(b, w, p, q) === 1)
+            mark(black, 1, b, w, p, q);
+  levels.forEach((ids, v) => {
+    for (const id of ids) {
+      const q = id % 65,
+        p = Math.floor(id / 65) % 65,
+        w = Math.floor(id / 4225) % 64,
+        b = triangle[Math.floor(id / 270400)];
+      if (v % 2) {
+        // Without captures or pawns, every white move can be taken back along the same path.
+        const before = (w, p, q) => {
+          if (placed(b, w, p, q) && !check(b, w, p, q)) mark(white, v + 1, b, w, p, q);
+        };
+        for (const z of near[w]) before(z, p, q);
+        for (const ray of rays[P][p])
+          for (const z of ray) {
+            if (z === b || z === w || z === q) break;
+            before(w, z, q);
+          }
+        for (const ray of rays[Q][q])
+          for (const z of ray) {
+            if (z === b || z === w || z === p) break;
+            before(w, p, z);
+          }
+      } else
+        for (const z of near[b])
+          if (placed(z, w, p, q) && !black[index(z, w, p, q)]) {
+            const d = lost(z, w, p, q);
+            if (d) mark(black, d, z, w, p, q);
+          }
+    }
+  });
+  return (cache[P + Q] = {
+    placed,
+    check,
+    seconds,
+    white: (b, w, p, q = NONE) => white[index(b, w, p, q)],
+    black: (b, w, p, q = NONE) => black[index(b, w, p, q)],
+    longest: white.reduce((a, b) => Math.max(a, b)) >> 1,
+  });
+}
+
+// King and pawn against king: 1 = White wins. Solved from rank 7 down, because pushes are final.
+const pawnWhite = new Uint8Array(1 << 18),
+  pawnBlack = new Uint8Array(1 << 18);
+const key = (b, w, p) => (p * 64 + w) * 64 + b;
+const guards = (p, z) => dist(p, z) === 1 && (z === p + 7 || z === p + 9);
+const pawnPlaced = (b, w, p) => b !== p && w !== p && dist(b, w) > 1;
+const blackSteps = (b, w, p) => near[b].filter((z) => dist(z, w) > 1 && !guards(p, z));
+function whiteSteps(b, w, p) {
+  const steps = near[w].filter((z) => z !== p && dist(z, b) > 1).map((z) => [w, z]);
+  const free = (z) => z !== w && z !== b;
+  if (free(p + 8)) {
+    steps.push([p, p + 8]);
+    if (p < 16 && free(p + 16)) steps.push([p, p + 16]);
+  }
+  return steps;
+}
+const pushed = (b, w, z) =>
+  z < 56 ? pawnBlack[key(b, w, z)] : +!!(table('q').black(b, w, z) || table('r').black(b, w, z));
+const wins = (b, w, p, [from, to]) => (from === w ? pawnBlack[key(b, to, p)] : pushed(b, w, to));
+const escapes = (b, w, p, z) => z === p || !pawnWhite[key(z, w, p)];
+for (let p = 55; p > 7; p--) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const w of all)
+      for (const b of all) {
+        if (!pawnPlaced(b, w, p)) continue;
+        const id = key(b, w, p);
+        if (!pawnWhite[id] && !guards(p, b))
+          if (whiteSteps(b, w, p).some((m) => wins(b, w, p, m))) pawnWhite[id] = changed = true;
+        if (!pawnBlack[id]) {
+          const steps = blackSteps(b, w, p);
+          if (steps.length ? !steps.some((z) => escapes(b, w, p, z)) : guards(p, b))
+            pawnBlack[id] = changed = true;
+        }
+      }
+  }
+}
+
+// Known results: Stockfish counts 111282 king and pawn wins on files a-d; the longest mates are
+// 10 moves with a queen, 16 with a rook, 19 with two bishops and 33 with bishop and knight.
+let pawnWins = 0;
+for (const p of all.slice(8, 56))
+  if ((p & 7) < 4)
+    for (let id = p << 12; id < (p + 1) << 12; id++) pawnWins += pawnWhite[id] + pawnBlack[id];
+assert.equal(pawnWins, 111282);
+for (const [types, longest] of [
+  ['q', 10],
+  ['r', 16],
+  ['bb', 19],
+  ['bn', 33],
+])
+  assert.equal(table(...types).longest, longest, types);
+
+// The real lesson code, without a page. Replies wait in a queue.
+const { Chess } = require('../vendor/chess.js');
+let seed = 1;
+const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+const page = {},
+  queue = [];
+let board, actions;
+const context = vm.createContext({
+  Chess,
+  Board: (_, handlers) => (board = { ...handlers, set() {}, draw() {} }),
+});
+vm.runInContext('Math.random = random', Object.assign(context, { random }));
+for (const file of ['data/tactics.js', 'data/openings.js', 'data/endings.js', 'src/lessons.js'])
+  vm.runInContext(fs.readFileSync(file, 'utf8').replace('const defend', 'let defend'), context);
+const { ENDINGS, PAWNS, defend } = vm.runInContext('({ ENDINGS, PAWNS, defend })', context);
+const setDefend = vm.runInContext('(f) => (defend = f)', context);
+const state = { lessons: {}, results: {} };
+const lessons = context.createLessons({
+  $: (id) => (page[id] ??= { style: {} }),
+  state,
+  store() {},
+  ago: () => '2025-01-01',
+  log() {},
+  snd: { mv() {}, ok() {}, no() {} },
+  fen: (f) => f + ' w - - 0 1',
+  mv: (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: 'q' }),
+  nt: (t) => t,
+  pc() {},
+  shell() {},
+  view() {},
+  wait: (f) => queue.push(f),
+  go() {},
+  setActions: (a) => (actions = a),
+});
+const said = () => page['#msg'].innerHTML;
+
+// Pawn lessons: every pupil move is the only one that keeps the result.
+const parse = (f) => {
+  const at = {};
+  f.split('/').forEach((row, r) => {
+    let x = 0;
+    for (const c of row)
+      if (c > '0' && c < '9') x += +c;
+      else (at[c] ??= []).push(x++ + 8 * (7 - r));
+  });
+  return at;
+};
+const story = {};
+for (const o of PAWNS) {
+  const start = parse(o.f);
+  let [b, w, p, queen] = [start.k[0], start.K[0], start.P[0], false];
+  const states = (story[o.id] = [{ b, w, p }]);
+  o.m.split(' ').forEach((san, ply) => {
+    const white = ply % 2 === 0,
+      to = at(san.match(/[a-h][1-8]/)[0]);
+    let options, good;
+    if (white) {
+      options = whiteSteps(b, w, p).map(([a, z]) => [a, z]);
+      good = options.filter((m) => wins(b, w, p, m));
+      if (o.me === 'b')
+        assert(
+          options.some(([, z]) => z === to),
+          o.id + ' ' + san,
+        );
+      else assert.deepEqual(good, [[san[0] === 'K' ? w : p, to]], o.id + ' ' + san);
+      if (san[0] === 'K') w = to;
+      else p = to;
+      queen = san.endsWith('=Q');
+    } else {
+      options = near[b].filter((z) =>
+        queen ? dist(z, w) > 1 && !hits('q', p, z, w, NONE) : blackSteps(b, w, p).includes(z),
+      );
+      good = options.filter((z) =>
+        queen ? z === p || !table('q').white(z, w, p) : escapes(b, w, p, z),
+      );
+      if (o.me === 'w') assert(options.includes(to), o.id + ' ' + san);
+      else assert.deepEqual(good, [to], o.id + ' ' + san);
+      b = to;
+    }
+    states.push({ b, w, p });
+  });
+}
+
+// Captions. Each sentence is a fact with a check here, or advice that no machine can check.
+const corner = (p, size = 7 - (p >> 3)) =>
+  [p, p - size, p - size + 8 * size, p + 8 * size].map(name).join();
+const inside = (b, p) => {
+  const rank = Math.max(2, p >> 3);
+  return Math.abs((b & 7) - (p & 7)) <= 7 - rank && b >> 3 >= rank;
+};
+const shade = (s) => (s + (s >> 3)) % 2;
+const opposed = ({ b, w }) => Math.abs(b - w) === 16;
+const pawnStates = [];
+for (const p of all.slice(8, 56))
+  for (const w of all) for (const b of all) if (pawnPlaced(b, w, p)) pawnStates.push([b, w, p]);
+const lone = (types, test) => {
+  const t = table(...types),
+    q = types[1] ? all : [NONE];
+  return triangle.every((b) =>
+    all.every((w) =>
+      all.every((p) => q.every((q) => !t.placed(b, w, p, q) || test(t, b, w, p, q))),
+    ),
+  );
+};
+// Take the white king off every mate: the black king must get a move.
+const needsKing = (types) =>
+  lone(
+    types,
+    (t, b, w, p, q) => t.black(b, w, p, q) !== 1 || near[b].some((z) => !t.check(z, NONE, p, q)),
+  );
+const steps = (b, attacked) => near[b].filter((z) => !attacked(z));
+const ladder = (types) => {
+  // One piece holds rank 5, the other checks on rank 6: the king on rank 6 must go to rank 7.
+  const [P, Q] = types;
+  return [40, 41, 42, 43].every((b) =>
+    steps(b, (z) => hits(Q, 39, z, 47, NONE) || hits(P, 47, z, 39, NONE)).every(
+      (z) => z >> 3 === 6,
+    ),
+  );
+};
+const wall = (b1, b2, from) => {
+  const seen = new Set([from]);
+  for (const x of seen)
+    for (const z of near[x])
+      if (z === b1 || z === b2) {
+        if (!hits('b', z === b1 ? b2 : b1, z, NONE, NONE)) return false;
+      } else if (!hits('b', b1, z, b2, NONE) && !hits('b', b2, z, b1, NONE)) seen.add(z);
+  return seen;
+};
+const mirror = (b, q) => {
+  // The queen copies each king step until the king is on the rim.
+  const file = b & 7,
+    rank = b >> 3;
+  if (!(file % 7) || !(rank % 7)) return true;
+  return steps(b, (z) => hits('q', q, z, NONE, NONE)).every((z) => mirror(z, q + z - b));
+};
+const oppositionCheck = lone('r', (t, b, w, p) => {
+  const file = Math.abs(b - w) === 16 && p >> 3 === b >> 3,
+    rank = Math.abs(b - w) === 2 && b >> 3 === w >> 3 && (p & 7) === (b & 7);
+  if (!(file || rank) || dist(p, b) < 2 || !t.check(b, w, p, NONE)) return true;
+  return near[b].every((z) => dist(z, w) < 2 || t.check(z, w, p, NONE) || dist(z, w) === 3);
+});
+const seventh = (files, close) => {
+  // White has just pushed to rank 7 without check, with the king next to the new square.
+  const seen = pawnStates.filter(
+    ([b, w, p]) =>
+      p >> 3 === 6 &&
+      files.includes(name(p)[0]) &&
+      dist(w, p) === 1 &&
+      w !== p - 8 &&
+      !guards(p, b) &&
+      !guards(p - 8, b) &&
+      b !== p - 8 &&
+      dist(b, p + 8) <= close,
+  );
+  return seen.filter((s) => pawnBlack[key(...s)]).length / seen.length;
+};
+const FACTS = {
+  'patrat-alb': {
+    'Regele negru nu intră în el? Pionul scapă.': () =>
+      pawnStates.every(([b, w, p]) => {
+        const free = !((w & 7) === (p & 7) && w > p),
+          moves = blackSteps(b, w, p);
+        return (
+          !free ||
+          !moves.length ||
+          pawnBlack[key(b, w, p)] ||
+          moves.some((z) => z === p || inside(z, p))
+        );
+      }),
+    'Pătratul pionului are colțurile h4, d4, d8 și h8.': (s) => corner(s[0].p) === 'h4,d4,d8,h8',
+    'Regele negru e pe c4, lângă el.': ([{ b, p }]) =>
+      name(b) === 'c4' && !inside(b, p) && near[b].some((z) => inside(z, p)),
+    'Pătratul e mai mic: începe la coloana e.': (s) => corner(s[2].p) === 'h5,e5,e8,h8',
+    'Regele e tot afară.': (s) => !inside(s[2].b, s[2].p),
+    'Dar și pătratul se face mai mic.': (s) => corner(s[4].p) === 'h6,f6,f8,h8',
+    'Încă un pas!': (s) => s[6].p + 8 === at('h8'),
+    'Regele negru nu a intrat în pătrat.': (s) => s.every(({ b, p }) => !inside(b, p)),
+    'Nu a prins pionul.': (s) => dist(s.at(-1).b, s.at(-1).p) > 1,
+    'Atenție: pionul de pe linia 2 sare două câmpuri.': () =>
+      whiteSteps(at('a8'), at('a1'), at('e2')).some(([, z]) => z === at('e4')),
+  },
+  'patrat-negru': {
+    'Regele alb e departe.': (s) => s.every(({ w, p }) => dist(w, p) > 5),
+    'Regele tău intră în pătratul pionului? Îl prinde.': ([{ w }]) =>
+      pawnStates.every(
+        (s) =>
+          s[1] !== w ||
+          s[2] % 8 < 7 ||
+          pawnBlack[key(...s)] === 0 ||
+          !blackSteps(...s).some((z) => inside(z, s[2])),
+      ),
+    'Mergi pe diagonală, e drumul scurt.': (s) =>
+      (at('h8') - s[0].b) % 9 === 0 && dist(s[0].b, at('h8')) === 4,
+    'Pătratul pionului de pe h5 începe la coloana e.': (s) => corner(s[1].p) === 'h5,e5,e8,h8',
+    'Intră în el!': (s) => !inside(s[1].b, s[1].p) && inside(s[2].b, s[2].p),
+    'Pionul a mers și pătratul e mai mic.': (s) => corner(s[3].p) === 'h6,f6,f8,h8',
+    'Intră iar în el.': (s) => !inside(s[3].b, s[3].p) && inside(s[4].b, s[4].p),
+    'Pionul mai are un pas.': (s) => s[5].p + 8 === at('h8'),
+    'Păzește h8!': (s) => dist(s[6].b, at('h8')) === 1,
+    'E damă acum, dar ești lângă ea.': (s) => s[7].p === at('h8') && dist(s[7].b, s[7].p) === 1,
+    'După fiecare mutare, regele era în pătrat.': (s) =>
+      [2, 4, 6].every((i) => inside(s[i].b, s[i].p)),
+    'Așa a prins pionul.': (s) => s.at(-1).b === s.at(-1).p,
+    'Acum a pornit cu un câmp mai aproape.': ([s]) =>
+      s.b === story['patrat-alb'][0].b + 1 && s.p === story['patrat-alb'][0].p,
+  },
+  'opozitie-ia': {
+    'Regele negru e pe c6.': ([{ b }]) => name(b) === 'c6',
+    'Stai în fața lui, cu un câmp între voi.': (s) => opposed(s[1]),
+    'Regele negru s-a dat la o parte.': (s) => s[2].b === s[1].b + 1,
+    'Ia iar opoziția.': (s) => opposed(s[3]),
+    'Regele tău stă în fața pionului.': (s) => s[5].w === s[5].p + 8,
+    'Ai opoziția și negrul mută.': (s) => opposed(s[5]) && s.length % 2 === 0,
+    'El se dă la o parte sau înapoi.': (s) =>
+      blackSteps(s[5].b, s[5].w, s[5].p).every((z) => z >> 3 >= s[5].b >> 3),
+    'Regele tău merge în față.': ([, , , , , { b, w, p }]) =>
+      blackSteps(b, w, p).every((z) =>
+        whiteSteps(z, w, p).some((m) => m[0] === w && m[1] > w + 6 && wins(z, w, p, m)),
+      ),
+  },
+  'opozitie-dama': {
+    'Pionul e aproape de capăt': ([{ p }]) => p >> 3 === 5,
+    'Ia opoziția!': (s) => opposed(s[1]),
+    'Regele negru a dat înapoi pe ultima linie.': (s) => s[2].b >> 3 === 7 && s[1].b >> 3 === 6,
+    'Ia iar opoziția.': (s) => opposed(s[3]),
+    'Acum merge pionul.': (s) => s[5].p === s[4].p + 8,
+    'Dă șah? Nu, și de aceea câștigi.': ([, , , , , { b, w, p }]) =>
+      !guards(p, b) && pawnBlack[key(b, w, p)] === 1,
+    'Regele negru a plecat.': (s) => s[5].b === s[5].p + 8 && s[6].b !== s[5].b,
+    'Păzește e8.': (s) => dist(s[7].w, at('e8')) === 1,
+    'Regele tău păzește e8 și pionul se face damă.': ([, , , , , , , { b, w, p }]) =>
+      dist(w, p + 8) === 1 &&
+      blackSteps(b, w, p).every((z) => z !== p && z !== p + 8 && table('q').black(z, w, p + 8)),
+    'Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu.': () =>
+      seventh('bcdefg', 7) > 0.99,
+    'La pionii a și h regula nu merge.': () => seventh('ah', 1) === 0,
+  },
+  'opozitie-remiza': {
+    'Dai înapoi? Mergi drept, în fața pionului.': (s) =>
+      s[2].b === s[1].b + 8 && s[2].b % 8 === s[2].p % 8,
+    'Așa poți lua opoziția.': (s) => opposed(s[4]),
+    'Trebuie să dai înapoi.': ([, { b, w, p }]) =>
+      blackSteps(b, w, p).every((z) => z >> 3 > b >> 3 || !escapes(b, w, p, z)),
+    'Regele alb a venit pe d6.': (s) => name(s[3].w) === 'd6',
+    'Stai în fața lui!': (s) => opposed(s[4]),
+    'Pionul dă șah.': (s) => guards(s[5].p, s[5].b),
+    'Stai în drumul lui!': (s) => s[6].b === s[6].p + 8,
+    'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat.': (s) =>
+      name(s[6].p) === 'e7' &&
+      !blackSteps(s[6].b, at('e6'), s[6].p).length &&
+      !guards(s[6].p, s[6].b),
+    'Dacă pleacă, iei pionul.': ([, , , , , , { b, w, p }]) =>
+      whiteSteps(b, w, p).every(([, z]) => name(z) === 'e6' || blackSteps(b, z, p).includes(p)),
+    'Remiză!': ([, , , , , , { b, w, p }]) => !pawnWhite[key(b, w, p)],
+  },
+  'mat-2t': {
+    'Regele nu trece de ea.': () => ladder('rr'),
+    'Regele dă înapoi.': () => ladder('rr'),
+  },
+  'mat-dt': { 'Cealaltă dă șah pe linia de alături.': () => ladder('qr') },
+  'mat-d': {
+    'Dama nu dă mat singură.': () => needsKing('q'),
+    'Regele mută? Mută dama la fel, până ajunge el la margine.': () => mirror(at('e5'), at('d3')),
+    'Altfel e pat!': () =>
+      rays.n[0]
+        .flat()
+        .every(
+          (q) => !hits('q', q, 0, 63, NONE) && !steps(0, (z) => hits('q', q, z, 63, NONE)).length,
+        ),
+  },
+  'mat-t': {
+    'Regele negru rămâne închis.': () =>
+      // Rook on a4, king above: every step stays above, unless it takes the rook.
+      all
+        .slice(32)
+        .every((b) =>
+          steps(b, (z) => hits('r', 24, z, NONE, NONE)).every((z) => z > 31 || z === 24),
+        ),
+    'Regele negru dă înapoi.': () => oppositionCheck,
+  },
+  'mat-2n': {
+    'Regele nu trece de el.': () =>
+      [...wall(at('d4'), at('e4'), at('d5') + 16)].every((z) => z >> 3 > 4),
+    'Fără el nu poți da mat.': () => needsKing('bb'),
+  },
+  'mat-nc': {
+    'Cel mai greu.': () => ['q', 'r', 'rr', 'qr', 'bb'].every((t) => table(...t).longest < 33),
+    'Aici e a8, un colț alb.': () => {
+      const { k, B } = parse(ENDINGS.find((e) => e.id === 'mat-nc').f);
+      return shade(at('a8')) === 1 && shade(B[0]) === 1 && dist(k[0], at('a8')) < 3;
+    },
+    'Nebunul păzește numai câmpuri albe.': () => {
+      const [s] = parse(ENDINGS.find((e) => e.id === 'mat-nc').f).B;
+      return rays.b[s].flat().every(shade);
+    },
+  },
+};
+const ADVICE = [
+  'Fă în gând un pătrat de la pion până la capăt.',
+  'Regele fuge.',
+  'Fă pătratul de pe linia 3.',
+  'Acum tu ești regele',
+  'Regii față în față',
+  'Regii stau față în față, cu un câmp între ei.',
+  'Cine mută pierde opoziția și lasă drum liber.',
+  'Încă o dată.',
+  'Pionul vine după el.',
+  'Cu opoziția scoți regele negru din drumul pionului.',
+  'Te aperi doar cu regele',
+  'Matul în scară',
+  'Turnurile împing regele la margine, linie cu linie.',
+  'Un turn păzește o linie.',
+  'Celălalt turn dă șah pe linia de alături.',
+  'Turnurile mută pe rând, până la margine.',
+  'Regele atacă un turn? Mută turnul departe, pe aceeași linie.',
+  'Tot o scară.',
+  'Atenție la pat!',
+  'Dama și turnul urcă scara pe rând.',
+  'O piesă păzește o linie.',
+  'Ține piesele departe de rege.',
+  'Să nu le ia!',
+  'Dama închide, regele ajută',
+  'Regele tău o ajută.',
+  'Pune dama la o săritură de cal de regele negru.',
+  'E în colț? Lasă-i un câmp liber.',
+  'Adu regele tău aproape.',
+  'Dă mat cu dama apărată.',
+  'Cutia tot mai mică',
+  'Turnul închide regele într-o cutie.',
+  'Regele tău o face mai mică.',
+  'Taie tabla cu turnul.',
+  'Adu regele tău lângă turn, să îl apere.',
+  'Regii stau față în față, cu un câmp între ei? Dă șah cu turnul.',
+  'Nu stau față în față? Mută turnul un pas și așteaptă.',
+  'Împingi regele în colț',
+  'Doi nebuni alături fac un zid.',
+  'Pune nebunii unul lângă altul, spre centru.',
+  'Adu regele tău.',
+  'Împinge regele negru la margine, apoi în colț.',
+  'Muți fără șah? Vezi întâi să nu fie pat.',
+  'Lasă-l la urmă',
+  'Împinge regele spre un colț de culoarea nebunului tău.',
+  'Acolo poți forța matul.',
+  'Ține regele tău aproape.',
+  'Regele negru să nu fugă din colț.',
+  'Pe cele negre le închid regele și calul.',
+  'Regele negru vrea să iasă? Închide-i drumul, apoi dă șah.',
+];
+let facts = 0;
+const advice = new Set(ADVICE),
+  used = new Set();
+for (const o of [...PAWNS, ...ENDINGS]) {
+  const checks = { ...FACTS[o.id] };
+  for (const text of [o.sub, o.idea, ...(o.t || o.st), o.end || ''])
+    // A question belongs to the sentence that answers it.
+    for (const [part] of text.matchAll(/(?:[^.!?]*\?)*[^.!?]*[.!]?/g)) {
+      const sentence = part.trim();
+      if (!sentence || sentence.endsWith('?')) continue;
+      if (checks[sentence]) {
+        assert(checks[sentence](story[o.id]), `${o.id} is false: ${sentence}`);
+        used.add(checks[sentence]);
+      } else
+        assert(
+          advice.has(sentence),
+          `${o.id} needs a check in FACTS or a place in ADVICE: ${sentence}`,
+        );
+    }
+  for (const sentence in checks) assert(used.has(checks[sentence]), 'Stale check: ' + sentence);
+  facts += Object.keys(checks).length;
+}
+
+// The six mates, played through the lesson code.
+const value = ({ b, w, units }, side) =>
+  units.length ? table(...units.map((u) => u.type))[side](b, w, ...units.map((u) => u.s)) : 0;
+const watched = ({ w, units }, z) =>
+  units.some(({ type, s }, i) => s !== z && hits(type, s, z, w, units[1 - i]?.s ?? NONE));
+const replies = (g) => near[g.b].filter((z) => dist(z, g.w) > 1 && !watched(g, z));
+const reply = (g, z) => ({ ...g, b: z, units: g.units.filter((u) => u.s !== z) });
+const whiteMoves = (g) => {
+  const taken = (z) => z === g.b || z === g.w || g.units.some((u) => u.s === z),
+    list = near[g.w]
+      .filter((z) => !taken(z) && dist(z, g.b) > 1)
+      .map((z) => ({ ...g, w: z, from: g.w, to: z }));
+  g.units.forEach(({ type, s }, i) => {
+    for (const ray of rays[type][s])
+      for (const z of ray) {
+        if (taken(z)) break;
+        list.push({ ...g, units: g.units.with(i, { type, s: z }), from: s, to: z });
+      }
+  });
+  return list;
+};
+const setup = (e) => {
+  const at = parse(e.f);
+  const units = ['q', 'r', 'b', 'n'].flatMap((type) =>
+    (at[type.toUpperCase()] || []).map((s) => ({ type, s })),
+  );
+  return { b: at.k[0], w: at.K[0], units };
+};
+const place = (g) => {
+  const cells = Array(64).fill('1');
+  cells[g.b] = 'k';
+  cells[g.w] = 'K';
+  for (const { type, s } of g.units) cells[s] = type.toUpperCase();
+  return [7, 6, 5, 4, 3, 2, 1, 0]
+    .map((r) =>
+      cells
+        .slice(8 * r, 8 * r + 8)
+        .join('')
+        .replace(/1+/g, (x) => x.length),
+    )
+    .join('/');
+};
+const DRAW = 'Regele ți-a luat piesa. Nu mai poți da mat. E remiză.';
+// Plays one white move on the lesson board, then the reply. Checks the message against the rules.
+function step(g, choose) {
+  let answer;
+  setDefend((G) => (answer = choose(G, g)));
+  assert(board.can());
+  assert(board.move(name(g.from), name(g.to)), place(g));
+  if (!replies(g).length) {
+    const mate = watched(g, g.b);
+    assert.equal(said(), mate ? 'Șah mat! Bravo!' : 'Pat! Regele nu are unde muta. E remiză.');
+    assert.equal(queue.length, 0);
+    assert(!board.can());
+    return mate ? 'mate' : 'stalemate';
+  }
+  assert.equal(said(), 'Regele negru mută...');
+  queue.shift()();
+  const z = at(answer.to);
+  assert(replies(g).includes(z));
+  const next = reply(g, z),
+    left = next.units.map((u) => u.type).join(''),
+    lost = left.length < g.units.length;
+  const over = lost && ['', 'b', 'n'].includes(left);
+  assert.equal(
+    said(),
+    over ? DRAW : lost ? 'Regele ți-a luat o piesă! Mai poți da mat?' : 'E rândul tău.',
+  );
+  assert.equal(board.can(), !over);
+  return next;
+}
+const least = (list, f) => list.reduce((a, b) => (f(b) < f(a) ? b : a));
+// A lost piece can mean no win (0), so the longest defence prefers it to any mate.
+const longest = (G, g) => {
+  const z = least(replies(g), (z) => -(value(reply(g, z), 'white') || 999));
+  return { from: name(g.b), to: name(z) };
+};
+function game(e, choose) {
+  lessons.ending(e.id);
+  let g = setup(e),
+    n = 0,
+    exact = 0;
+  while (g !== 'mate') {
+    const before = value(g, 'white');
+    g = step(
+      least(whiteMoves(g), (m) => value(m, 'black') || 999),
+      choose,
+    );
+    n++;
+    if (g !== 'mate') exact += value(g, 'white') === before - 2;
+  }
+  return { n, exact };
+}
+function* positions(types) {
+  const { placed, seconds } = table(...types);
+  for (const b of triangle)
+    for (const w of all)
+      for (const p of all)
+        for (const q of seconds)
+          if (placed(b, w, p, q))
+            yield { b, w, units: [...types].map((type, i) => ({ type, s: [p, q][i] })) };
+}
+const report = [],
+  played = { captures: 0, stalemates: 0 };
+for (const e of ENDINGS) {
+  const start = setup(e),
+    types = start.units.map((u) => u.type).join('');
+  const { n } = game(e, longest);
+  assert.equal(n, value(start, 'white') >> 1, e.id);
+  assert(n <= 50 && state.lessons[e.id], e.id);
+
+  const games = Array.from({ length: 20 }, () => game(e, defend));
+  const total = (k) => games.reduce((a, g) => a + g[k], 0);
+  report.push(
+    `${e.id}: best defence ${n}, app ${Math.min(...games.map((g) => g.n))}-${Math.max(...games.map((g) => g.n))} moves, longest reply ${Math.round((100 * total('exact')) / (total('n') - 20))}%`,
+  );
+
+  // The lone king takes a loose piece wherever it stands, and a stalemate is reported.
+  const cases = [];
+  let seen = 0,
+    free = 0;
+  for (const g of positions(types)) {
+    if (types[1] && ++seen % 101) continue;
+    // The lesson has one bishop of each colour.
+    if (types === 'bb' && shade(g.units[0].s) === shade(g.units[1].s)) continue;
+    const loose = replies(g).some((z) => g.units.some((u) => u.s === z)),
+      stuck = !replies(g).length && !watched(g, g.b);
+    if ((loose && ++free % 29 === 0) || (stuck && !cases.some((c) => c.stuck)))
+      cases.push({ g, stuck });
+  }
+  assert(cases.some((c) => c.stuck) && cases.length > 5, e.id);
+  for (const { g, stuck } of cases) {
+    // Take back a white move, so that the lesson plays into this position.
+    const before = whiteMoves(g).find((m) => !watched(m, m.b));
+    if (!before) continue;
+    const f = e.f;
+    e.f = place(before);
+    lessons.ending(e.id);
+    e.f = f;
+    const after = step({ ...g, from: before.to, to: before.from }, defend);
+    if (stuck) assert.equal(after, 'stalemate');
+    else assert(after.units.length < g.units.length, place(g));
+    if (!board.can()) actions.undo();
+    assert(board.can());
+    played[stuck ? 'stalemates' : 'captures']++;
+  }
+}
+assert(played.stalemates === 6 && played.captures > 100, JSON.stringify(played));
+console.log(`${facts} caption facts hold; ${ADVICE.length} sentences are advice, not checked`);
+console.log(report.join('\n'));
+console.log(`The lone king took ${played.captures} loose pieces; 6 stalemates were reported`);

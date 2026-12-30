@@ -59,7 +59,7 @@ const ENDINGS = [
     id: 'mat-2n',
     n: 'Doi nebuni',
     pc: 'b',
-    sub: 'Matul se dă în colț',
+    sub: 'Împingi regele în colț',
     idea: 'Doi nebuni alături fac un zid. Regele nu trece de el.',
     f: '8/8/8/3k4/8/8/8/2B1KB2',
     st: [
@@ -78,7 +78,7 @@ const ENDINGS = [
     f: '2k5/8/1K6/2N5/8/3B4/8/8',
     st: [
       'Ține regele tău aproape. Regele negru să nu fugă din colț.',
-      'Nebunul păzește câmpurile albe. Calul și regele, pe cele negre.',
+      'Nebunul păzește numai câmpuri albe. Pe cele negre le închid regele și calul.',
       'Regele negru vrea să iasă? Închide-i drumul, apoi dă șah.',
     ],
   },
@@ -108,16 +108,16 @@ const PAWNS = [
     pc: 'p',
     n: 'Pătratul: prinde',
     sub: 'Acum tu ești regele',
-    idea: 'Regele intră în pătratul pionului? Îl prinde. Mergi pe diagonală, e drumul scurt.',
+    idea: 'Regele alb e departe. Regele tău intră în pătratul pionului? Îl prinde. Mergi pe diagonală, e drumul scurt.',
     f: '8/8/8/8/3k3P/8/K7/8',
     m: 'h5 Ke5 h6 Kf6 h7 Kg7 h8=Q Kxh8',
     t: [
       'Pătratul pionului de pe h5 începe la coloana e. Intră în el!',
-      'Pionul a mers și pătratul e mai mic. Rămâi în el.',
+      'Pionul a mers și pătratul e mai mic. Intră iar în el.',
       'Pionul mai are un pas. Păzește h8!',
       'E damă acum, dar ești lângă ea.',
     ],
-    end: 'Regele a stat mereu în pătrat și a prins pionul. Acum a pornit cu un câmp mai aproape.',
+    end: 'După fiecare mutare, regele era în pătrat. Așa a prins pionul. Acum a pornit cu un câmp mai aproape.',
   },
   {
     id: 'opozitie-ia',
@@ -133,7 +133,7 @@ const PAWNS = [
       'Regele negru s-a dat la o parte. Ia iar opoziția.',
       'Încă o dată. Regele tău stă în fața pionului.',
     ],
-    end: 'Ai opoziția și negrul mută. El se dă la o parte. Regele tău merge în față. Pionul vine după el.',
+    end: 'Ai opoziția și negrul mută. El se dă la o parte sau înapoi. Regele tău merge în față. Pionul vine după el.',
   },
   {
     id: 'opozitie-dama',
@@ -170,6 +170,8 @@ const PAWNS = [
   },
 ];
 // Regele singur ia ce poate, se ferește de matul imediat și fuge spre centru.
+// Nu e apărarea cea mai lungă. În 100 de partide cu albul perfect, o mutare a scurtat matul
+// cu cel mult 4 mutări. tests/verify-endings.cjs compară cele două apărări.
 const defend = (G) => {
   const edge = (q) => Math.abs('abcdefgh'.indexOf(q[0]) - 3.5) + Math.abs(q[1] - 4.5);
   const score = (m) => {

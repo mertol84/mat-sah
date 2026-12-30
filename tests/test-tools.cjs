@@ -43,6 +43,27 @@ test('the generator still writes the exercises in data/practice.js', (t) => {
   assert(text(file) === text(path.join(ROOT, 'data/practice.js')), 'run npm run generate');
 });
 
+test('the generator takes the king and pawn results from the robot', (t) => {
+  const dir = copyApp(t),
+    file = path.join(dir, 'data/practice.js');
+  const withPawnOnD = () =>
+    [...fs.readFileSync(file, 'utf8').matchAll(/"f":"([^"]*)","k":"e"/g)].filter(([, f]) =>
+      f
+        .replace(/\d/g, (n) => '1'.repeat(n))
+        .split('/')
+        .some((rank) => rank[3] === 'P'),
+    ).length;
+  assert(withPawnOnD() > 0);
+  fs.appendFileSync(
+    path.join(dir, 'src/ai.js'),
+    `
+    const { pawnWins } = ChessEngine;
+    ChessEngine.pawnWins = (pawn, ...rest) => pawn % 8 !== 3 && pawnWins(pawn, ...rest);`,
+  );
+  run(dir, 'generate.cjs');
+  assert.equal(withPawnOnD(), 0);
+});
+
 test('self-play uses the level names of the app', (t) => {
   const dir = copyApp(t);
   fs.writeFileSync(path.join(dir, 'src/ai.js'), FAST_ROBOT);
@@ -52,13 +73,11 @@ test('self-play uses the level names of the app', (t) => {
   assert.match(out, /^Doi - Unu: 2 games/m);
 });
 
-test('the benchmark takes the opening book from the robot game of the app', (t) => {
+// The games of the benchmark after a change in src/game.js.
+function benchmark(t, change) {
   const dir = copyApp(t);
   fs.writeFileSync(path.join(dir, 'src/ai.js'), FAST_ROBOT);
-  fs.appendFileSync(
-    path.join(dir, 'src/game.js'),
-    "\nRobotGame.prototype.lines = () => [{ l: ['e2e4', 'e7e5', 'h2h4'] }];",
-  );
+  fs.appendFileSync(path.join(dir, 'src/game.js'), '\n' + change);
   // A UCI engine that plays the first legal move.
   fs.writeFileSync(
     path.join(dir, 'uci.js'),
@@ -78,10 +97,25 @@ test('the benchmark takes the opening book from the robot game of the app', (t) 
       }
     });`,
   );
-  const games = run(dir, 'benchmark-elo.cjs', 'uci.js', '1', '1', '1320', '0')
+  return run(dir, 'benchmark-elo.cjs', 'uci.js', '1', '1', '1320', '0')
     .split('\n')
     .filter((line) => line.startsWith('{'))
     .map(JSON.parse);
+}
+
+test('the benchmark takes the opening book from the robot game of the app', (t) => {
+  const games = benchmark(
+    t,
+    "RobotGame.prototype.lines = () => [{ l: ['e2e4', 'e7e5', 'h2h4'] }];",
+  );
   assert.deepEqual(games.map((g) => g.color), ['w', 'b']);
   assert.match(games[0].pgn, /^1\. e4 e5 2\. h4 /m);
+});
+
+test('the benchmark reads the moves of the openings as the app does', (t) => {
+  const [game] = benchmark(
+    t,
+    "addMoves = (o) => Object.assign(o, { s: ['e4', 'e5', 'h4'], l: ['e2e4', 'e7e5', 'h2h4'] });",
+  );
+  assert.match(game.pgn, /^1\. e4 e5 2\. h4 /m);
 });

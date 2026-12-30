@@ -37,7 +37,7 @@ Pentru verificarea în browser, vezi [skill-ul verify-sah-mat](.claude/skills/ve
 | `src/parent.js` | Ecranul pentru părinte |
 | `src/robot.js` | Legătura cu motorul de șah, în Worker sau în pagină |
 | `src/play.js` | Ecranul partidei cu robotul |
-| `src/ai.js` | Motorul de șah |
+| `src/ai.js` | Motorul de șah. Tabela lui pentru rege și pion contra rege este folosită și de `tools/generate.cjs` |
 | `src/app.js` | Pornirea aplicației, meniul, ecranul principal și listele |
 | `data/weeks.js` | Exercițiile pe săptămâni și zile |
 | `data/tactics.js` | Lecțiile de tactică |

@@ -1,5 +1,9 @@
 // Ecranul de antrenament: o serie de exerciții.
-const createTrainer = (app) => (list, info) => new TrainingSession(app, list, info).start();
+const createTrainer = (app) => {
+  let session;
+  addEventListener('storage', () => session?.sync());
+  return (list, info) => (session = new TrainingSession(app, list, info)).start();
+};
 
 class TrainingSession {
   // `info` spune de unde vine seria: concursul (contest) sau exercițiile unei lecții (lesson).
@@ -56,22 +60,19 @@ class TrainingSession {
     this.open();
   }
 
-  // Începe exercițiul curent. S ține încercarea: șansele, mesajul și mutările jucate.
+  // Începe exercițiul curent. S ține încercarea: mesajul, mutările jucate și notele.
   open() {
     const { $, P, state, fen, where } = this.app,
-      exercise = (this.exercise = P[this.list[this.index]]),
-      notes = { errors: 0, hints: 0, ...state.unfinished[exercise.id] };
+      exercise = (this.exercise = P[this.list[this.index]]);
     this.G = new Chess(fen(exercise.f));
     this.S = {
       path: [],
       st: 0,
-      // Greșelile notate înainte de întrerupere au folosit deja șanse. Una rămâne mereu.
-      left: Math.max(1, Progress.CHANCES - notes.errors),
       hint: 0,
       lock: 0,
       end: 0,
       t: Date.now(),
-      notes,
+      notes: state.unfinished[exercise.id],
     };
     this.note(
       this.index == 0
@@ -90,15 +91,36 @@ class TrainingSession {
     this.S.c = mood;
   }
 
+  // Din aceleași greșeli ca punctajul, și cele dinainte de o întrerupere. Una rămâne mereu.
+  get left() {
+    return Math.max(1, Progress.CHANCES - this.notes().errors);
+  }
+
   get chances() {
-    const { left } = this.S;
-    return left == 1 ? 'o șansă' : this.app.nr(left, 'șansă', 'șanse');
+    return this.left == 1 ? 'o șansă' : this.app.nr(this.left, 'șansă', 'șanse');
   }
 
   showMessage() {
-    const el = this.app.$('#msg');
-    el.innerHTML = this.app.nt(this.S.msg);
-    el.className = 'msg ' + this.S.c;
+    const { S } = this,
+      el = this.app.$('#msg');
+    el.innerHTML = this.app.nt(S.msg + (S.lock == 'wrong' ? ` Mai ai ${this.chances}.` : ''));
+    el.className = 'msg ' + S.c;
+  }
+
+  showChances() {
+    this.app.$('#pips').innerHTML = this.S.end
+      ? ''
+      : '<i></i>'.repeat(this.left) +
+        '<i class="no"></i>'.repeat(Progress.CHANCES - this.left) +
+        ` ${this.chances}`;
+  }
+
+  // Altă filă a greșit sau a terminat același exercițiu: se schimbă șansele de aici.
+  sync() {
+    const pips = this.app.$('#pips');
+    if (!pips || this.S.end || pips.textContent.trim() == this.chances) return;
+    this.showChances();
+    this.showMessage();
   }
 
   render() {
@@ -112,11 +134,7 @@ class TrainingSession {
         ? 'Concurs: cea mai bună mutare'
         : exercise.task || TrainingSession.TASKS[exercise.k],
     );
-    $('#pips').innerHTML = S.end
-      ? ''
-      : '<i></i>'.repeat(S.left) +
-        '<i class="no"></i>'.repeat(Progress.CHANCES - S.left) +
-        ` ${this.chances}`;
+    this.showChances();
     this.showMessage();
     const focused = document.activeElement?.closest('#act [data-a]')?.dataset.a;
     $('#act').innerHTML = this.buttons();
@@ -240,8 +258,12 @@ class TrainingSession {
   // Sfârșitul exercițiului
 
   // Greșelile și indiciile de până acum, și din altă filă.
+  // Când altă filă termină exercițiul, ele trec în rezultat. Dacă lipsește și rezultatul, progresul
+  // a fost șters: greșelile din S, făcute la încercarea de pe ecran, se numără.
   notes() {
-    return { ...this.S.notes, ...this.app.state.unfinished[this.exercise.id] };
+    const { results, unfinished } = this.app.state,
+      { id } = this.exercise;
+    return { errors: 0, hints: 0, ...(unfinished[id] ?? (results[id] ? null : this.S.notes)) };
   }
 
   // Un exercițiu întrerupt păstrează greșelile și indiciile.
@@ -254,11 +276,9 @@ class TrainingSession {
   }
 
   fail(text) {
-    const { S } = this;
-    S.left--;
-    if (S.left <= 0) return this.lose(text + ' ');
-    S.lock = 'wrong';
-    this.note(`${text} Mai ai ${this.chances}.`, 'bad');
+    if (this.notes().errors >= Progress.CHANCES) return this.lose(text + ' ');
+    this.S.lock = 'wrong';
+    this.note(text, 'bad');
     this.app.snd.no();
   }
 

@@ -53,21 +53,17 @@ const RESULTS = {
   },
   KEYS = { ...RESULTS, options: 'sahOpt', game: 'sahJoc' },
   save = (name) => store(KEYS[name], state[name]);
+// Exercises solved in the first version of the app.
+const OLD_RESULTS = 'mat2s1';
 const readResults = () => {
   for (const name in RESULTS) state[name] = load(KEYS[name], {});
   clean();
-  // Exercises solved in the first version of the app.
-  for (const id in load('mat2s1', {})) state.results[id] ??= { s: 1, o: 1 };
+  for (const id in load(OLD_RESULTS, {})) state.results[id] ??= { s: 1, o: 1 };
 };
 const readAll = () => {
   readResults();
   state.options = { sound: 1, board: 0, ...load(KEYS.options, {}) };
-  const game = (state.game = load(KEYS.game, null));
-  if (!game || game.over) return;
-  // Drop a saved game that the Play screen cannot continue.
-  const g = new Chess();
-  const loads = typeof game.pgn == 'string' && (g.load_pgn(game.pgn) || g.history().length);
-  Object.assign(game, { pgn: loads ? game.pgn : '', over: g.game_over() });
+  state.game = load(KEYS.game, null);
 };
 readAll();
 // Another tab saved or deleted. Each save writes a whole object, so this tab must not keep an old one.

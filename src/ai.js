@@ -191,10 +191,7 @@ const ChessEngine = {};
         // Capturing the pawn is a permanent escape.
         if (z !== p) this.add(black, placement(a, z, false));
       }
-      if (this.threatened(b)) {
-        if (!waiting[black]) this.mark(black, 1);
-        return;
-      }
+      if (this.threatened(b)) return;
       for (const z of near[a]) if (z !== p && !close(z, b)) this.add(white, placement(z, b, true));
       const dest = p + 8;
       if (dest === a || dest === b) return;
@@ -227,6 +224,17 @@ const ChessEngine = {};
       return this.scores;
     }
   }
+
+  function* solvePawn(square, pace) {
+    for (let p = 48 + (square & 7); p >= square; p -= 8)
+      if (!kpk.has(p)) kpk.set(p, yield* new PawnLayer(p).solve(pace));
+  }
+
+  // The same table for tools/generate.cjs. White has the pawn, and squares go from a1 = 0 to h8 = 63.
+  ChessEngine.pawnWins = (pawn, white, black, blackToMove) => {
+    solvePawn(pawn, new Pace(false, 0)).next();
+    return kpk.get(pawn)[placement(white, black, blackToMove)] > 0;
+  };
 
   // The three pieces seen from the stronger side, or nothing for any other ending.
   const readPawnEnding = (G, pos) => {
@@ -267,9 +275,7 @@ const ChessEngine = {};
   function* pawnEnding(G, pos, roots, local) {
     const ending = readPawnEnding(G, pos);
     if (!ending) return;
-    const pace = new Pace(local, 5);
-    for (let p = 48 + (ending.square & 7); p >= ending.square; p -= 8)
-      if (!kpk.has(p)) kpk.set(p, yield* new PawnLayer(p).solve(pace));
+    yield* solvePawn(ending.square, new Pace(local, 5));
     let choice,
       best = -Infinity;
     for (const move of roots) {

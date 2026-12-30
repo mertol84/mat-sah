@@ -44,16 +44,24 @@ const clean = () => {
   }
   for (const k in state.activity) if (!count(state.activity[k])) delete state.activity[k];
 };
-const KEYS = { sahPending: 'unfinished', sahT1: 'results', sahLog: 'activity', sahLec: 'lessons' };
+// The key each part of the state is saved under. The parent screen deletes only RESULTS.
+const RESULTS = {
+    unfinished: 'sahPending',
+    results: 'sahT1',
+    activity: 'sahLog',
+    lessons: 'sahLec',
+  },
+  KEYS = { ...RESULTS, options: 'sahOpt' },
+  save = (name) => store(KEYS[name], state[name]);
 const readResults = () => {
-  for (const key in KEYS) state[KEYS[key]] = load(key, {});
+  for (const name in RESULTS) state[name] = load(KEYS[name], {});
   clean();
   // Exercises solved in the first version of the app.
   for (const id in load('mat2s1', {})) state.results[id] ??= { s: 1, o: 1 };
 };
 const readAll = () => {
   readResults();
-  state.options = { sound: 1, board: 0, ...load('sahOpt', {}) };
+  state.options = { sound: 1, board: 0, ...load(KEYS.options, {}) };
   const game = (state.game = load('sahJoc', null));
   if (!game || game.over) return;
   // Drop a saved game that the Play screen cannot continue.

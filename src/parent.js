@@ -36,18 +36,18 @@ class ParentScreen {
 
   // Change the buttons in place: a new screen would lose the focus and the scroll position.
   toggleSound(button) {
-    const { state, store, snd } = this.app;
+    const { state, save, snd } = this.app;
     state.options.sound = state.options.sound ? 0 : 1;
-    store('sahOpt', state.options);
+    save('options');
     button.setAttribute('aria-pressed', !!state.options.sound);
     button.textContent = this.soundLabel;
     snd.ok();
   }
 
   chooseBoard(i) {
-    const { $, state, store, TH, theme } = this.app;
+    const { $, state, save, TH, theme } = this.app;
     state.options.board = i;
-    store('sahOpt', state.options);
+    save('options');
     theme();
     TH.forEach((_, k) => $(`[data-a="brd:${k}"]`).setAttribute('aria-pressed', k == i));
   }
@@ -108,14 +108,14 @@ class ParentScreen {
       return;
     }
     try {
-      for (const key in KEYS) localStorage.setItem(key, '{}');
+      for (const name in RESULTS) localStorage.setItem(KEYS[name], '{}');
       localStorage.removeItem('mat2s1');
     } catch (e) {
       // Mesajul de mai jos spune ce a rămas.
     }
     readResults();
     arm(false);
-    $('#rep').textContent = Object.values(KEYS).some((name) => Object.keys(state[name]).length)
+    $('#rep').textContent = Object.keys(RESULTS).some((name) => Object.keys(state[name]).length)
       ? 'Nu am putut șterge toate rezultatele. Încearcă din nou.'
       : 'Rezultatele au fost șterse.';
   }

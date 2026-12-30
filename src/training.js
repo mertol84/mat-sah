@@ -246,11 +246,11 @@ class TrainingSession {
 
   // Un exercițiu întrerupt păstrează greșelile și indiciile.
   remember(type) {
-    const { state, store } = this.app,
+    const { state, save } = this.app,
       notes = this.notes();
     notes[type]++;
     state.unfinished[this.exercise.id] = this.S.notes = notes;
-    store('sahPending', state.unfinished);
+    save('unfinished');
   }
 
   fail(text) {
@@ -296,7 +296,7 @@ class TrainingSession {
   }
 
   finish(ok, text, revealed = false) {
-    const { state, store, reviewDates, log, snd } = this.app,
+    const { state, save, reviewDates, log, snd } = this.app,
       { S, scores } = this,
       { id } = this.exercise,
       old = state.results[id];
@@ -310,8 +310,8 @@ class TrainingSession {
     state.results[id] = result;
     this.points += Progress.points(result) - (old ? Progress.points(old) : 0);
     delete state.unfinished[id];
-    store('sahT1', state.results);
-    store('sahPending', state.unfinished);
+    save('results');
+    save('unfinished');
     if (scores[id] == null) scores[id] = old ? Number(ok) : result.first;
     log();
     S.end = 1;

@@ -333,7 +333,7 @@
   const log = () => {
     const t = ago(0);
     state.activity[t] = (state.activity[t] || 0) + 1;
-    store('sahLog', state.activity);
+    save('activity');
   };
   const mv = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || 'q' });
   const where = (f) => {
@@ -355,7 +355,7 @@
     P,
     state,
     log,
-    store,
+    save,
     reviewDates,
     view,
     shell,
@@ -393,7 +393,7 @@
     session,
     setActions,
   });
-  const parentScreen = createParent({ $, state, store, nr, snd, TH, theme, view, wait, setActions });
+  const parentScreen = createParent({ $, state, save, nr, snd, TH, theme, view, wait, setActions });
   // partidă
   const engineUrl = document.currentScript?.src.replace(/app\.js(\?.*)?$/, 'ai.js$1') || 'src/ai.js';
   const play = createPlay({

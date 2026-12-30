@@ -577,8 +577,8 @@ for (const o of [...PAWNS, ...ENDINGS]) {
 }
 
 // The six mates, played through the lesson code.
-const value = ({ b, w, units }, side) =>
-  units.length ? table(...units.map((u) => u.type))[side](b, w, ...units.map((u) => u.s)) : 0;
+const value = ({ b, w, units: [p, q] }, side) =>
+  p ? table(p.type, q?.type)[side](b, w, p.s, q?.s) : 0;
 const watched = ({ w, units }, z) =>
   units.some(({ type, s }, i) => s !== z && hits(type, s, z, w, units[1 - i]?.s ?? NONE));
 const replies = (g) => near[g.b].filter((z) => dist(z, g.w) > 1 && !watched(g, z));
@@ -678,6 +678,59 @@ function* positions(types) {
           if (placed(b, w, p, q))
             yield { b, w, units: [...types].map((type, i) => ({ type, s: [p, q][i] })) };
 }
+
+// The model of the lesson defender. Each reply has a score and the plies to mate that it leaves.
+const centre = (z) => Math.abs((z & 7) - 3.5) + Math.abs((z >> 3) - 3.5);
+const scored = (g) =>
+  replies(g).map((z) => {
+    const taken = g.units.find((u) => u.s === z)?.type,
+      plies = value(reply(g, z), 'white') || Infinity,
+      prize = taken ? (taken === 'q' ? 200 : 100) : 0;
+    return { z, plies, score: prize - (plies === 2 ? 50 : 0) - centre(z) };
+  });
+// Chance only decides between equals.
+const picks = (list) => {
+  const best = Math.max(...list.map((r) => r.score));
+  return list.filter((r) => r.score === best);
+};
+const modelled = (g) => {
+  const { to } = defend(new Chess(place(g) + ' b - - 0 1'));
+  assert(picks(scored(g)).some((r) => name(r.z) === to), 'The model of defend: ' + place(g));
+};
+// The comment on the defender gives its worst move for each mate. Every position is tried.
+const source = fs.readFileSync('data/endings.js', 'utf8');
+for (const e of ENDINGS) {
+  const types = setup(e)
+    .units.map((u) => u.type)
+    .join('');
+  let worst = 0,
+    draws = 0,
+    seen = 0,
+    example;
+  for (const g of positions(types)) {
+    // Two equal pieces need one order only, and two bishops stand on squares of both colours.
+    if (types[0] === types[1] && g.units[0].s > g.units[1].s) continue;
+    if (types === 'bb' && shade(g.units[0].s) === shade(g.units[1].s)) continue;
+    const list = scored(g);
+    if (!list.length) continue;
+    const longest = Math.max(...list.map((r) => r.plies)),
+      shortest = Math.min(...picks(list).map((r) => r.plies));
+    if (++seen % 9973 === 0) modelled(g);
+    if (longest === Infinity) draws += shortest < Infinity;
+    else if (longest - shortest > 2 * worst) {
+      worst = (longest - shortest) / 2;
+      example = g;
+    }
+  }
+  modelled(example);
+  assert.equal(
+    +source.match(new RegExp(`^//.* ${e.n}: (\\d+)\\.`, 'm'))?.[1],
+    worst,
+    `${e.id}: the worst move of the defender, for example in ${place(example)}`,
+  );
+  assert.equal(draws > 0, ['mat-2n', 'mat-nc'].includes(e.id), e.id + ': missed draws');
+}
+
 const report = [],
   played = { captures: 0, stalemates: 0 };
 for (const e of ENDINGS) {

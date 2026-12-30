@@ -611,6 +611,7 @@ const from = (fen) => resume(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`);
 }
 console.log('Fifty-move draw, progress, corrupt storage and saved games passed');
 
-// Regele singur ia piesa chiar dacă ajunge în colț.
+// Regele singur ia piesa chiar dacă ajunge în colț. Dintre două piese ia dama.
 assert.equal(defend(new Chess('R7/1k6/8/8/8/8/8/K7 b - - 0 1')).to, 'a8');
+assert.equal(defend(new Chess('8/8/8/8/3R4/1Qk5/8/7K b - - 0 1')).to, 'b3');
 console.log('Pawn endings, six lone-king mates, lost piece, stalemate, undo and robot game passed');

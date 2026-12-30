@@ -169,16 +169,18 @@ const PAWNS = [
     end: 'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat. Dacă pleacă, iei pionul. Remiză!',
   },
 ];
-// Regele singur ia ce poate, se ferește de matul imediat și fuge spre centru.
-// Nu e apărarea cea mai lungă. În 100 de partide cu albul perfect, o mutare a scurtat matul
-// cu cel mult 4 mutări. tests/verify-endings.cjs compară cele două apărări.
+// Regele singur ia ce poate, întâi dama, se ferește de matul imediat și fuge spre centru.
+// Nu e apărarea cea mai lungă. Cea mai slabă mutare a lui scurtează matul cu atâtea mutări:
+// Două turnuri: 7. Damă și turn: 4. Dama: 4. Turnul: 7. Doi nebuni: 11. Nebun și cal: 26.
+// Numai la ultimele două poate rata și o remiză. tests/verify-endings.cjs caută în toate pozițiile.
 const defend = (G) => {
   const edge = (q) => Math.abs('abcdefgh'.indexOf(q[0]) - 3.5) + Math.abs(q[1] - 4.5);
   const score = (m) => {
     G.move(m);
     const mated = G.moves().some((s) => s.endsWith('#'));
     G.undo();
-    return (m.captured ? 100 : 0) - (mated ? 50 : 0) - edge(m.to) + Math.random() / 2;
+    const taken = m.captured ? (m.captured === 'q' ? 200 : 100) : 0;
+    return taken - (mated ? 50 : 0) - edge(m.to) + Math.random() / 2;
   };
   return G.moves({ verbose: true })
     .map((m) => [score(m), m])

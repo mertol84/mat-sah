@@ -909,17 +909,34 @@ lessons.forEach((L, i) =>
   }),
 );
 assert.deepEqual(falseTitles, []);
+// The squares next to the black king.
+const around = () => ALL.map((d) => kings[-1] + d).filter((i) => !(i & 0x88));
+// Theme names, shown after the answer.
 const THEMES = {
   furculiță: (u, p) => fork(u, by(u), to(p.l[2])),
   'atac dublu': (u, p) => fork(u, by(u), to(p.l[2])),
   'atac descoperit': (u, p) => opens(u, to(p.l[2])),
   'atac prin rege': (u, p) =>
     after(u, () => sees(to(u), to(p.l[2]), find('k')) && !sees(to(u), to(p.l[2]))),
-  sacrificiu: (u) => after(u, () => names().some((r) => to(r) === to(u))),
+  // White gives more than it takes.
+  sacrificiu: (u) =>
+    VALUE[Math.abs(B[index(u.slice(0, 2))])] > VALUE[Math.abs(B[index(to(u))])] &&
+    after(u, () => names().some((r) => to(r) === to(u))),
   'mutare liniștită': (u) => !check(u),
-  'mat sufocat': (u, p) => mates(u, p, (m) => by(m) === 'N'),
+  // Black's own pieces stand on every square around the king.
+  'mat sufocat': (u, p) =>
+    mates(u, p, (m) => by(m) === 'N' && after(m, () => around().every((i) => B[i] < 0))),
+  // The king is on its last rank and Black's own pieces take squares in front of it.
   'ultima linie': (u, p) =>
-    mates(u, p, (m) => 'QR'.includes(by(m)) && to(m)[1] === '8' && find('k')[0][1] === '8'),
+    mates(
+      u,
+      p,
+      (m) =>
+        'QR'.includes(by(m)) &&
+        to(m)[1] === '8' &&
+        find('k')[0][1] === '8' &&
+        after(m, () => around().some((i) => i >> 4 === 6 && B[i] < 0)),
+    ),
   legare: (u, p) => after(u, () => pinned(p.l[1].slice(0, 2)) || pinned(to(p.l[2]))),
   opoziție: (u) => by(u) === 'K' && index(find('k')[0]) - index(to(u)) === 32,
   'regele merge înainte': (u) => by(u) === 'K' && to(u)[1] > u[1],

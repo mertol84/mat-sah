@@ -394,6 +394,82 @@ test('old saves keep their points', () => {
   assert(boot({ storage: app.storage }).screen('acasa').includes('>20 din 150 '));
 });
 
+const BAD = [null, true, -1, 1.5, Infinity, 7, '', 'x', [], [1], {}, { a: 1 }];
+// JSON nu are Infinity, dar 1e999 se citește așa.
+const json = (v) => JSON.stringify(v, (k, x) => (x === Infinity ? '#' : x)).replaceAll('"#"', '1e999');
+const healthy = async (storage) => {
+  const where = JSON.stringify(storage),
+    app = boot({ storage });
+  const text = ['acasa', 'lectii', 'deschideri', 'progres', 'parinte', 'joaca'].map(app.screen);
+  const shown = text.join() + (await app.report());
+  assert(!/NaN|undefined|null|\[object|Infinity/.test(shown), where);
+  for (const p of m1.slice(0, BAD.length)) {
+    app.session([p.id], { rev: 1 });
+    app.do('hint');
+    app.play(p.m);
+    const r = app.saved('sahT1')[p.id];
+    for (const k of ['t', 'errors', 'hints', 'reveals', 'solves', 'seconds'])
+      assert(Number.isFinite(r[k]) && r[k] >= 0, `${where}: saved ${p.id} ${k} ${r[k]}`);
+    assert([0, 1, 2].includes(r.first) && [1, 2].includes(r.s), where);
+  }
+  const log = app.saved('sahLog');
+  for (const k in log) assert(log[k] > 0, `${where}: saved ${k} ${log[k]}`);
+};
+test('corrupt values under every key do not break points, dates or saving', async (t) => {
+  const today = day(at(2026, 5, 10, 12));
+  const result = {
+    s: 1,
+    first: 1,
+    t: 5,
+    d: today,
+    review: true,
+    errors: 1,
+    hints: 0,
+    reveals: 0,
+    solves: 1,
+    seconds: 5,
+    partial: false,
+    o: 0,
+  };
+  const game = { pgn: '1. e4', me: 'w', lv: 0, over: false, logged: false };
+  // Pornirea aplicației e lentă, așa că fiecare valoare stricată stă la alt exercițiu.
+  const each = (keys, f = (v) => v) => Object.fromEntries(BAD.map((v, i) => [keys[i], f(v)]));
+  const exercises = m1.map((p) => p.id),
+    days = BAD.map((_, i) => day(at(2026, 5, 10 - i, 12)));
+  const saves = {
+    sahT1: Object.keys(result).map((f) => each(exercises, (v) => ({ ...result, [f]: v }))),
+    sahPending: ['errors', 'hints'].map((f) =>
+      each(exercises, (v) => ({ errors: 1, hints: 1, [f]: v })),
+    ),
+    sahLog: [each(days), ...BAD.map((best) => ({ best }))],
+    sahLec: [each(lessonIds)],
+    sahOpt: BAD.map((v) => ({ sound: v, board: v })),
+    sahJoc: BAD.flatMap((v) => [
+      { ...game, pgn: v },
+      { pgn: game.pgn, me: v, lv: v, over: v, logged: v },
+    ]),
+    mat2s1: [each(exercises)],
+  };
+  for (const key in saves)
+    await t.test(key, async () => {
+      for (const save of saves[key]) await healthy({ [key]: json(save) });
+    });
+  await t.test('whole values', async () => {
+    for (const raw of ['', '{', 'undefined', ...BAD.map(json)])
+      await healthy(Object.fromEntries(Object.keys(saves).map((key) => [key, raw])));
+  });
+  await t.test('several fields of one result', () =>
+    healthy({ sahT1: json({ [id]: { ...result, t: 'x', seconds: 'x', solves: 2 } }) }),
+  );
+});
+
+test('a mistake with a corrupt date still comes back', () => {
+  for (const d of ['x', 5, null, {}]) {
+    const app = boot({ storage: { sahT1: JSON.stringify({ [id]: { s: 0, d } }) } });
+    assert(app.screen('acasa').includes('1 problemă de refăcut'), JSON.stringify(d));
+  }
+});
+
 test('points take "de" when the last two digits are 00 or 20 to 99', () => {
   const screen = (n, name) => {
     const sahLec = Object.fromEntries(lessonIds.slice(0, n).map((x) => [x, '2026-06-01']));

@@ -24,7 +24,7 @@ const Progress = (() => {
       hints: (old?.hints || 0) + hints,
       reveals: (old?.reveals || 0) + Number(revealed),
       solves: solveCount + Number(ok),
-      seconds: (old?.seconds ?? (solveCount ? old.t : 0)) + (ok ? seconds : 0),
+      seconds: (old?.seconds ?? (solveCount && old.t) ?? 0) + (ok ? seconds : 0),
       partial: !!old && (old.partial || old.errors == null),
     };
   }

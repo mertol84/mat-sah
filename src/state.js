@@ -19,11 +19,24 @@ const state = {
   game: load('sahJoc', null),
   unfinished: load('sahPending', {}),
 };
-for (const id in state.results)
-  if (![0, 1, 2].includes(state.results[id]?.s)) delete state.results[id];
+// Drop each broken value alone, so the good part of a save still counts.
+const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+for (const id in state.results) {
+  const r = state.results[id];
+  if (![0, 1, 2].includes(r?.s)) {
+    delete state.results[id];
+    continue;
+  }
+  if (![0, 1, 2].includes(r.first)) delete r.first;
+  if (typeof r.review != 'boolean') delete r.review;
+  if (!/^\d{4}-\d\d-\d\d$/.test(r.d)) delete r.d;
+  for (const k of ['t', 'errors', 'hints', 'reveals', 'solves', 'seconds'])
+    if (r[k] !== 0 && !count(r[k])) delete r[k];
+}
 for (const id in state.unfinished) {
-  const errors = +state.unfinished[id]?.errors || 0,
-    hints = +state.unfinished[id]?.hints || 0;
+  const errors = count(state.unfinished[id]?.errors),
+    hints = count(state.unfinished[id]?.hints);
   if (errors || hints) state.unfinished[id] = { errors, hints };
   else delete state.unfinished[id];
 }
+for (const k in state.activity) if (!count(state.activity[k])) delete state.activity[k];

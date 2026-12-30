@@ -52,9 +52,7 @@ function createParent({ $, state, store, snd, TH, theme, view, wait, setActions 
                             : r.o
                               ? 'rezolvată (versiunea veche)'
                               : ['ratată', 'a doua/indiciu', 'din prima'][Progress.first(r)] +
-                                ' ' +
-                                r.t +
-                                's') +
+                                (r.t == null ? '' : ' ' + r.t + 's')) +
                           (u ? ` (în curs: greșeli ${u.errors} · indicii ${u.hints})` : '')
                         );
                       })

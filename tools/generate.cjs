@@ -10,8 +10,9 @@ const Chess = vm.runInNewContext(
 );
 const fromTo = (m) => [m.from, m.to].map((a) => files[a % 16] + (8 - (a >> 4))).join('');
 
-const { weeks, lessons } = vm.runInNewContext(
-  read('data/weeks.js') + read('data/tactics.js') + ';({ weeks: WEEKS, lessons: TACTICS })',
+const { Pieces, weeks, lessons } = vm.runInNewContext(
+  ['src/board.js', 'data/weeks.js', 'data/tactics.js'].map(read).join('') +
+    ';({ Pieces, weeks: WEEKS, lessons: TACTICS })',
 );
 const old = weeks.flatMap((w) => w.d.flatMap((d) => d.p));
 const seen = new Set([...old, ...lessons].map((p) => p.f));
@@ -46,9 +47,7 @@ const game = (f, c = 'w') => new Chess(f + ' ' + c + ' - - 0 1');
 const bank = [];
 function add(i, f, l, h, d, x = {}) {
   let g = game(f),
-    s = l.map((a) =>
-      play(g, a).san.replace(/[KQRBN]/g, (c) => ({ K: 'R', Q: 'D', R: 'T', B: 'N', N: 'C' })[c]),
-    );
+    s = l.map((a) => Pieces.san(play(g, a).san));
   const { id: lesson, th } = lessons[i];
   let id = lesson + '-v2-' + (bank.filter((p) => p.id.startsWith(lesson + '-')).length + 1);
   bank.push({ id, f, k: i < 4 ? 't' : i < 7 ? 'm2' : 'e', m: l[0], l, h, d, th, s, x });
@@ -63,8 +62,7 @@ function generate(i, fn) {
   console.log(i, groups[i].length);
 }
 const stage = (i) => Math.floor(groups[i].length / 10);
-const names = { q: 'dama', r: 'turnul', b: 'nebunul', n: 'calul', p: 'pionul', k: 'regele' };
-const name = (c) => names[c.toLowerCase()];
+const name = (c) => Pieces.the[c.toLowerCase()];
 const rays = [
   [1, 0],
   [0, 1],

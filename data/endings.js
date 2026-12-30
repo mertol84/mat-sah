@@ -125,7 +125,7 @@ const PAWNS = [
     pc: 'k',
     n: 'Opoziția: ia-o și ține-o',
     sub: 'Regii față în față',
-    idea: 'Regii stau față în față, cu un câmp între ei. Cine mută pierde opoziția și lasă drum liber.',
+    idea: 'Regii stau față în față, cu un câmp între ei. Cine mută pierde opoziția: merge la o parte sau înapoi.',
     f: '8/8/2k5/8/8/2K1P3/8/8',
     m: 'Kc4 Kd6 Kd4 Ke6 Ke4',
     t: [
@@ -133,7 +133,7 @@ const PAWNS = [
       'Regele negru s-a dat la o parte. Ia iar opoziția.',
       'Încă o dată. Regele tău stă în fața pionului.',
     ],
-    end: 'Ai opoziția și negrul mută. El se dă la o parte sau înapoi. Regele tău merge în față. Pionul vine după el.',
+    end: 'Ai opoziția și negrul mută. El se dă la o parte sau înapoi. Regele tău merge în față. La sfârșit pionul se face damă.',
   },
   {
     id: 'opozitie-dama',

@@ -361,105 +361,238 @@ const seventh = (files, close) => {
   );
   return seen.filter((s) => pawnBlack[key(...s)]).length / seen.length;
 };
+// The square rule, with the double step counted from rank 3.
+const squareRule = (b, w, p) => {
+  const free = !((w & 7) === (p & 7) && w > p),
+    moves = blackSteps(b, w, p);
+  return (
+    !free || !moves.length || pawnBlack[key(b, w, p)] || moves.some((z) => z === p || inside(z, p))
+  );
+};
+// FACTS and ADVICE: lesson, place, sentence. The places are n, sub, idea, end and the number of the
+// caption. Each check gets the position on the board, the one after the pupil's move, and all.
 const FACTS = {
   'patrat-alb': {
-    'Regele negru nu intră în el? Pionul scapă.': () =>
-      pawnStates.every(([b, w, p]) => {
-        const free = !((w & 7) === (p & 7) && w > p),
-          moves = blackSteps(b, w, p);
-        return (
-          !free ||
-          !moves.length ||
-          pawnBlack[key(b, w, p)] ||
-          moves.some((z) => z === p || inside(z, p))
-        );
-      }),
-    'Pătratul pionului are colțurile h4, d4, d8 și h8.': (s) => corner(s[0].p) === 'h4,d4,d8,h8',
-    'Regele negru e pe c4, lângă el.': ([{ b, p }]) =>
-      name(b) === 'c4' && !inside(b, p) && near[b].some((z) => inside(z, p)),
-    'Pătratul e mai mic: începe la coloana e.': (s) => corner(s[2].p) === 'h5,e5,e8,h8',
-    'Regele e tot afară.': (s) => !inside(s[2].b, s[2].p),
-    'Dar și pătratul se face mai mic.': (s) => corner(s[4].p) === 'h6,f6,f8,h8',
-    'Încă un pas!': (s) => s[6].p + 8 === at('h8'),
-    'Regele negru nu a intrat în pătrat.': (s) => s.every(({ b, p }) => !inside(b, p)),
-    'Nu a prins pionul.': (s) => dist(s.at(-1).b, s.at(-1).p) > 1,
-    'Atenție: pionul de pe linia 2 sare două câmpuri.': () =>
-      whiteSteps(at('a8'), at('a1'), at('e2')).some(([, z]) => z === at('e4')),
+    n: {
+      'Pătratul: fugi': (now, next, s) =>
+        s.every(({ w }) => w === now.w) && s.at(-1).p === at('h8') && !inside(now.b, now.p),
+    },
+    sub: { 'Ajunge pionul singur la capăt?': (now, next, s) => s.at(-1).p === at('h8') },
+    idea: {
+      'Regele negru nu intră în el? Pionul scapă.': () => pawnStates.every((s) => squareRule(...s)),
+    },
+    1: {
+      'Pătratul pionului are colțurile h4, d4, d8 și h8.': ({ p }) => corner(p) === 'h4,d4,d8,h8',
+      'Regele negru e pe c4, lângă el.': ({ b, p }) =>
+        name(b) === 'c4' && !inside(b, p) && near[b].some((z) => inside(z, p)),
+    },
+    2: {
+      'Pătratul e mai mic: începe la coloana e.': ({ p }) => corner(p) === 'h5,e5,e8,h8',
+      'Regele e tot afară.': ({ b, p }) => !inside(b, p),
+    },
+    3: {
+      'Regele fuge.': ({ b }, next, s) => dist(b, at('h8')) < dist(s[2].b, at('h8')),
+      'Dar și pătratul se face mai mic.': ({ p }) => corner(p) === 'h6,f6,f8,h8',
+    },
+    4: { 'Încă un pas!': (now, next) => now.p + 8 === next.p && next.p === at('h8') },
+    end: {
+      'Regele negru nu a intrat în pătrat.': (now, next, s) => s.every(({ b, p }) => !inside(b, p)),
+      'Nu a prins pionul.': ({ b, p }) => dist(b, p) > 1,
+      'Atenție: pionul de pe linia 2 sare două câmpuri.': () =>
+        whiteSteps(at('a8'), at('a1'), at('e2')).some(([, z]) => z === at('e4')),
+      'Fă pătratul de pe linia 3.': () =>
+        pawnStates.filter(([, , p]) => p < 16).every((s) => squareRule(...s)),
+    },
   },
   'patrat-negru': {
-    'Regele alb e departe.': (s) => s.every(({ w, p }) => dist(w, p) > 5),
-    'Regele tău intră în pătratul pionului? Îl prinde.': ([{ w }]) =>
-      pawnStates.every(
-        (s) =>
-          s[1] !== w ||
-          s[2] % 8 < 7 ||
-          pawnBlack[key(...s)] === 0 ||
-          !blackSteps(...s).some((z) => inside(z, s[2])),
-      ),
-    'Mergi pe diagonală, e drumul scurt.': (s) =>
-      (at('h8') - s[0].b) % 9 === 0 && dist(s[0].b, at('h8')) === 4,
-    'Pătratul pionului de pe h5 începe la coloana e.': (s) => corner(s[1].p) === 'h5,e5,e8,h8',
-    'Intră în el!': (s) => !inside(s[1].b, s[1].p) && inside(s[2].b, s[2].p),
-    'Pionul a mers și pătratul e mai mic.': (s) => corner(s[3].p) === 'h6,f6,f8,h8',
-    'Intră iar în el.': (s) => !inside(s[3].b, s[3].p) && inside(s[4].b, s[4].p),
-    'Pionul mai are un pas.': (s) => s[5].p + 8 === at('h8'),
-    'Păzește h8!': (s) => dist(s[6].b, at('h8')) === 1,
-    'E damă acum, dar ești lângă ea.': (s) => s[7].p === at('h8') && dist(s[7].b, s[7].p) === 1,
-    'După fiecare mutare, regele era în pătrat.': (s) =>
-      [2, 4, 6].every((i) => inside(s[i].b, s[i].p)),
-    'Așa a prins pionul.': (s) => s.at(-1).b === s.at(-1).p,
-    'Acum a pornit cu un câmp mai aproape.': ([s]) =>
-      s.b === story['patrat-alb'][0].b + 1 && s.p === story['patrat-alb'][0].p,
+    n: { 'Pătratul: prinde': (now, next, s) => s.at(-1).b === s.at(-1).p },
+    sub: { 'Acum tu ești regele': (now, next, s, o) => o.me === 'b' },
+    idea: {
+      'Regele alb e departe.': (now, next, s) => s.every(({ w, p }) => dist(w, p) > 5),
+      'Regele tău intră în pătratul pionului? Îl prinde.': ({ w }) =>
+        pawnStates.every(
+          (s) =>
+            s[1] !== w ||
+            s[2] % 8 < 7 ||
+            pawnBlack[key(...s)] === 0 ||
+            !blackSteps(...s).some((z) => inside(z, s[2])),
+        ),
+      'Mergi pe diagonală, e drumul scurt.': ({ b }, next, s) =>
+        [2, 4, 6, 8].every((i) => s[i].b === b + 9 * (i / 2)) && dist(b, at('h8')) === 4,
+    },
+    1: {
+      'Pătratul pionului de pe h5 începe la coloana e.': ({ p }) => corner(p) === 'h5,e5,e8,h8',
+      'Intră în el!': (now, next) => !inside(now.b, now.p) && inside(next.b, next.p),
+    },
+    2: {
+      'Pionul a mers și pătratul e mai mic.': ({ p }) => corner(p) === 'h6,f6,f8,h8',
+      'Intră iar în el.': (now, next) => !inside(now.b, now.p) && inside(next.b, next.p),
+    },
+    3: {
+      'Pionul mai are un pas.': ({ p }) => p + 8 === at('h8'),
+      'Păzește h8!': (now, next) => dist(next.b, at('h8')) === 1,
+    },
+    4: {
+      'E damă acum, dar ești lângă ea.': ({ b, p }) => p === at('h8') && dist(b, p) === 1,
+    },
+    end: {
+      'După fiecare mutare, regele era în pătrat.': (now, next, s) =>
+        [2, 4, 6].every((i) => inside(s[i].b, s[i].p)),
+      'Așa a prins pionul.': ({ b, p }) => b === p,
+      'Acum a pornit cu un câmp mai aproape.': (now, next, [s]) =>
+        s.b === story['patrat-alb'][0].b + 1 && s.p === story['patrat-alb'][0].p,
+    },
   },
   'opozitie-ia': {
-    'Regele negru e pe c6.': ([{ b }]) => name(b) === 'c6',
-    'Stai în fața lui, cu un câmp între voi.': (s) => opposed(s[1]),
-    'Regele negru s-a dat la o parte.': (s) => s[2].b === s[1].b + 1,
-    'Ia iar opoziția.': (s) => opposed(s[3]),
-    'Regele tău stă în fața pionului.': (s) => s[5].w === s[5].p + 8,
-    'Ai opoziția și negrul mută.': (s) => opposed(s[5]) && s.length % 2 === 0,
-    'El se dă la o parte sau înapoi.': (s) =>
-      blackSteps(s[5].b, s[5].w, s[5].p).every((z) => z >> 3 >= s[5].b >> 3),
-    'Regele tău merge în față.': ([, , , , , { b, w, p }]) =>
-      blackSteps(b, w, p).every((z) =>
-        whiteSteps(z, w, p).some((m) => m[0] === w && m[1] > w + 6 && wins(z, w, p, m)),
-      ),
+    n: {
+      'Opoziția: ia-o și ține-o': (now, next, s) =>
+        !opposed(now) && [1, 3, 5].every((i) => opposed(s[i])),
+    },
+    sub: { 'Regii față în față': (now, next) => opposed(next) },
+    idea: {
+      'Regii stau față în față, cu un câmp între ei.': (now, next) => opposed(next),
+      'Cine mută pierde opoziția: merge la o parte sau înapoi.': () =>
+        all
+          .slice(16)
+          .every((b) =>
+            near[b].every(
+              (z) => dist(z, b - 16) < 2 || (z >> 3 >= b >> 3 && !opposed({ b: z, w: b - 16 })),
+            ),
+          ),
+    },
+    1: {
+      'Regele negru e pe c6.': ({ b }) => name(b) === 'c6',
+      'Stai în fața lui, cu un câmp între voi.': (now, next) => opposed(next),
+    },
+    2: {
+      'Regele negru s-a dat la o parte.': ({ b }, next, s) => b === s[1].b + 1,
+      'Ia iar opoziția.': (now, next) => !opposed(now) && opposed(next),
+    },
+    3: {
+      'Încă o dată.': (now, next) => !opposed(now) && opposed(next),
+      'Regele tău stă în fața pionului.': (now, next) => next.w === next.p + 8,
+    },
+    end: {
+      'Ai opoziția și negrul mută.': (now, next, s) => opposed(now) && s.length % 2 === 0,
+      'El se dă la o parte sau înapoi.': ({ b, w, p }) =>
+        blackSteps(b, w, p).every((z) => z >> 3 >= b >> 3),
+      'Regele tău merge în față.': ({ b, w, p }) =>
+        blackSteps(b, w, p).every((z) =>
+          whiteSteps(z, w, p).some((m) => m[0] === w && m[1] > w + 6 && wins(z, w, p, m)),
+        ),
+      'La sfârșit pionul se face damă.': ({ b, w, p }) => pawnBlack[key(b, w, p)] === 1,
+    },
   },
   'opozitie-dama': {
-    'Pionul e aproape de capăt': ([{ p }]) => p >> 3 === 5,
-    'Ia opoziția!': (s) => opposed(s[1]),
-    'Regele negru a dat înapoi pe ultima linie.': (s) => s[2].b >> 3 === 7 && s[1].b >> 3 === 6,
-    'Ia iar opoziția.': (s) => opposed(s[3]),
-    'Acum merge pionul.': (s) => s[5].p === s[4].p + 8,
-    'Dă șah? Nu, și de aceea câștigi.': ([, , , , , { b, w, p }]) =>
-      !guards(p, b) && pawnBlack[key(b, w, p)] === 1,
-    'Regele negru a plecat.': (s) => s[5].b === s[5].p + 8 && s[6].b !== s[5].b,
-    'Păzește e8.': (s) => dist(s[7].w, at('e8')) === 1,
-    'Regele tău păzește e8 și pionul se face damă.': ([, , , , , , , { b, w, p }]) =>
-      dist(w, p + 8) === 1 &&
-      blackSteps(b, w, p).every((z) => z !== p && z !== p + 8 && table('q').black(z, w, p + 8)),
-    'Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu.': () =>
-      seventh('bcdefg', 7) > 0.99,
-    'La pionii a și h regula nu merge.': () => seventh('ah', 1) === 0,
+    n: {
+      'Opoziția: fă drum pionului': (now, next, s) =>
+        s[4].b === at('e8') &&
+        !blackSteps(s.at(-1).b, s.at(-1).w, s.at(-1).p).includes(s.at(-1).p + 8),
+    },
+    sub: { 'Pionul e aproape de capăt': ({ p }) => p >> 3 === 5 },
+    idea: {
+      'Cu opoziția scoți regele negru din drumul pionului.': (now, next, s) =>
+        opposed(s[3]) &&
+        s[4].b === at('e8') &&
+        blackSteps(s[5].b, s[5].w, s[5].p).every((z) => z % 8 !== s[5].p % 8),
+    },
+    1: { 'Ia opoziția!': (now, next) => !opposed(now) && opposed(next) },
+    2: {
+      'Regele negru a dat înapoi pe ultima linie.': ({ b }, next, s) =>
+        b >> 3 === 7 && s[1].b >> 3 === 6,
+      'Ia iar opoziția.': (now, next) => !opposed(now) && opposed(next),
+    },
+    3: {
+      'Acum merge pionul.': (now, next) => next.p === now.p + 8,
+      'Dă șah? Nu, și de aceea câștigi.': (now, { b, w, p }) =>
+        !guards(p, b) && pawnBlack[key(b, w, p)] === 1,
+    },
+    4: {
+      'Regele negru a plecat.': ({ b, p }, next, s) => s[5].b === p + 8 && b !== p + 8,
+      'Păzește e8.': (now, next) => dist(now.w, at('e8')) > 1 && dist(next.w, at('e8')) === 1,
+    },
+    end: {
+      'Regele tău păzește e8 și pionul se face damă.': ({ b, w, p }) =>
+        dist(w, p + 8) === 1 &&
+        blackSteps(b, w, p).every((z) => z !== p && z !== p + 8 && table('q').black(z, w, p + 8)),
+      'Ține minte: pionul ajunge pe linia 7 fără șah? Câștigi aproape mereu.': () =>
+        seventh('bcdefg', 7) > 0.99,
+      'La pionii a și h regula nu merge.': () => seventh('ah', 1) === 0,
+    },
   },
   'opozitie-remiza': {
-    'Dai înapoi? Mergi drept, în fața pionului.': (s) =>
-      s[2].b === s[1].b + 8 && s[2].b % 8 === s[2].p % 8,
-    'Așa poți lua opoziția.': (s) => opposed(s[4]),
-    'Trebuie să dai înapoi.': ([, { b, w, p }]) =>
-      blackSteps(b, w, p).every((z) => z >> 3 > b >> 3 || !escapes(b, w, p, z)),
-    'Regele alb a venit pe d6.': (s) => name(s[3].w) === 'd6',
-    'Stai în fața lui!': (s) => opposed(s[4]),
-    'Pionul dă șah.': (s) => guards(s[5].p, s[5].b),
-    'Stai în drumul lui!': (s) => s[6].b === s[6].p + 8,
-    'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat.': (s) =>
-      name(s[6].p) === 'e7' &&
-      !blackSteps(s[6].b, at('e6'), s[6].p).length &&
-      !guards(s[6].p, s[6].b),
-    'Dacă pleacă, iei pionul.': ([, , , , , , { b, w, p }]) =>
-      whiteSteps(b, w, p).every(([, z]) => name(z) === 'e6' || blackSteps(b, z, p).includes(p)),
-    'Remiză!': ([, , , , , , { b, w, p }]) => !pawnWhite[key(b, w, p)],
+    n: {
+      'Opoziția: scapă cu remiză': ({ b, w, p }, next, s) =>
+        !pawnWhite[key(b, w, p)] && !pawnWhite[key(s.at(-1).b, s.at(-1).w, s.at(-1).p)],
+    },
+    sub: { 'Te aperi doar cu regele': (now, next, s, o) => o.me === 'b' && !/[a-jl-z]/.test(o.f) },
+    idea: {
+      'Dai înapoi? Mergi drept, în fața pionului.': (now, next, s) =>
+        s[2].b === s[1].b + 8 && s[2].b % 8 === s[2].p % 8,
+      'Așa poți lua opoziția.': (now, next, s) => opposed(s[4]),
+    },
+    1: {
+      'Trebuie să dai înapoi.': ({ b, w, p }) =>
+        blackSteps(b, w, p).every((z) => z >> 3 > b >> 3 || !escapes(b, w, p, z)),
+      'Ce câmp îți lasă opoziția?': ({ b, w, p }, next) =>
+        blackSteps(b, w, p).every((z) => z === next.b || pawnWhite[key(z, w, p)]),
+    },
+    2: {
+      'Regele alb a venit pe d6.': ({ w }) => name(w) === 'd6',
+      'Stai în fața lui!': (now, next) => opposed(next),
+    },
+    3: {
+      'Pionul dă șah.': ({ b, p }) => guards(p, b),
+      'Stai în drumul lui!': (now, next) => next.b === next.p + 8,
+    },
+    end: {
+      'Dacă regele alb merge la e6 ca să apere pionul de pe e7, este pat.': ({ b, p }) =>
+        name(p) === 'e7' && !blackSteps(b, at('e6'), p).length && !guards(p, b),
+      'Dacă pleacă, iei pionul.': ({ b, w, p }) =>
+        whiteSteps(b, w, p).every(([, z]) => name(z) === 'e6' || blackSteps(b, z, p).includes(p)),
+      'Remiză!': ({ b, w, p }) => !pawnWhite[key(b, w, p)],
+    },
   },
+};
+// Questions and thinking habits. There is nothing in them to prove.
+const ADVICE = {
+  'patrat-alb': {
+    idea: ['Fă în gând un pătrat de la pion până la capăt.'],
+    1: ['Cine mută?'],
+    2: ['Ce faci?'],
+  },
+};
+let facts = 0;
+// Every sentence needs a source in its own place, and every source needs its sentence.
+function captions(o, holds) {
+  const places = { n: o.n, sub: o.sub, idea: o.idea, ...['', ...(o.t || o.st)], end: o.end };
+  const left = { ...FACTS[o.id] };
+  for (const place in places) {
+    const checks = { ...left[place] },
+      advice = new Set(ADVICE[o.id]?.[place]);
+    delete left[place];
+    // A question belongs to the sentence that answers it.
+    for (const [part] of (places[place] || '').matchAll(/(?:[^.!?]*\?)*[^.!?]*[.!]?/g)) {
+      const sentence = part.trim(),
+        where = `${o.id}, ${place}: ${sentence}`;
+      if (!sentence || advice.delete(sentence)) continue;
+      assert(checks[sentence], 'Needs a check in FACTS or a place in ADVICE: ' + where);
+      assert(holds(checks[sentence], place), 'False: ' + where);
+      delete checks[sentence];
+      facts++;
+    }
+    assert.deepEqual([...Object.keys(checks), ...advice], [], `Stale check: ${o.id}, ${place}`);
+  }
+  assert.deepEqual(left, {}, 'Stale checks: ' + o.id);
+}
+for (const o of PAWNS) {
+  const s = story[o.id];
+  captions(o, (check, place) => {
+    const ply = place === 'end' ? s.length - 1 : place > 0 ? 2 * (place - 1) + (o.me === 'b') : 0;
+    return check(s[ply], s[ply + 1], s, o);
+  });
+}
+const MATE_FACTS = {
   'mat-2t': {
     'Regele nu trece de ea.': () => ladder('rr'),
     'Regele dă înapoi.': () => ladder('rr'),
@@ -502,18 +635,7 @@ const FACTS = {
     },
   },
 };
-const ADVICE = [
-  'Fă în gând un pătrat de la pion până la capăt.',
-  'Regele fuge.',
-  'Fă pătratul de pe linia 3.',
-  'Acum tu ești regele',
-  'Regii față în față',
-  'Regii stau față în față, cu un câmp între ei.',
-  'Cine mută pierde opoziția și lasă drum liber.',
-  'Încă o dată.',
-  'Pionul vine după el.',
-  'Cu opoziția scoți regele negru din drumul pionului.',
-  'Te aperi doar cu regele',
+const MATE_ADVICE = [
   'Matul în scară',
   'Turnurile împing regele la margine, linie cu linie.',
   'Un turn păzește o linie.',
@@ -553,18 +675,17 @@ const ADVICE = [
   'Pe cele negre le închid regele și calul.',
   'Regele negru vrea să iasă? Închide-i drumul, apoi dă șah.',
 ];
-let facts = 0;
-const advice = new Set(ADVICE),
+const advice = new Set(MATE_ADVICE),
   used = new Set();
-for (const o of [...PAWNS, ...ENDINGS]) {
-  const checks = { ...FACTS[o.id] };
-  for (const text of [o.sub, o.idea, ...(o.t || o.st), o.end || ''])
+for (const o of ENDINGS) {
+  const checks = { ...MATE_FACTS[o.id] };
+  for (const text of [o.sub, o.idea, ...o.st])
     // A question belongs to the sentence that answers it.
     for (const [part] of text.matchAll(/(?:[^.!?]*\?)*[^.!?]*[.!]?/g)) {
       const sentence = part.trim();
       if (!sentence || sentence.endsWith('?')) continue;
       if (checks[sentence]) {
-        assert(checks[sentence](story[o.id]), `${o.id} is false: ${sentence}`);
+        assert(checks[sentence](), `${o.id} is false: ${sentence}`);
         used.add(checks[sentence]);
       } else
         assert(
@@ -695,7 +816,10 @@ const picks = (list) => {
 };
 const modelled = (g) => {
   const { to } = defend(new Chess(place(g) + ' b - - 0 1'));
-  assert(picks(scored(g)).some((r) => name(r.z) === to), 'The model of defend: ' + place(g));
+  assert(
+    picks(scored(g)).some((r) => name(r.z) === to),
+    'The model of defend: ' + place(g),
+  );
 };
 // The comment on the defender gives its worst move for each mate. Every position is tried.
 const source = fs.readFileSync('data/endings.js', 'utf8');
@@ -777,6 +901,8 @@ for (const e of ENDINGS) {
   }
 }
 assert(played.stalemates === 6 && played.captures > 100, JSON.stringify(played));
-console.log(`${facts} caption facts hold; ${ADVICE.length} sentences are advice, not checked`);
+console.log(
+  `${facts} caption facts hold; ${MATE_ADVICE.length + 3} sentences are advice, not checked`,
+);
 console.log(report.join('\n'));
 console.log(`The lone king took ${played.captures} loose pieces; 6 stalemates were reported`);

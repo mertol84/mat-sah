@@ -7,9 +7,17 @@ const ChessEngine = {};
   const MATE = 30000,
     INF = 32000,
     STOP = Symbol('deadline');
+  // `variety`: how much worse than the best move, in centipawns, the robot's move can be.
   const levels = [
+    { depth: 1, ms: 220, local: 100, variety: 600 },
+    { depth: 1, ms: 220, local: 100, variety: 400 },
+    { depth: 2, ms: 220, local: 100, variety: 280 },
+    { depth: 2, ms: 220, local: 100, variety: 180 },
     { depth: 2, ms: 220, local: 100, variety: 95 },
+    { depth: 3, ms: 400, local: 180, variety: 70 },
+    { depth: 3, ms: 400, local: 180, variety: 25 },
     { depth: 4, ms: 700, local: 310, variety: 25 },
+    { depth: 5, ms: 1200, local: 480, variety: 10 },
     { depth: 8, ms: 1950, local: 670, variety: 0 },
   ];
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

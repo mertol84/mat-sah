@@ -102,7 +102,7 @@ Progresul stă numai în browserul copilului, în `localStorage`. Nu schimba num
 | `sahLog` | Activitatea pe zile. Salvările vechi au și `best`, cea mai lungă serie |
 | `sahLec` | Lecțiile terminate |
 | `sahOpt` | Sunetul și culoarea tablei |
-| `sahJoc` | Partida salvată. `tab` este fila care a salvat ultima: doar acolo răspunde robotul |
+| `sahJoc` | Partida salvată. `level` este nivelul, de la 0 la 9. Salvările vechi au în loc `lv`, unul din trei niveluri. `tab` este fila care a salvat ultima: doar acolo răspunde robotul |
 | `mat2s1` | Rezultate dintr-o versiune veche, citite la pornire |
 
 ## Modificarea din `chess.js`

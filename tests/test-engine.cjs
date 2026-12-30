@@ -16,7 +16,7 @@ const { search } = new Function('Chess', 'Math', 'performance', read('src/ai.js'
   performance,
 );
 const { bank } = vm.runInNewContext(read('data/practice.js') + ';PRACTICE');
-function solve(fen, level = 2, options = {}) {
+function solve(fen, level = 9, options = {}) {
   const it = search({ id: 42, fen, level, ...options }, true);
   let result;
   do {
@@ -92,7 +92,7 @@ assert.equal(g.fen(), fen);
 assert(g.move(solve(fen, 0, { previous })));
 const initial = new Chess().fen();
 assert.equal(
-  solve(initial, 2, {
+  solve(initial, 9, {
     previous: [initial.split(' ', 4).join(' '), initial.split(' ', 4).join(' ')],
   }),
   null,
@@ -116,7 +116,7 @@ for (const [f, u] of [
   assert.equal(game.fen(), f);
   assert.equal(solve(f, 0, { book: [u] }).from, u.slice(0, 2));
 }
-for (const level of [0, 1, 2]) {
+for (let level = 0; level < 10; level++) {
   const mate = new Chess();
   for (const san of ['f3', 'e5', 'g4']) mate.move(san);
   assert.equal(mate.move(solve(mate.fen(), level)).san, 'Qh4#');
@@ -135,7 +135,7 @@ const worker = vm.createContext({
   },
 });
 vm.runInContext(read('src/ai.js'), worker);
-worker.onmessage({ data: { id: 99, fen: initial, level: 2, book: ['e2e4'] } });
+worker.onmessage({ data: { id: 99, fen: initial, level: 9, book: ['e2e4'] } });
 assert.equal(message.id, 99);
 assert.equal(message.from + message.to, 'e2e4');
 console.log('History, special moves, draws, defending mate, worker and opening book passed');
@@ -150,7 +150,7 @@ const timed = new Function('Chess', 'performance', read('src/ai.js') + ';return 
     return tick;
   },
 });
-const sliced = timed.search({ id: 3, level: 2, fen: initial }, true);
+const sliced = timed.search({ id: 3, level: 9, fen: initial }, true);
 let part = sliced.next(),
   pauses = 0;
 while (!part.done) {
@@ -162,7 +162,7 @@ assert(new Chess().move(part.value));
 assert(part.value.nodes > 0);
 tick = 0;
 limit = 2000;
-assert(new Chess().move(timed.search({ id: 4, level: 2, fen: initial }).next().value));
+assert(new Chess().move(timed.search({ id: 4, level: 9, fen: initial }).next().value));
 
 // The easy level varies its moves, even here where one move scores best.
 const queensGambit = 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq c3 0 2';
@@ -195,10 +195,10 @@ for (const example of wins)
   for (const [level, local, black] of [
     [0, false, false],
     [0, true, true],
-    [1, false, false],
+    [7, false, false],
   ]) {
     if (local && example.worker) continue;
-    // With this seed, Mediu once shuffled the rook until the 50-move draw.
+    // With this seed, level 8 once shuffled the rook until the 50-move draw.
     seed = 7;
     const game = new Chess(black ? flip(example.f) + ' b - - 0 1' : example.f + ' w - - 0 1');
     for (let i = 0; i < 50 && !game.game_over(); i++) {
@@ -231,8 +231,7 @@ function screen({ Worker, saved = null, clipboard } = {}) {
     const name = id.match(/^\[data-a="(.*)"\]/)?.[1];
     if (name === 'tip' && elements['#hintBtn'].disabled) return null;
     if (name === 'retry' && elements['#retryBot'].hidden) return null;
-    const row = { lv: '#lv', promote: '#promotion' }[name?.split(':')[0]];
-    if (row && !elements[row].innerHTML.includes(`"${name}"`)) return null;
+    if (name?.startsWith('promote:') && !elements['#promotion'].innerHTML.includes(`"${name}"`)) return null;
     return (elements[id] ??= {
       dataset: { a: name },
       focus(options) {
@@ -402,6 +401,7 @@ for (const [late, waits, asked] of [
   let broken,
     errors = 0;
   const s = screen({
+    saved: { pgn: '', level: 9 },
     Worker: class {
       constructor() {
         broken = this;
@@ -455,7 +455,7 @@ for (const [saved, logged] of [
   const s = screen({ saved });
   s.move('a2a3');
   const { tab, ...game } = s.saved();
-  assert.deepEqual(game, { pgn: '1. a3', me: 'w', lv: 0, over: false, logged });
+  assert.deepEqual(game, { pgn: '1. a3', me: 'w', level: 0, over: false, logged });
 }
 
 // Each draw has its own message. Mate comes first, then stalemate, then missing material.
@@ -493,8 +493,8 @@ for (const [fen, me, move] of [
 // Rendering keeps the keyboard focus on the same button, or gives it to the board.
 {
   const s = screen({ saved: position('8/P6k/8/8/8/8/8/K7 w - - 0 1') });
-  s.press('lv:1');
-  assert.equal(s.focus(), 'lv:1');
+  s.press('undo');
+  assert.equal(s.focus(), 'undo');
   assert(s.still(), 'the page does not scroll');
   s.press('tip');
   assert.equal(s.focus(), 'tip');

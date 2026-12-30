@@ -133,7 +133,8 @@ test('a saved level that does not exist becomes the first level', () => {
       'new RobotGame(state.game).level',
       boot({}, { sahJoc: JSON.stringify({ pgn: '', me: 'w', lv }) }).context,
     );
-  assert.equal(level(2), 2);
+  // Saves from the app with three levels.
+  assert.deepEqual([0, 1, 2].map(level), [0, 7, 9]);
   for (const lv of [3, -1, 'x', 'length', null]) assert.equal(level(lv), 0, String(lv));
 });
 

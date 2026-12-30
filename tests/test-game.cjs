@@ -94,9 +94,9 @@ test('only a pawn that can reach the last row asks for a piece', () => {
 
 test('a saved game comes back whole', () => {
   const g = game('e4 e5', 'b');
-  g.level = 2;
+  g.level = 5;
   const back = new RobotGame(JSON.parse(JSON.stringify(g.save())));
-  assert.deepEqual([back.G.history(), back.me, back.level], [['e4', 'e5'], 'b', 2]);
+  assert.deepEqual([back.G.history(), back.me, back.level], [['e4', 'e5'], 'b', 5]);
   assert.deepEqual([back.last, back.robotTurn], [['e7', 'e5'], true]);
 });
 
@@ -111,7 +111,7 @@ test('a damaged save starts a new game', () => {
 test('a save with damaged moves keeps the level and the colour', () => {
   for (const pgn of [7, null, undefined, 'xx']) {
     const g = new RobotGame({ pgn, me: 'b', lv: 2, logged: true });
-    assert.deepEqual([g.G.history(), g.me, g.level, g.logged], [[], 'b', 2, false], String(pgn));
+    assert.deepEqual([g.G.history(), g.me, g.level, g.logged], [[], 'b', 9, false], String(pgn));
   }
 });
 

@@ -148,6 +148,7 @@ const boot = ({
     storageEvent: (key) => fire('storage', { key }),
     saved: (k) => JSON.parse(storage[k]),
     do: (name, ...a) => context.api.actions()[name](...a),
+    level: (value) => elements['#lv'].onchange({ target: { value } }),
     play(u) {
       assert(context.board.move(u.slice(0, 2), u.slice(2, 4)), u);
       app.flush();
@@ -527,6 +528,7 @@ test('corrupt values under every key do not break points, dates or saving', asyn
     sahJoc: BAD.flatMap((v) => [
       { ...game, pgn: v },
       { pgn: game.pgn, me: v, lv: v, over: v, logged: v },
+      { pgn: game.pgn, level: v },
     ]),
     mat2s1: [each(exercises)],
   };
@@ -719,10 +721,10 @@ test('two open tabs continue the same robot game', () => {
   assert(first.context.board.move('g1', 'f3'));
   assert.match(second.elements['#mv'].textContent, /Cf3/, 'the other tab shows the move');
   assert(!second.context.board.move('d2', 'd4'), 'the robot is to move there too');
-  second.do('lv', '1');
-  const { pgn, lv } = first.saved('sahJoc');
+  second.level('1');
+  const { pgn, level } = first.saved('sahJoc');
   assert.match(pgn, /1\. e4 e5 2\. Nf3$/);
-  assert.equal(lv, 1);
+  assert.equal(level, 1);
   second.go('acasa');
   first.do('new', 'b');
   assert.equal(second.context.document.title, 'Acasă – Antrenament de șah');
@@ -730,7 +732,7 @@ test('two open tabs continue the same robot game', () => {
   for (let i = 0; i < 300; i++) second.flush();
   assert.equal(first.saved('sahJoc').pgn, '');
   second.go('joaca');
-  second.do('lv', '2');
+  second.level('2');
   assert.deepEqual([second.saved('sahJoc').me, second.saved('sahJoc').pgn], ['b', '']);
 });
 
@@ -1191,7 +1193,7 @@ test('a finished game counts once in its day', () => {
   mate(app);
   assert.equal(today(app), '1 lucru făcut');
   app.go('joaca');
-  app.do('lv', '1');
+  app.level('1');
   app.do('undo');
   mate(app);
   assert.equal(today(app), '1 lucru făcut');
@@ -1639,7 +1641,7 @@ test('with the game open in two tabs only one robot answers', async (t) => {
   });
   await t.test('the tab that changes the level', () => {
     const [first, second] = moved();
-    second.do('lv', '1');
+    second.level('1');
     assert(!answer(first));
     assert(answer(second));
     once(first, second);

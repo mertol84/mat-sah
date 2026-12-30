@@ -29,7 +29,7 @@ class PlayScreen {
     const { $, view, onLeave, setActions } = this.app;
     view(
       'joaca',
-      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div class="les"><div class="seg" id="lv" style="margin-bottom:8px"></div><p class="msg" id="msg" aria-live="polite"></p><div id="act"><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
+      `<h1 style="margin-bottom:12px">Joacă o partidă</h1><div class="tr"><svg id="bd"></svg><div class="les"><label class="lv">Nivel <select id="lv">${RobotGame.LEVELS.map((name, i) => `<option value="${i}">${name}</option>`).join('')}</select></label><p class="msg" id="msg" aria-live="polite"></p><div id="act"><div id="promotion" class="r"></div><div class="r"><button id="hintBtn" data-a="tip">Sfat</button><button id="retryBot" data-a="retry" hidden>Mai încearcă</button><button data-a="undo">Înapoi</button></div></div><p class="moves" id="mv" tabindex="0"></p><div class="r"><button data-a="new:w">Joc nou: alb</button><button data-a="new:b">Joc nou: negru</button><button data-a="pgn">Copiază partida</button></div></div></div>`,
     );
     onLeave(() => {
       this.left = true;
@@ -40,13 +40,13 @@ class PlayScreen {
       can: () => !this.promotion && !this.robot.thinking && this.game.studentTurn,
       move: (from, to, dragged) => this.move(from, to, dragged),
     });
+    $('#lv').onchange = ({ target }) => {
+      this.game.level = +target.value;
+      this.save();
+      this.reply();
+    };
     this.resume();
     setActions({
-      lv: (level) => {
-        this.game.level = +level;
-        this.save();
-        this.reply();
-      },
       new: (color) => this.restart(color),
       undo: () => this.undo(),
       retry: () => this.retry(),
@@ -142,9 +142,7 @@ class PlayScreen {
   render() {
     const { $, ro, nt, line } = this.app,
       { game } = this;
-    $('#lv').innerHTML = RobotGame.LEVELS.map(
-      (name, i) => `<button data-a="lv:${i}" aria-pressed="${i === game.level}">${name}</button>`,
-    ).join('');
+    $('#lv').value = game.level;
     $('#hintBtn').textContent = this.hint ? 'Arată mutarea' : 'Sfat';
     $('#hintBtn').disabled = !game.studentTurn || !!this.promotion;
     $('#retryBot').hidden = !this.error;

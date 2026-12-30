@@ -297,7 +297,7 @@ function describe() {
 
 const SIZES =
   '320x568 360x640 390x844 430x932 480x320 568x320 740x360 844x390 896x414 768x1024 1024x768 1280x720 1366x768 1920x1080 2560x1440';
-const PLAY_BUTTONS = ['Ușor', 'Mediu', 'Greu', 'Joc nou: alb', 'Joc nou: negru'];
+const PLAY_CONTROLS = ['lv', 'Joc nou: alb', 'Joc nou: negru'];
 
 // What a student cannot see without scrolling. The menu covers the bottom of the page when it is fixed.
 function layoutProblems(names) {
@@ -316,10 +316,11 @@ function layoutProblems(names) {
   if (share < 0.6) problems.push(`board takes only ${Math.round(share * 100)}% of the short side`);
   if (hidden(document.querySelector('#msg'))) problems.push('message is cut');
   if (document.documentElement.scrollWidth > innerWidth) problems.push('page scrolls sideways');
-  const buttons = [...document.querySelectorAll('main button')];
+  // A button has its text as its name, and a list has its id.
+  const controls = [...document.querySelectorAll('main button, main select')];
   for (const name of names) {
-    const button = buttons.find((b) => b.textContent.trim() === name);
-    if (!button || hidden(button)) problems.push(`"${name}" is cut`);
+    const control = controls.find((c) => c.id === name || c.textContent.trim() === name);
+    if (!control || hidden(control)) problems.push(`"${name}" is cut`);
   }
   return problems;
 }
@@ -545,7 +546,7 @@ const commands = {
     withPage(async (page) => {
       const lines = [];
       for (const [screen, route, path, names] of [
-        ['play', 'joaca', [], PLAY_BUTTONS],
+        ['play', 'joaca', [], PLAY_CONTROLS],
         ['training', 'acasa', ['.hero .go'], ['Ajutor']],
         ['lesson', 'lectii', ['main .row', '[data-a=demo]'], []],
       ]) {

@@ -614,6 +614,9 @@ for (const [n, text] of [
   const p = bank.find((q) => q.id === 'aparator-v2-' + n);
   p.h = p.h.replace(/Atrage-l.*/, text);
 }
+// Here Black's king stands between the bishop and the queen, so the bishop must wait for it to move.
+bank.find((q) => q.id === 'descoperit-v2-8').h =
+  'Mută calul cu șah. Regele pleacă. Ce poate lua apoi nebunul?';
 for (const id of [
   'furculita-v2-3',
   'furculita-v2-5',

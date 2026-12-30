@@ -696,6 +696,10 @@ const HINTS = {
     by(u) === 'K' && after(u, () => !attacked(index(find('P')[0]), -1)),
   'Dă un șah cu dama. Cum răspunde negrul?': (u) => by(u) === 'Q' && check(u),
   'Ia o piesă cu dama. Ce poate face apoi negrul?': (u) => by(u) === 'Q' && takes(u) !== ' ',
+  'Mută calul cu șah. Regele pleacă. Ce poate lua apoi nebunul?': (u, p) =>
+    by(u) === 'N' &&
+    check(u) &&
+    every(u, (r) => on(to(r)) === 'k' &&sees(find('B')[0], to(p.l[2]))),
 };
 // The practice hints share a few texts, with other squares and pieces.
 const LETTER = { calul: 'N', nebunul: 'B', turnul: 'R', dama: 'Q', turn: 'R', damă: 'Q' };
@@ -725,6 +729,7 @@ const TEMPLATES = [
         u.slice(0, 2) === from &&
         by(u) === LETTER[piece] &&
         check(u) &&
+        after(u, () => find(LETTER[other]).some((s) => sees(s, to(p.l[2])))) &&
         (p.alt?.[u] || p.d).every(([r, answers]) =>
           after(u, () => after(r, () => answers.some((a) => by(a) === LETTER[other]))),
         ),
